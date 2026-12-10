@@ -139,14 +139,14 @@ abstract class CustomFileRepository implements Countable, RepositoryInterface
      * @param  string  $path
      * @return \Nwidart\Modules\Module
      */
-    abstract protected function createModule(...$args);
+    abstract protected function createModule(\Illuminate\Container\Container $app, string $name, string $path): \Nwidart\Modules\Laravel\Module;
 
     /**
      * Get & scan all modules.
      *
      * @return array
      */
-    public function scan()
+    public function scan(): array
     {
         if (! empty(self::$modules) && ! $this->app->runningUnitTests()) {
             return self::$modules;

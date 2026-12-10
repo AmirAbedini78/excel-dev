@@ -22,9 +22,9 @@ class FileRepository extends LaravelFileRepository
     /**
      * {@inheritdoc}
      */
-    protected function createModule(...$args)
+    protected function createModule(\Illuminate\Container\Container $app, string $name, string $path): \Nwidart\Modules\Laravel\Module
     {
-        return new Module(...$args);
+        return new Module($app, $name, $path);
     }
 
     /**
@@ -40,7 +40,7 @@ class FileRepository extends LaravelFileRepository
      *
      * @return array The list of discovered modules.
      */
-    public function scan()
+    public function scan(): array
     {
         if (! empty(self::$discoveredModules) && ! $this->app->runningInConsole()) {
             return self::$discoveredModules;
