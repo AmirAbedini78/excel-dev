@@ -11,14 +11,14 @@
 | `plank/laravel-mediable` | `PKSA-7xqc-8t8n-q551` | Stay on `^6.1` for Laravel 11 (6.5.0 requires illuminate ^12; 7.x needs PHP ≥8.3). **Scoped ignore** until L12/PHP8.3 upgrade |
 | `jd-dotlogics/laravel-grapesjs` | n/a (lock gap) | Added to **root** `require` so `composer install` lock is complete with Saas merge-plugin |
 
-## Install command (cached images)
+## Install from the lockfile
 
 ```bash
-COMPOSER_PROCESS_TIMEOUT=0 composer update --no-interaction --prefer-dist --ignore-platform-reqs --no-scripts -W
-# after lock healed:
-COMPOSER_PROCESS_TIMEOUT=0 composer install --no-interaction --prefer-dist --ignore-platform-reqs --no-scripts
+composer install --no-interaction --prefer-dist
+composer check-platform-reqs
 ```
 
+Composer resolves updates against PHP 8.2.0 in `config.platform.php`, the minimum PHP version supported by the Docker image and application. Run the platform check against the actual PHP runtime before using the installation.
 ## Not forever-silent
 
 - Do not set global `audit.block-insecure=false` without documenting.

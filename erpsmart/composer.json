@@ -76,6 +76,9 @@
                 "PKSA-7xqc-8t8n-q551",
                 "PKSA-y2cr-5h3j-g3ys"
             ]
+        },
+        "platform": {
+            "php": "8.2.0"
         }
     },
     "extra": {
