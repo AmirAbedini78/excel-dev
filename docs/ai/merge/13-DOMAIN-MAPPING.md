@@ -64,9 +64,24 @@ EXCELDEV_AIBRIDGE_PATH=/aibridge_api.php
 ErpSmart: `config/aibridge.php` (module config).  
 excel2 Host API: see `04-HOST-API-ENGINE.md` (`ai_engine_mode`, `GEMINI_API_KEY`, `XAI_API_KEY`).
 
+## Identity & bridge transport (honest)
+
+| Layer | Today | Gap |
+|-------|-------|-----|
+| ErpSmart auth | Sanctum / Concord `users` | — |
+| excel-dev SoR auth | PHP session + `Tenant` / workspace / `companies` | **No automated Laravel↔PHP user map table yet** |
+| Bridge transport (this slice) | HTTP to same-origin `aibridge_api.php` when `EXCELDEV_SOR_BASE_URL` set | Catalog/status work without SoR URL; live `master_data_search` needs SoR session or future token |
+| In-process SoR bootstrap | **Not** used this pass | Preferred later on excel2 monorepo host (`EXCEL_SOR_ROOT`) once identity resolver exists |
+| Permissions | Laravel: authenticated admin/API; SoR: `ai.use` (+ `accounting.master.view` for master data) | Spatie↔`Tenant::can` mirror still manual / documented only |
+| Builder publish / runtime-write | Draft seed only | **Never** call from AiBridge |
+| Worker tokens (`ai_api.php`) | Not exposed to Vue / AiBridge | Remain worker-only |
+
+**Non-claim:** this slice does **not** deliver unified SSO. Live SoR reads require a configured SoR base URL **and** a SoR-authenticated context (PHP session cookie on same site, or a later signed bridge token). Until identity mapping ships, treat cross-app proxy as ops-configured, not product SSO.
+
 ## Next domain candidates (ordered)
 
-1. Expand read allowlist (inventory_position, trade_case_snapshot) behind same façade  
-2. Proposal **inbox UI** in ErpSmart that deep-links to excel-dev approve (still SoR execute)  
-3. Warehouse stock truth reconciliation plan (ErpSmart Warehouse vs excel-dev InventoryDomain)  
-4. Only then: Builder-published modules for non-GL operational entities
+1. **Identity resolver** (Laravel user → PHP workspace/company) + optional in-process `ExcelSorKernel` on excel2  
+2. Expand read allowlist (inventory_position, trade_case_snapshot) behind same façade  
+3. Proposal **inbox UI** in ErpSmart that deep-links to excel-dev approve (still SoR execute)  
+4. Warehouse stock truth reconciliation plan (ErpSmart Warehouse vs excel-dev InventoryDomain)  
+5. Only then: Builder-published modules for non-GL operational entities
