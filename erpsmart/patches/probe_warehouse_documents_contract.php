@@ -8,7 +8,8 @@ $app = require __DIR__.'/../bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
 $resource = Innoclapps::resourceByName('warehouses');
-$modelClass = $resource?::$model ?? null;
+// Avoid nullsafe static access (?::) — PHP < 8.3 rejects it in `php -l` on CI.
+$modelClass = $resource !== null ? $resource::$model : null;
 $model = $modelClass ? new $modelClass : null;
 
 $classes = [
