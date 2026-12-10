@@ -3,6 +3,7 @@
 namespace Modules\AiBridge\Providers;
 
 use Closure;
+use Modules\Core\Facades\Innoclapps;
 use Modules\Core\Facades\SettingsMenu;
 use Modules\Core\Menu\MenuItem;
 use Modules\Core\Settings\SettingsMenuItem;
@@ -28,7 +29,24 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
 
     protected function setup(): void
     {
-        //
+        Innoclapps::permissions(function ($manager) {
+            $manager->group(['name' => 'aibridge', 'as' => 'میز عملیات اکسل'], function ($manager) {
+                $permissions = [
+                    'ai.use' => 'استفاده از دستیار و صندوق پیشنهاد',
+                    'ai.actions.approve' => 'تأیید و رد پیشنهاد',
+                    'accounting.master.view' => 'مشاهده اطلاعات پایه',
+                    'accounting.master.manage' => 'اجرای پیشنهاد اطلاعات پایه',
+                    'accounting.view' => 'مشاهده حسابداری و خزانه',
+                    'accounting.reports.view' => 'مشاهده گزارش‌های حسابداری',
+                    'inventory.view' => 'مشاهده انبار و موجودی',
+                    'sales.view' => 'مشاهده فروش',
+                ];
+
+                foreach ($permissions as $name => $label) {
+                    $manager->view($name, ['as' => $label, 'permissions' => [$name => $label]]);
+                }
+            });
+        });
     }
 
     public function menu(): array

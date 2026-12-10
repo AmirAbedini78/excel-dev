@@ -5,6 +5,20 @@
       <p>خواندن از هسته PHP ریشه مخزن، داخل همین پوسته. ثبت سند، موجودی یا صندوق از اینجا انجام نمی‌شود.</p>
     </header>
 
+    <label>
+      شرکت نگاشت‌شده
+      <select :value="selectedBinding" :disabled="loading" @change="choose($event.target.value); loadSection()">
+        <option value="">انتخاب شرکت</option>
+        <option
+          v-for="row in usableBindings"
+          :key="`${row.workspace_id}:${row.company_id}`"
+          :value="`${row.workspace_id}:${row.company_id}`"
+        >
+          {{ row.workspace_name }} / {{ row.company_name }}
+        </option>
+      </select>
+    </label>
+    <p v-if="scopeError" class="ops-error">{{ scopeError }}</p>
     <p v-if="error" class="ops-error">{{ error }}</p>
     <p v-else-if="loading">در حال خواندن داده‌های ریشه…</p>
 
@@ -48,17 +62,12 @@
       <p v-else-if="searched">ردیفی پیدا نشد.</p>
     </section>
 
-    <section v-if="section === 'proposals'" class="ops-card">
-      <h2>صندوق پیشنهاد</h2>
-      <p>دکمه تأیید فقط اعلام صریح است و سندی ثبت نمی‌کند.</p>
-      <article v-for="row in proposals" :key="row.id" class="ops-proposal">
-        <h3>{{ row.summary }}</h3>
-        <p>{{ row.tool_name }} — ریسک {{ row.risk_level }} — {{ row.status }}</p>
-        <button type="button" :disabled="busy" @click="confirmRow(row)">تأیید صریح (بدون ثبت)</button>
-        <p v-if="notes[row.id]">{{ notes[row.id] }}</p>
-      </article>
-      <p v-if="!proposals.length">پیشنهاد بازی نیست.</p>
-    </section>
+    <ShellProposalInbox
+      v-if="section === 'proposals' && selectedBinding && !loading && !error"
+      :key="selectedBinding"
+      :scope="scopeParams()"
+      class="ops-card"
+    />
 
     <section v-if="section === 'trial'" class="ops-card">
       <h2>تراز آزمایشی</h2>
@@ -105,6 +114,8 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import ShellProposalInbox from './ShellProposalInbox.vue'
+import { useShellScope } from '../composables/useShellScope'
 
 const route = useRoute()
 const loading = ref(true)
@@ -112,13 +123,14 @@ const busy = ref(false)
 const error = ref('')
 const snapshot = ref(null)
 const catalog = ref([])
-const proposals = ref([])
 const capabilities = ref(null)
 const kind = ref('parties')
 const query = ref('سپهر')
 const rows = ref([])
 const searched = ref(false)
-const notes = ref({})
+const { bindings, workspaceId, companyId, scopeError, loadScope, scopeParams, choose } = useShellScope()
+const usableBindings = computed(() => bindings.value.filter((row) => row.usable))
+const selectedBinding = computed(() => (workspaceId.value && companyId.value ? `${workspaceId.value}:${companyId.value}` : ''))
 const trialRows = ref([])
 const trialMeta = ref(null)
 
@@ -148,14 +160,17 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await Innoclapps.request('/aibridge/operations')
+    await loadScope()
+    if (!workspaceId.value || !companyId.value || section.value === 'proposals') {
+      return
+    }
+    const { data } = await Innoclapps.request('/aibridge/operations', { params: scopeParams() })
     if (!data.ok) {
       error.value = data.message || data.error || 'خواندن عملیات ناموفق بود.'
       return
     }
     snapshot.value = data.snapshot
     catalog.value = data.catalog || []
-    proposals.value = data.proposals || []
     capabilities.value = data.capabilities
   } catch (err) {
     error.value = err?.response?.data?.message || err?.response?.data?.error || 'ارتباط با هسته ریشه برقرار نشد.'
@@ -165,8 +180,9 @@ async function load() {
 }
 
 async function loadTrial() {
+  if (!selectedBinding.value) return
   try {
-    const { data } = await Innoclapps.request('/aibridge/operations/trial-balance')
+    const { data } = await Innoclapps.request('/aibridge/operations/trial-balance', { params: scopeParams() })
     if (!data.ok) {
       error.value = data.message || data.error || 'خواندن تراز ناموفق بود.'
       trialRows.value = []
@@ -181,12 +197,13 @@ async function loadTrial() {
 }
 
 async function search() {
+  if (!selectedBinding.value) return
   busy.value = true
   searched.value = true
   rows.value = []
   try {
     const { data } = await Innoclapps.request().get('/aibridge/operations/search', {
-      params: { kind: kind.value, query: query.value },
+      params: { kind: kind.value, query: query.value, ...scopeParams() },
     })
     const result = data.result
     rows.value = Array.isArray(result) ? result : result?.rows || data.rows || []
@@ -197,40 +214,19 @@ async function search() {
   }
 }
 
-async function confirmRow(row) {
-  if (!window.confirm('این کار فقط تأیید صریح است و سند، موجودی یا صندوق ثبت نمی‌کند. ادامه می‌دهید؟')) {
-    return
-  }
-  busy.value = true
-  try {
-    const { data } = await Innoclapps.request().post(`/aibridge/operations/proposals/${row.id}/confirm`, {
-      confirm: 1,
-    })
-    notes.value = { ...notes.value, [row.id]: data.message || 'اجرا نشد.' }
-  } catch (err) {
-    notes.value = { ...notes.value, [row.id]: 'تأیید ناموفق بود و چیزی ثبت نشد.' }
-  } finally {
-    busy.value = false
-  }
+async function loadSection() {
+  rows.value = []
+  trialRows.value = []
+  trialMeta.value = null
+  searched.value = false
+  snapshot.value = null
+  await load()
+  if (section.value === 'master') await search()
+  if (section.value === 'trial') await loadTrial()
 }
 
-onMounted(async () => {
-  await load()
-  if (section.value === 'master') {
-    await search()
-  }
-  if (section.value === 'trial') {
-    await loadTrial()
-  }
-})
-watch(() => route.params.section, async () => {
-  if (section.value === 'master' && rows.value.length === 0) {
-    await search()
-  }
-  if (section.value === 'trial' && trialRows.value.length === 0) {
-    await loadTrial()
-  }
-})
+onMounted(loadSection)
+watch(() => route.params.section, loadSection)
 </script>
 
 <style scoped>

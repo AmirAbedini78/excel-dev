@@ -6,6 +6,20 @@
       <p class="xl-source">مسیر اکسل‌دو: {{ page.source }}</p>
     </header>
 
+    <label class="xl-source">
+      شرکت نگاشت‌شده
+      <select :value="selectedBinding" :disabled="loading" @change="choose($event.target.value); load()">
+        <option value="">انتخاب شرکت</option>
+        <option
+          v-for="row in usableBindings"
+          :key="`${row.workspace_id}:${row.company_id}`"
+          :value="`${row.workspace_id}:${row.company_id}`"
+        >
+          {{ row.workspace_name }} / {{ row.company_name }}
+        </option>
+      </select>
+    </label>
+    <p v-if="scopeError" class="xl-error">{{ scopeError }}</p>
     <p v-if="error" class="xl-error">{{ error }}</p>
     <p v-else-if="loading && section !== 'agent'">در حال خواندن از هسته اکسل‌دو…</p>
 
@@ -87,22 +101,20 @@
       <DataTable :columns="checkColumns" :rows="checkRows" empty="چکی برای این شرکت نیست." />
     </section>
 
-    <section v-if="section === 'proposals'" class="xl-card">
-      <p>دکمه تأیید فقط اعلام صریح است و سند، موجودی یا صندوق ثبت نمی‌کند.</p>
-      <article v-for="row in proposals" :key="row.id" class="xl-proposal">
-        <h3>{{ row.summary }}</h3>
-        <p>{{ row.tool_name }} — ریسک {{ row.risk_level }} — {{ row.status }}</p>
-        <button type="button" :disabled="busy" @click="confirmRow(row)">تأیید صریح (بدون ثبت)</button>
-        <p v-if="notes[row.id]">{{ notes[row.id] }}</p>
-      </article>
-      <p v-if="!loading && !proposals.length">پیشنهاد بازی نیست.</p>
-    </section>
+    <ShellProposalInbox
+      v-if="section === 'proposals' && selectedBinding && !loading && !error"
+      :key="selectedBinding"
+      :scope="scopeParams()"
+      class="xl-card"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, defineComponent, h, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import ShellProposalInbox from './ShellProposalInbox.vue'
+import { useShellScope } from '../composables/useShellScope'
 
 const DataTable = defineComponent({
   props: {
@@ -162,7 +174,7 @@ const pages = {
   },
   proposals: {
     title: 'صندوق پیشنهاد',
-    lead: 'پیشنهادهای باز دستیار. تأیید اینجا اجرا یا ثبت مالی نیست.',
+    lead: 'پیشنهادهای این شرکت. تأیید و اجرا جدا هستند و اجرای سند، موجودی و صندوق در این برش بسته است.',
     source: 'index.php?page=ai (صندوق پیشنهاد)',
   },
 }
@@ -183,8 +195,9 @@ const stockRows = ref([])
 const cashRows = ref([])
 const checkRows = ref([])
 const checkMeta = ref(null)
-const proposals = ref([])
-const notes = ref({})
+const { bindings, workspaceId, companyId, scopeError, loadScope, scopeParams, choose } = useShellScope()
+const usableBindings = computed(() => bindings.value.filter((row) => row.usable))
+const selectedBinding = computed(() => (workspaceId.value && companyId.value ? `${workspaceId.value}:${companyId.value}` : ''))
 
 const quickTools = [
   { name: 'tools', label: 'فهرست ابزارها', prompt: 'ابزارها' },
@@ -263,7 +276,7 @@ function asRows(payload) {
 
 async function readTool(tool, params = {}) {
   const { data } = await Innoclapps.request().get('/aibridge/operations/read', {
-    params: { tool, ...params },
+    params: { tool, ...scopeParams(), ...params },
   })
   if (!data.ok) {
     throw new Error(data.message || data.error || 'خواندن ناموفق بود.')
@@ -288,7 +301,7 @@ async function loadMaster() {
 }
 
 async function loadTrial() {
-  const { data } = await Innoclapps.request('/aibridge/operations/trial-balance')
+  const { data } = await Innoclapps.request('/aibridge/operations/trial-balance', { params: scopeParams() })
   if (!data.ok) {
     throw new Error(data.message || data.error || 'خواندن تراز ناموفق بود.')
   }
@@ -320,25 +333,20 @@ async function loadTreasury() {
   checkMeta.value = checkData.result || null
 }
 
-async function loadProposals() {
-  const { data } = await Innoclapps.request('/aibridge/operations')
-  if (!data.ok) {
-    throw new Error(data.message || data.error || 'خواندن صندوق ناموفق بود.')
-  }
-  proposals.value = data.proposals || []
-}
-
 async function load() {
   loading.value = true
   error.value = ''
   try {
+    await loadScope()
+    if (!workspaceId.value || !companyId.value || section.value === 'proposals') {
+      return
+    }
     if (section.value === 'agent') await loadAgent()
     else if (section.value === 'master') await loadMaster()
     else if (section.value === 'accounting') await loadTrial()
     else if (section.value === 'inventory') await loadInventory()
     else if (section.value === 'sales') await loadSales()
     else if (section.value === 'treasury') await loadTreasury()
-    else if (section.value === 'proposals') await loadProposals()
     else error.value = 'این بخش در منوی اکسل نیست.'
   } catch (err) {
     error.value = err?.response?.data?.message || err?.message || 'ارتباط با هسته اکسل‌دو برقرار نشد.'
@@ -371,7 +379,7 @@ async function send() {
   draft.value = ''
   busy.value = true
   try {
-    const { data } = await Innoclapps.request().post('/aibridge/chat', { message })
+    const { data } = await Innoclapps.request().post('/aibridge/chat', { message, ...scopeParams() })
     connection.value = data.connection || connection.value
     if (Array.isArray(data.tools) && data.tools.length) catalog.value = data.tools
     messages.value.push({ role: 'assistant', text: data.reply || 'پاسخی دریافت نشد.' })
@@ -384,21 +392,6 @@ async function send() {
     busy.value = false
     await nextTick()
     if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight
-  }
-}
-
-async function confirmRow(row) {
-  if (!window.confirm('این کار فقط تأیید صریح است و سند، موجودی یا صندوق ثبت نمی‌کند. ادامه می‌دهید؟')) return
-  busy.value = true
-  try {
-    const { data } = await Innoclapps.request().post(`/aibridge/operations/proposals/${row.id}/confirm`, {
-      confirm: 1,
-    })
-    notes.value = { ...notes.value, [row.id]: data.message || 'اجرا نشد.' }
-  } catch {
-    notes.value = { ...notes.value, [row.id]: 'تأیید ناموفق بود و چیزی ثبت نشد.' }
-  } finally {
-    busy.value = false
   }
 }
 
