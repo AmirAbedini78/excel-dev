@@ -56,3 +56,12 @@ engine/.env.cursor
 
 # x.ai / Grok API key (never commit)
 engine/.env.xai
+
+# ErpSmart platform local deps
+erpsmart/vendor/
+erpsmart/node_modules/
+erpsmart/.env
+erpsmart/npm-ci.log
+erpsmart/npm-build.log
+erpsmart/docker-build.log
+

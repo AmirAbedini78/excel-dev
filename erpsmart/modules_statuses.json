@@ -18,6 +18,5 @@
     "Auth": true,
     "Updater": true,
     "Saas": true,
-    "Warehouse": true,
-    "AiBridge": true
+    "Warehouse": true
 }
