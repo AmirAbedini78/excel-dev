@@ -21,7 +21,7 @@
       "@/Translator/*": ["./modules/Translator/resources/js/*"],
       "@/Updater/*": ["./modules/Updater/resources/js/*"],
       "@/Users/*": ["./modules/Users/resources/js/*"],
-      "@/WebForms/*": ["./modules/WebForms/resources/js/*"],
+      "@/WebForms/*": ["./modules/WebForms/resources/js/*"]
     }
   },
   "exclude": ["node_modules", "public", "_build", "_patch"]

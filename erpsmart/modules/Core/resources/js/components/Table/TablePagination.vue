@@ -2,7 +2,7 @@
   <div class="flex items-center justify-between">
     <div class="flex flex-1 justify-between sm:hidden">
       <IButton
-        class="gap-x-4"
+        class="gap-x-4 table-pagination-dir"
         icon="ArrowLeft"
         :disabled="!hasPreviousPage || loading"
         :text="$t('pagination.previous')"
@@ -11,13 +11,13 @@
       />
 
       <IButton
-        class="gap-x-4"
+        class="gap-x-4 table-pagination-dir"
         :disabled="!hasNextPage || loading"
         basic
         @click="$emit('goToNext')"
       >
         {{ $t('pagination.next') }}
-        <Icon icon="ArrowRight" />
+        <Icon icon="ArrowRight" class="icon-flip-rtl" />
       </IButton>
     </div>
 
@@ -36,7 +36,7 @@
         <template v-if="renderLinks">
           <IButton
             aria-label="Previous page"
-            class="min-w-9"
+            class="min-w-9 table-pagination-dir"
             icon="ChevronLeftSolid"
             :disabled="!hasPreviousPage || loading"
             basic
@@ -70,7 +70,7 @@
 
           <IButton
             aria-label="Next page"
-            class="min-w-9"
+            class="min-w-9 table-pagination-dir"
             icon="ChevronRightSolid"
             :disabled="!hasNextPage || loading"
             basic

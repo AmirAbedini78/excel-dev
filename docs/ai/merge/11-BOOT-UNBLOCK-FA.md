@@ -34,9 +34,19 @@
 - تنظیم `_version=1.7.0` برای عبور از گیت Updater (چون `updater:finalize` روی این استک آویزان ماند)
 - یک کاربر در DB موجود است؛ اسکریپت `scripts/seed_local_admin.php` روی E: برای ادمین محلی
 
+## Updater
+
+مسیر امن محلی: `docs/ai/merge/12-UPDATER-LOCAL-BYPASS-FA.md`  
+`updater:finalize` را روی این استک **اجرا نکنید** (exit 137). bypass با `_version=1.7.0` کافی است.
+
+## RTL (اسموک 8088)
+
+- `APP_LOCALE=fa_IR` + `FORCE_RTL=true` روی `.env` محلی E
+- `/login` → `dir=rtl` / `is_rtl:true` تأیید شد
+- جزئیات و شکاف‌ها: `docs/ai/merge/RTL-STATUS.md`
+
 ## باقی‌مانده
 
-- اتمام امن `updater:finalize` یا تأیید seed کامل تنظیمات از مسیر Installer وب
-- فعال‌سازی `APP_LOCALE=fa_IR` / `FORCE_RTL` برای اسموک RTL روی 8088
-- صیقل DataTables/pagination آیکون‌ها — `docs/ai/merge/RTL-STATUS.md`
+- مسیر غیرآویزان برای `updater:finalize` (خارج از bypass محلی)
+- صیقل بیشتر DataTables/charts/Builder — `RTL-STATUS.md`
 - merge به `main` فقط پس از CI سبز

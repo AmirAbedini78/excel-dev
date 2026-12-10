@@ -42,7 +42,10 @@ class Localizeable
     {
         $locales = Innoclapps::locales();
 
-        $locale = $this->determineUserLocale($request) ?? $request->getPreferredLanguage($locales);
+        // Prefer user/session, then configured APP_LOCALE, then Accept-Language.
+        $locale = $this->determineUserLocale($request)
+            ?? $this->configuredLocale($locales)
+            ?? $request->getPreferredLanguage($locales);
 
         return in_array($locale, $locales) ? $locale : null;
     }
@@ -63,5 +66,15 @@ class Localizeable
         }
 
         return null;
+    }
+
+    /**
+     * Configured application locale from APP_LOCALE / config('app.locale').
+     */
+    protected function configuredLocale(array $locales): ?string
+    {
+        $configured = (string) config('app.locale');
+
+        return in_array($configured, $locales, true) ? $configured : null;
     }
 }

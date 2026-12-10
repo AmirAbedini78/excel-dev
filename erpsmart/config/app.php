@@ -93,7 +93,7 @@ return [
     |
     */
 
-    'locale' => 'en',
+    'locale' => env('APP_LOCALE', 'en'),
 
     'fallback_locale' => 'en',
 
