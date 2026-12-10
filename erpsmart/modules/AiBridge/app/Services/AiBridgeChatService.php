@@ -78,6 +78,13 @@ class AiBridgeChatService
 
         if ($message === '' || preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
             $reply = $this->greeting($connection, $tools);
+            if ($message !== '' && $this->sor->configured()) {
+                [$hostReply, $hostResult] = $this->hostChat($message);
+                if (! empty($hostResult['ok']) && is_string($hostReply) && trim($hostReply) !== '') {
+                    $reply = $hostReply;
+                    $toolResult = $hostResult;
+                }
+            }
         } elseif (preg_match('/وضعیت|اتصال|status/u', $message)) {
             $reply = $this->describeConnection($connection);
         } elseif (preg_match('/ابزار|tools|فهرست/u', $message)) {
@@ -92,6 +99,8 @@ class AiBridgeChatService
             $matched = $this->matchToolName($message, $tools);
             if ($matched) {
                 [$reply, $toolResult] = $this->readTool($matched, $this->argsFromMessage($message));
+            } elseif ($this->sor->configured()) {
+                [$reply, $toolResult] = $this->hostChat($message);
             } else {
                 $reply = "این دستور را نشناختم.\n".$this->describeTools($tools);
             }
@@ -234,7 +243,21 @@ class AiBridgeChatService
                 'args' => $args,
             ], 'POST');
 
-            return ["ابزار خواندنی {$tool} اجرا شد. تغییری ثبت نشده است.", $payload];
+            if (empty($payload['ok'])) {
+                $err = (string) ($payload['error'] ?? 'tool_failed');
+
+                return ["اجرای {$tool} ناموفق بود: {$err}", $payload];
+            }
+
+            $extra = '';
+            if (isset($payload['result'])) {
+                $json = json_encode($payload['result'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if (is_string($json) && $json !== '') {
+                    $extra = "\n".mb_substr($json, 0, 1200);
+                }
+            }
+
+            return ["ابزار خواندنی {$tool} اجرا شد. تغییری ثبت نشده است.".$extra, $payload];
         } catch (Throwable $e) {
             return ["اجرای {$tool} ناموفق بود: ".$e->getMessage(), ['ok' => false, 'error' => $e->getMessage(), 'tool' => $tool]];
         }
@@ -265,6 +288,32 @@ class AiBridgeChatService
         }
 
         return [];
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function hostChat(string $message): array
+    {
+        if (! $this->sor->configured()) {
+            return [$this->unconfigured('host_chat'), ['ok' => false, 'error' => 'sor_unconfigured']];
+        }
+
+        try {
+            $payload = $this->sor->call('host_chat', [], [
+                'message' => $message,
+            ], 'POST', 45);
+            $reply = trim((string) ($payload['reply'] ?? ''));
+            if (! empty($payload['ok']) && $reply !== '') {
+                return [$reply, $payload];
+            }
+
+            $err = (string) ($payload['error'] ?? 'host_chat_failed');
+
+            return ['پاسخ میزبان excel2 نرسید: '.$err, $payload];
+        } catch (Throwable $e) {
+            return ['تماس با میزبان excel2 ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
+        }
     }
 
     private function unconfigured(string $tool): string

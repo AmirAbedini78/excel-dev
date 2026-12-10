@@ -57,6 +57,9 @@ engine/.env.cursor
 # x.ai / Grok API key (never commit)
 engine/.env.xai
 
+# Local AiBridge shared secret for the dev SoR process (never commit)
+engine/.env.aibridge.local
+
 # ErpSmart platform local deps
 erpsmart/vendor/
 erpsmart/node_modules/

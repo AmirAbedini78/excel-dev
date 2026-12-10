@@ -313,7 +313,7 @@ final class AiHostApiEngine
             CURLOPT_POSTFIELDS => $body,
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_CONNECTTIMEOUT => 4,
-            CURLOPT_TIMEOUT => 12,
+            CURLOPT_TIMEOUT => 18,
             CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_NOPROXY => '*',

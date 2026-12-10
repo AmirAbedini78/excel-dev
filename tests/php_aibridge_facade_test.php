@@ -4,6 +4,7 @@
  */
 require __DIR__ . '/../app/Core/AiToolRegistry.php';
 require __DIR__ . '/../app/Core/MasterDataDomain.php';
+require __DIR__ . '/../app/Core/AiHostApiEngine.php';
 require __DIR__ . '/../app/Core/AiBridgeFacade.php';
 
 function ab_assert(bool $cond, string $msg): void
@@ -42,6 +43,35 @@ foreach ($payload['tools'] as $t) {
     ab_assert(($t['mode'] ?? '') === 'read', 'catalog tool is read: '.($t['name'] ?? '?'));
     ab_assert(in_array($t['name'], AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'catalog tool allowlisted');
 }
+
+$snap = AiBridgeFacade::bridgeCapabilitySnapshot();
+ab_assert(($snap['ok'] ?? false) === true, 'capability snapshot ok');
+ab_assert(($snap['mutation'] ?? true) === false, 'capability snapshot read-only');
+ab_assert(in_array('master_data_search', $snap['result']['bridge_read_tools'] ?? [], true), 'snapshot lists master data');
+ab_assert(!in_array('create_voucher_draft', $snap['result']['bridge_read_tools'] ?? [], true), 'snapshot hides voucher writes');
+
+AiHostApiEngine::setTestHooks(
+    static fn(string $key, string $default = '') => $key === 'GEMINI_API_KEY' ? 'k' : '',
+    static fn(array $req): array => [
+        'http_code' => 200,
+        'body' => json_encode([
+            'candidates' => [
+                ['content' => ['parts' => [['text' => 'سلام، دستیار excel2 آماده‌ست.']]]],
+            ],
+        ], JSON_UNESCAPED_UNICODE),
+    ]
+);
+$host = AiBridgeFacade::hostChatReply('سلام');
+ab_assert(($host['ok'] ?? false) === true, 'host chat ok');
+ab_assert(($host['mutation'] ?? true) === false, 'host chat read-only');
+ab_assert(($host['tool'] ?? '') === 'host_chat', 'host chat tool name');
+ab_assert(str_contains((string)($host['reply'] ?? ''), 'excel2'), 'host chat answer');
+AiHostApiEngine::setTestHooks(
+    static fn(string $key, string $default = '') => '',
+    null
+);
+ab_assert((AiBridgeFacade::hostChatReply('سلام')['error'] ?? '') === 'host_api_unconfigured', 'host chat without key');
+AiHostApiEngine::setTestHooks(null, null);
 
 echo "AIBRIDGE FACADE TEST: PASS\n";
 exit(0);

@@ -125,6 +125,88 @@ final class AiBridgeFacade
         return $rows;
     }
 
+    /**
+     * Read-only capability list from AiToolRegistry. No database and no mutation.
+     *
+     * @return array<string, mixed>
+     */
+    public static function bridgeCapabilitySnapshot(): array
+    {
+        $names = [];
+        foreach (self::catalogPayload()['tools'] as $tool) {
+            if (is_array($tool) && ($tool['name'] ?? '') !== '') {
+                $names[] = (string)$tool['name'];
+            }
+        }
+
+        return [
+            'ok' => true,
+            'tool' => 'copilot_capabilities',
+            'result' => [
+                'source' => 'AiToolRegistry',
+                'bridge_read_tools' => $names,
+                'tools_count' => count($names),
+            ],
+            'mutation' => false,
+        ];
+    }
+
+    /**
+     * One host-API completion. Keys stay in the process environment and are not returned.
+     *
+     * @return array<string, mixed>
+     */
+    public static function hostChatReply(string $message): array
+    {
+        $message = trim($message);
+        if ($message === '') {
+            return ['ok' => false, 'error' => 'message_required', 'mutation' => false];
+        }
+        if (!class_exists('AiHostApiEngine') || !AiHostApiEngine::hasHostApiCredentials()) {
+            return ['ok' => false, 'error' => 'host_api_unconfigured', 'mutation' => false];
+        }
+
+        $system = 'تو دستیار فقط‌خواندنی excel2 هستی. فارسی، کوتاه و روشن جواب بده. سند، موجودی یا سند حسابداری نساز و هیچ تغییری را اجرا نکن.';
+        $attempts = [];
+        if (AiHostApiEngine::providerReady('gemini')) {
+            $models = class_exists('AiEnginePreferences')
+                ? (AiEnginePreferences::allModelsCatalog()['gemini'] ?? [])
+                : ['gemini-3.5-flash-lite'];
+            if ($models === []) {
+                $models = ['gemini-3.5-flash-lite'];
+            }
+            $attempts[] = ['gemini', (string)$models[0]];
+        }
+        if (AiHostApiEngine::providerReady('grok')) {
+            $models = class_exists('AiEnginePreferences')
+                ? (AiEnginePreferences::allModelsCatalog()['grok'] ?? [])
+                : ['grok-4.7'];
+            if ($models === []) {
+                $models = ['grok-4.7'];
+            }
+            $attempts[] = ['grok', (string)$models[0]];
+        }
+
+        $last = 'unconfigured';
+        foreach ($attempts as [$provider, $model]) {
+            $result = AiHostApiEngine::chat($provider, $model, $system, $message);
+            $last = (string)($result['status'] ?? 'unavailable');
+            $answer = trim((string)($result['answer'] ?? ''));
+            if ($last === 'ok' && $answer !== '') {
+                return [
+                    'ok' => true,
+                    'reply' => $answer,
+                    'provider' => $provider,
+                    'model' => $model,
+                    'tool' => 'host_chat',
+                    'mutation' => false,
+                ];
+            }
+        }
+
+        return ['ok' => false, 'error' => 'host_api_'.$last, 'mutation' => false];
+    }
+
     public static function handle(): void
     {
         if (!Auth::check()) {
@@ -156,6 +238,11 @@ final class AiBridgeFacade
 
             if ($action === 'catalog') {
                 self::json(['ok' => true] + self::catalogPayload());
+            }
+
+            if ($action === 'host_chat') {
+                $message = trim((string)($body['message'] ?? $_REQUEST['message'] ?? ''));
+                self::json(self::hostChatReply($message));
             }
 
             if ($action === 'proposals_inbox') {

@@ -31,7 +31,7 @@ class SorBridgeClient
      * @param  array<string, mixed>  $json
      * @return array<string, mixed>
      */
-    public function call(string $action, array $query = [], array $json = [], string $method = 'GET'): array
+    public function call(string $action, array $query = [], array $json = [], string $method = 'GET', int $timeout = 20): array
     {
         if (! $this->configured()) {
             throw new RuntimeException('sor_unconfigured');
@@ -39,7 +39,7 @@ class SorBridgeClient
 
         $query['action'] = $action;
         $request = Http::acceptJson()
-            ->timeout(20)
+            ->timeout(max(5, $timeout))
             ->withHeaders($this->headers());
 
         $url = $this->endpoint();
