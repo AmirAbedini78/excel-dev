@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "prod": "vite build",
+    "build": "node scripts/sync-local-vue-assets.mjs && vite build",
+    "prod": "npm run build",
     "watch": "vite",
     "lint": "eslint --fix --ext .vue,.js ./resources/js ./modules"
   },
