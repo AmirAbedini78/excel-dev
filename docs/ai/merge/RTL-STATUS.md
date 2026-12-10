@@ -58,3 +58,7 @@
 # Optional: force RTL regardless of locale
 FORCE_RTL=false
 ```
+
+## Boot note (2026-12-10)
+Local /login returns 200; default UI locale was cs-CZ. Full fa_IR RTL DataTables/dashboard polish still open as above.
+
