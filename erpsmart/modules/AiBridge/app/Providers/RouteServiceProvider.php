@@ -7,8 +7,6 @@ use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
 {
-    protected string $moduleNamespace = 'Modules\\AiBridge\\Http\\Controllers';
-
     public function boot(): void
     {
         parent::boot();
@@ -16,13 +14,17 @@ class RouteServiceProvider extends ServiceProvider
 
     public function map(): void
     {
+        $this->mapApiRoutes();
         $this->mapWebRoutes();
     }
 
     protected function mapWebRoutes(): void
     {
-        Route::middleware('web')
-            ->namespace($this->moduleNamespace)
-            ->group(module_path('AiBridge', '/routes/web.php'));
+        Route::moduleWeb('AiBridge', '/routes/web.php');
+    }
+
+    protected function mapApiRoutes(): void
+    {
+        Route::moduleApi('AiBridge', '/routes/api.php');
     }
 }

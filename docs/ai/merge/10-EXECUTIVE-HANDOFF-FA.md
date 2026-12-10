@@ -2,7 +2,7 @@
 
 **تاریخ:** 2026-12-10  
 **شاخه:** `feature/erpsmart-excel2-unify`  
-**وضعیت:** ادغام عمودی کار می‌کند؛ مهاجرت کامل دامنه‌های مالی به Laravel هنوز کامل نیست.
+**وضعیت:** `ERPSMART_EXCEL2_MERGE_PARTIAL` — اسلایس دامنه فقط‌خواندنی فرود آمده؛ مهاجرت کامل مالی هنوز انجام نشده.
 
 ## تصمیم معماری (یخ‌زده)
 
@@ -12,60 +12,34 @@
 - **LLM محلی (Ollama):** فقط روی ماشین Worker جدا؛ روی cPanel ممنوع  
 - **MCP:** پیش‌فرض خاموش  
 
-جزئیات: `docs/ai/merge/00-ARCHITECTURE-DECISION.md`
+جزئیات: `docs/ai/merge/00-ARCHITECTURE-DECISION.md` · نگاشت: `docs/ai/merge/13-DOMAIN-MAPPING.md`
 
 ## آنچه تحویل شده
 
 | مورد | وضعیت |
 |------|--------|
-| زیرشاخه `erpsmart/` همگام با ErpSmart `67500e5` | انجام شد |
-| RTL پایه فارسی (dir + rtl.css + fa_IR) | انجام شد در پوسته؛ جزئیات در `erpsmart/docs/ai/merge/RTL-STATUS.md` |
-| Host API Engine + تست `HOST API ENGINE TEST: PASS` | انجام شد |
-| ماژول اسکفلد `AiBridge` | انجام شد (وضعیت scaffold) |
+| زیرشاخه `erpsmart/` همگام با ErpSmart | انجام شد |
+| RTL پایه + polish منبع برای جدول عریض/کارت insight | PARTIAL — `RTL-STATUS.md` |
+| Host API Engine + تست PASS | انجام شد |
+| ماژول `AiBridge` (کاتالوگ/وضعیت/پروکسی master-data فقط‌خواندنی + seed پیش‌نویس Builder) | انجام شد (execute/approve ندارد) |
+| `aibridge_api.php` + `AiBridgeFacade` allowlist | انجام شد |
 | اسکریپت همگام‌سازی و بیلد Vue | `scripts/sync_erpsmart_platform.ps1`, `scripts/erpsmart_vue_build.ps1` |
-| Docker محلی E: | MySQL/Redis بالا؛ بیلد image سفارشی به خاطر کندی Hub نیمه‌کاره — از bootstrap compose استفاده شود |
-
-## چگونه روی E: اجرا کنید
-
-```text
-مسیر: E:\Projects\ErpSmart
-docker compose -f docker-compose.bootstrap.yml up -d mysql redis
-# سپس composer/migrate داخل کانتینر PHP؛ nginx کامل در docker-compose.yml اصلی پس از build موفق image
-```
-
-RTL محلی: `APP_LOCALE=fa_IR` یا زبان کاربر فارسی → `<html dir="rtl">`
-
-## بیلد Vue برای cPanel
-
-```powershell
-powershell -File scripts/erpsmart_vue_build.ps1
-# خروجی: erpsmart/public/build (+ manifest.json)
-```
-
-فقط دارایی‌های بیلد + کد PHP را منتقل کنید؛ `.env` و `vendor` و secrets را commit/overwrite نکنید.
+| چک‌لیست staging | `15-STAGING-READINESS.md` — بدون ادعای STAGING_DEPLOY_VERIFIED |
 
 ## پیکربندی موتور API روی هاست excel2
 
 1. در محیط هاست (نه git): `GEMINI_API_KEY` و در صورت نیاز `XAI_API_KEY`  
 2. `ai_engine_mode` = `auto` (پیش‌فرض) یا `host_api` یا `remote_worker`  
-3. مستند: `docs/ai/merge/04-HOST-API-ENGINE.md`  
-4. Worker ریموت: مثل قبل `engine/worker.py` با `cloud_only` / Gemini config  
-
-## SHAها
-
-| منبع | SHA / شاخه |
-|------|------------|
-| excel-dev base | `f78bae5` (main قبل از unify) |
-| ErpSmart sync | `67500e507c63eee2afe30fdb3cc6f50c4bfe52ae` |
-| RTL worktree | `E:\Projects\ErpSmart` شاخه `fix/rtl-persian-foundation` (staged؛ commit محلی تا تنظیم git identity) |
+3. مستند: `docs/ai/merge/04-HOST-API-ENGINE.md` و `14-HOST-API-EXCEL2-WIRING.md`  
+4. برای پروکسی زنده AiBridge از پوسته: `EXCELDEV_SOR_BASE_URL`  
 
 ## شکاف‌های باقی‌مانده
 
 جدول کامل: `docs/ai/merge/99-GAP-MATRIX.md`
 
-مهم‌ترین‌ها: انتقال دامنه‌های مالی/بازرگانی/تولید به ماژول‌های Builder، تکمیل ترجمه fa_IR، صیقل RTL برای pagination/charts/Builder drag، بوت کامل Docker app image، فعال‌سازی deploy استیجینگ پس از سبز شدن CI.
+مهم‌ترین‌ها: انتقال دامنه‌های مالی به ماژول‌های Builder، تکمیل ترجمه fa_IR، QA بصری RTL پس از `npm run build`، deploy استیجینگ پس از CI سبز + اقدام cron میزبان.
 
 ## استقرار excel2
 
 - همان مسیر cron PHP / controlled sync؛ backup اول؛ هرگز `app/config.php` و `storage` را نابود نکنید.  
-- این PR ابتدا به `main`؛ اعمال واقعی فقط پس از CI سبز و هویت `.erpsmart_deploy_identity`.
+- PR را به main فقط وقتی merge کنید که CI سبز باشد و اسلایس دامنه+شواهد RTL توجیه کنند؛ در غیر این صورت PR باز بماند.

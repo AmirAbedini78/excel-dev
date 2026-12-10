@@ -13,8 +13,9 @@
 
 - Concord CRM fork: Laravel 11, Vue 3, Vite 5, nWidart modules, Spatie permissions, Saas tenancy.
 - Builder Studio + Warehouse module; ResourceTable (not jQuery DataTables); Insights = Core Cards.
-- No in-app AI chatbot in shell; SmartDocs only.
-- `fa_IR` listed; RTL foundation now added (see `erpsmart/docs/ai/merge/RTL-STATUS.md`).
+- `AiBridge` module: read-only catalog/status + optional SoR proxy for `master_data_search`; Builder draft `ai-master-data-lookup` (not published). See `13-DOMAIN-MAPPING.md`.
+- No in-app mutating chatbot in shell; SmartDocs only; proposal approve stays on excel-dev.
+- `fa_IR` listed; RTL foundation + table/card polish (see `erpsmart/docs/ai/merge/RTL-STATUS.md`).
 
 ## moghayerat (host API pattern)
 

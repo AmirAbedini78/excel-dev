@@ -242,3 +242,66 @@ html[dir='rtl'] .table-pagination-dir svg,
 html[dir='rtl'] nav[aria-label='Pagination'] .table-pagination-dir svg {
   transform: scaleX(-1);
 }
+
+/* Wide ResourceTables / DataTables: keep header actions readable in RTL */
+html[dir='rtl'] .resource-table-wrapper,
+html[dir='rtl'] [data-resource-table],
+html[dir='rtl'] .overflow-x-auto table {
+  direction: rtl;
+}
+
+html[dir='rtl'] thead th {
+  text-align: start;
+}
+
+html[dir='rtl'] .table-fixed {
+  text-align: start;
+}
+
+/* Insight / dashboard cards: padding & float actions */
+html[dir='rtl'] .card-insight,
+html[dir='rtl'] [data-insight-card],
+html[dir='rtl'] .dashboard-card {
+  text-align: start;
+}
+
+html[dir='rtl'] .pl-3 {
+  padding-left: 0;
+  padding-right: 0.75rem;
+}
+
+html[dir='rtl'] .pl-4 {
+  padding-left: 0;
+  padding-right: 1rem;
+}
+
+html[dir='rtl'] .pr-3 {
+  padding-right: 0;
+  padding-left: 0.75rem;
+}
+
+html[dir='rtl'] .pr-4 {
+  padding-right: 0;
+  padding-left: 1rem;
+}
+
+html[dir='rtl'] .float-right {
+  float: left;
+}
+
+html[dir='rtl'] .float-left {
+  float: right;
+}
+
+/* Sticky action column on wide tables */
+html[dir='rtl'] th.sticky.right-0,
+html[dir='rtl'] td.sticky.right-0 {
+  right: auto;
+  left: 0;
+}
+
+html[dir='rtl'] th.sticky.left-0,
+html[dir='rtl'] td.sticky.left-0 {
+  left: auto;
+  right: 0;
+}
