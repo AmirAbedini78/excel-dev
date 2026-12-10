@@ -1,7 +1,7 @@
 <?php
 /**
- * One-shot call into the repository-root kernel.
- * Used by the ErpSmart shell so Laravel aliases (DB, Schema, Auth) are not redefined.
+ * Manual CLI diagnostic for the repository-root kernel.
+ * The ErpSmart shell calls InProcessKernel inside Laravel; this script is not that path.
  * stdin: {"action":"read"|"proposals"|"context", ...}
  */
 declare(strict_types=1);

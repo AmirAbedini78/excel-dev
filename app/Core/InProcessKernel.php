@@ -11,6 +11,11 @@ final class InProcessKernel
     /** @var array{workspace_id:int,company_id:int} */
     private static array $context = ['workspace_id' => 0, 'company_id' => 0];
 
+    public static function booted(): bool
+    {
+        return self::$booted;
+    }
+
     public static function boot(string $root): void
     {
         if (self::$booted) {
@@ -27,6 +32,7 @@ final class InProcessKernel
         $CONFIG = require APP_ROOT.'/app/config.php';
         date_default_timezone_set($CONFIG['timezone'] ?? 'Asia/Tehran');
 
+        require_once APP_ROOT.'/app/Core/SymbolGuard.php';
         require_once APP_ROOT.'/app/Core/DB.php';
         require_once APP_ROOT.'/app/Core/Jalali.php';
         require_once APP_ROOT.'/app/Core/Helpers.php';
@@ -89,10 +95,10 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/AiBridgeFacade.php';
         require_once APP_ROOT.'/app/Core/BusinessCopilot.php';
 
-        DB::connect($CONFIG['db']);
+        \ExcelDev\DB::connect($CONFIG['db']);
         RuntimeCache::boot(APP_ROOT.'/storage/cache', $CONFIG['db'] ?? []);
         if (!RuntimeCache::schemaReady(RuntimeCache::SCHEMA_VERSION)) {
-            Schema::migrate(pdo());
+            \ExcelDev\Schema::migrate(pdo());
             Tenant::ensureSchema();
             ChoiceRegistry::ensureSchema();
             Audit::ensureSchema();

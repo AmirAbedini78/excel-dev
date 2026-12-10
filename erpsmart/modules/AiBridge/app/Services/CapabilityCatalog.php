@@ -51,6 +51,14 @@ class CapabilityCatalog
                 'sor_owner' => 'AiToolRegistry',
             ],
             [
+                'name' => 'trial_balance',
+                'mode' => 'read',
+                'risk' => 'low',
+                'builder_surface' => 'builder.trial_balance_read',
+                'description' => 'Trial balance of the active company (read only, no posting).',
+                'sor_owner' => 'AiToolRegistry',
+            ],
+            [
                 'name' => 'search_items',
                 'mode' => 'read',
                 'risk' => 'low',

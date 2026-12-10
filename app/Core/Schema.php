@@ -1,4 +1,11 @@
 <?php
+
+namespace ExcelDev {
+
+use InvalidArgumentException;
+use PDO;
+use Throwable;
+
 class Schema
 {
     public static function migrate(PDO $pdo): void
@@ -505,5 +512,13 @@ class Schema
         ];
         $st=$pdo->prepare("INSERT INTO custom_fields (entity_key,field_key,label,field_type,sort_order,active,created_at,updated_at) VALUES (?,?,?,?,100,1,NOW(),NOW()) ON DUPLICATE KEY UPDATE label=VALUES(label)");
         foreach($fields as $f) $st->execute($f);
+    }
+}
+}
+
+namespace {
+    require_once __DIR__.'/SymbolGuard.php';
+    if (!exceldev_global_class_reserved('Schema')) {
+        class_alias(\ExcelDev\Schema::class, 'Schema');
     }
 }

@@ -3,7 +3,7 @@ final class BusinessCopilot
 {
     public static function enabled(): bool
     {
-        return Auth::check()&&ModuleRegistry::pageEnabled('ai')&&Tenant::can('ai.use');
+        return \ExcelDev\Auth::check()&&ModuleRegistry::pageEnabled('ai')&&Tenant::can('ai.use');
     }
 
     public static function currentPageRefs(): array
@@ -39,7 +39,7 @@ final class BusinessCopilot
     public static function renderShell(): void
     {
         if(!self::enabled())return;
-        $company=AccountingRepository::company();$cid=(int)($company['id']??0);$uid=(int)(Auth::user()['id']??0);$pageRefs=self::currentPageRefs();$pageEntities=[];
+        $company=AccountingRepository::company();$cid=(int)($company['id']??0);$uid=(int)(\ExcelDev\Auth::user()['id']??0);$pageRefs=self::currentPageRefs();$pageEntities=[];
         if($cid&&$pageRefs){try{$pageEntities=AiContextResolver::resolve(Tenant::id(),$cid,$pageRefs);}catch(Throwable $e){$pageEntities=[];}}
         $companies=[];foreach(AccountingRepository::companies() as $c)$companies[]=['id'=>(int)$c['id'],'name'=>(string)$c['name']];
         $money=IranLocalizationMoney::companyDisplayContext(Tenant::id(),$cid>0?$cid:0);

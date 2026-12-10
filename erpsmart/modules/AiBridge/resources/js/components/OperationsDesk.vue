@@ -60,6 +60,35 @@
       <p v-if="!proposals.length">پیشنهاد بازی نیست.</p>
     </section>
 
+    <section v-if="section === 'trial'" class="ops-card">
+      <h2>تراز آزمایشی</h2>
+      <p>خواندن از حساب‌های شرکت فعال. از این صفحه سند، موجودی یا صندوق ثبت نمی‌شود.</p>
+      <p v-if="trialMeta">تعداد حساب: {{ trialMeta.row_count }} — جمع بدهکار: {{ trialMeta.total_debit }} — جمع بستانکار: {{ trialMeta.total_credit }}</p>
+      <table v-if="trialRows.length">
+        <thead>
+          <tr>
+            <th>کد</th>
+            <th>نام</th>
+            <th>نوع</th>
+            <th>بدهکار</th>
+            <th>بستانکار</th>
+            <th>مانده</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in trialRows" :key="row.id">
+            <td>{{ row.code }}</td>
+            <td>{{ row.name }}</td>
+            <td>{{ row.account_type }}</td>
+            <td>{{ row.debit }}</td>
+            <td>{{ row.credit }}</td>
+            <td>{{ row.balance }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else-if="!loading">حساب فعالی برای نمایش نیست.</p>
+    </section>
+
     <section v-if="section === 'capabilities'" class="ops-card">
       <h2>توانایی‌های خواندنی</h2>
       <ul>
@@ -90,6 +119,8 @@ const query = ref('سپهر')
 const rows = ref([])
 const searched = ref(false)
 const notes = ref({})
+const trialRows = ref([])
+const trialMeta = ref(null)
 
 const section = computed(() => route.params.section || 'snapshot')
 const companyName = computed(() => snapshot.value?.company?.name || 'شرکت')
@@ -133,6 +164,22 @@ async function load() {
   }
 }
 
+async function loadTrial() {
+  try {
+    const { data } = await Innoclapps.request('/aibridge/operations/trial-balance')
+    if (!data.ok) {
+      error.value = data.message || data.error || 'خواندن تراز ناموفق بود.'
+      trialRows.value = []
+      trialMeta.value = null
+      return
+    }
+    trialMeta.value = data
+    trialRows.value = Array.isArray(data.rows) ? data.rows : []
+  } catch (err) {
+    error.value = err?.response?.data?.message || err?.response?.data?.error || 'خواندن تراز ناموفق بود.'
+  }
+}
+
 async function search() {
   busy.value = true
   searched.value = true
@@ -167,10 +214,21 @@ async function confirmRow(row) {
   }
 }
 
-onMounted(load)
-watch(() => route.params.section, () => {
+onMounted(async () => {
+  await load()
+  if (section.value === 'master') {
+    await search()
+  }
+  if (section.value === 'trial') {
+    await loadTrial()
+  }
+})
+watch(() => route.params.section, async () => {
   if (section.value === 'master' && rows.value.length === 0) {
-    search()
+    await search()
+  }
+  if (section.value === 'trial' && trialRows.value.length === 0) {
+    await loadTrial()
   }
 })
 </script>

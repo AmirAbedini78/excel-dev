@@ -37,6 +37,7 @@ return [
         'erp_entity_read',
         'search_parties',
         'search_items',
+        'trial_balance',
     ],
 
     'builder_definition_slug' => 'ai-master-data-lookup',

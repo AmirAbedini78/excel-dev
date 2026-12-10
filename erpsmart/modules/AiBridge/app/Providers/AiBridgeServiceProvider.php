@@ -41,6 +41,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
                 ->children([
                     MenuItem::make('نمای شرکت', '/operations/snapshot')->id('operations-snapshot')->icon('OfficeBuilding'),
                     MenuItem::make('طرف‌حساب و کالا', '/operations/master')->id('operations-master')->icon('Users'),
+                    MenuItem::make('تراز آزمایشی', '/operations/trial')->id('operations-trial')->icon('ChartSquareBar'),
                     MenuItem::make('صندوق پیشنهاد', '/operations/proposals')->id('operations-proposals')->icon('Inbox'),
                     MenuItem::make('توانایی‌ها', '/operations/capabilities')->id('operations-capabilities')->icon('Sparkles'),
                 ]),

@@ -41,6 +41,7 @@ class AiBridgeChatService
             'worker_configured' => trim((string) env('EXCELDEV_AI_WORKER_URL', '')) !== '',
             'sor_configured' => $this->root->available() || $this->sor->configured(),
             'root_in_process' => $this->root->available(),
+            'transport' => $this->root->available() ? 'in-process' : 'unmounted',
             'mcp_default' => (string) config('aibridge.mcp_default', 'off'),
             'mutations' => 'forbidden_on_bridge',
             'contract' => CapabilityCatalog::CONTRACT_VERSION,
@@ -95,6 +96,8 @@ class AiBridgeChatService
             [$reply, $toolResult] = $this->proposals();
         } elseif (preg_match('/جستجو|search/u', $message)) {
             [$reply, $toolResult] = $this->search($message);
+        } elseif (preg_match('/تراز|trial_balance/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('trial_balance', []);
         } elseif (preg_match('/نمای شرکت|اسنپ‌شات|snapshot|company_snapshot/u', $message)) {
             [$reply, $toolResult] = $this->readTool('company_snapshot', []);
         } else {
@@ -142,7 +145,7 @@ class AiBridgeChatService
         }
 
         $sor = ! empty($connection['root_in_process'])
-            ? 'هسته PHP ریشه همین مخزن وصل است.'
+            ? 'هسته PHP ریشه داخل همین فرایند لاراول وصل است.'
             : ($connection['sor_configured']
                 ? 'هسته درون‌فرایندی پیدا نشد؛ خواندن از مسیر HTTP انجام می‌شود.'
                 : 'هسته ریشه پیدا نشد. مسیر app/Core کنار پوسته یا مونت /opt/excel-dev لازم است.');

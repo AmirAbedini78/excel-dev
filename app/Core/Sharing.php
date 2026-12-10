@@ -23,7 +23,7 @@ final class Sharing
 
     public static function availableTargets(): array
     {
-        $source=Tenant::id();$uid=(int)(Auth::user()['id']??0);
+        $source=Tenant::id();$uid=(int)(\ExcelDev\Auth::user()['id']??0);
         if(Tenant::isPlatformAdmin()){
             $st=pdo()->prepare("SELECT id,name,share_code FROM workspaces WHERE id<>? AND status='active' ORDER BY name");
             $st->execute([$source]);return$st->fetchAll();
@@ -38,7 +38,7 @@ final class Sharing
 
     private static function resolveTarget(string $targetCode,int $targetWorkspaceId): array
     {
-        $source=Tenant::id();$uid=(int)(Auth::user()['id']??0);
+        $source=Tenant::id();$uid=(int)(\ExcelDev\Auth::user()['id']??0);
         if($targetWorkspaceId>0){
             $allowed=Tenant::isPlatformAdmin();
             if(!$allowed&&$uid){
@@ -79,7 +79,7 @@ final class Sharing
         foreach($ids as $companyId){
             $check->execute([$companyId,$source]);$company=$check->fetch();
             if(!$company)continue;
-            $ins->execute([$source,$targetId,$companyId,$daily?1:0,$monthly?1:0,$phonebook?1:0,(int)Auth::user()['id']]);
+            $ins->execute([$source,$targetId,$companyId,$daily?1:0,$monthly?1:0,$phonebook?1:0,(int)\ExcelDev\Auth::user()['id']]);
             $created[]=['company_id'=>$companyId,'company_name'=>$company['name'],'target_workspace'=>$target['name']];
         }
         if(!$created)throw new RuntimeException('هیچ شرکت معتبری برای اشتراک پیدا نشد.');

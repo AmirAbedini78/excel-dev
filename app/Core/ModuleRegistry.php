@@ -140,7 +140,7 @@ final class ModuleRegistry
 
     public static function boot(): void
     {
-        if(!Auth::check())return;
+        if(!\ExcelDev\Auth::check())return;
         self::seedWorkspace(Tenant::id());
     }
 
@@ -210,7 +210,7 @@ final class ModuleRegistry
             }
         }
         pdo()->prepare("UPDATE workspace_modules SET enabled=?,updated_by=?,updated_at=NOW() WHERE workspace_id=? AND module_key=?")
-            ->execute([$enabled?1:0,(int)(Auth::user()['id']??0),$wid,$key]);
+            ->execute([$enabled?1:0,(int)(\ExcelDev\Auth::user()['id']??0),$wid,$key]);
         self::$cache=[];
         Audit::log('module.toggle','workspace_modules',0,($enabled?'فعال‌سازی ':'غیرفعال‌سازی ').$def['title'],null,['module_key'=>$key,'enabled'=>$enabled]);
     }

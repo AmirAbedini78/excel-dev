@@ -18,6 +18,7 @@ final class AiBridgeFacade
         'erp_entity_read',
         'search_parties',
         'search_items',
+        'trial_balance',
     ];
 
     private static function json(array $payload, int $status = 200): void
@@ -101,6 +102,7 @@ final class AiBridgeFacade
             'master_data_search', 'search_parties', 'search_items' => 'builder.master_data_lookup',
             'erp_entity_catalog', 'erp_entity_search', 'erp_entity_read' => 'builder.universal_ops_read',
             'copilot_capabilities', 'company_snapshot' => 'builder.aibridge_status',
+            'trial_balance' => 'builder.trial_balance_read',
             default => 'builder.aibridge_catalog',
         };
     }
@@ -209,7 +211,7 @@ final class AiBridgeFacade
 
     public static function handle(): void
     {
-        if (!Auth::check()) {
+        if (!\ExcelDev\Auth::check()) {
             self::json(['ok' => false, 'error' => 'auth_required'], 401);
         }
         try {

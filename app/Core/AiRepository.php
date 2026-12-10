@@ -3,7 +3,7 @@ final class AiRepository
 {
     public static function createConversation(?int $companyId,string $title=''): int
     {
-        $uid=(int)Auth::user()['id'];$wid=Tenant::id();
+        $uid=(int)\ExcelDev\Auth::user()['id'];$wid=Tenant::id();
         if($companyId && !self::companyOwned($wid,$companyId))$companyId=null;
         $st=pdo()->prepare("INSERT INTO ai_conversations (workspace_id,company_id,user_id,title,status,created_at,updated_at) VALUES (?,?,?,?, 'active',NOW(),NOW())");
         $st->execute([$wid,$companyId,$uid,$title?:'گفت‌وگوی جدید']);
@@ -14,7 +14,7 @@ final class AiRepository
     {
         $prompt=trim($prompt);if($prompt==='')throw new RuntimeException('متن درخواست خالی است.');
         if(mb_strlen($prompt)>12000)throw new RuntimeException('متن درخواست بیش از حد طولانی است.');
-        $wid=Tenant::id();$uid=(int)Auth::user()['id'];
+        $wid=Tenant::id();$uid=(int)\ExcelDev\Auth::user()['id'];
         if(!$companyId)$companyId=AccountingRepository::companyId()?:null;
         if($companyId && !self::companyOwned($wid,$companyId))throw new RuntimeException('شرکت انتخاب‌شده معتبر نیست.');
         $pageContext=AiPageContext::resolve($wid,$companyId,$contextRefs);
@@ -47,7 +47,7 @@ final class AiRepository
     public static function queueCopilotChat(string $prompt,?int $companyId,?int $conversationId,array $currentPageRefs,array $attachedRefs,?string $engine=null,?string $model=null): int
     {
         $prompt=trim($prompt);if($prompt==='')throw new RuntimeException('متن درخواست خالی است.');if(mb_strlen($prompt)>12000)throw new RuntimeException('متن درخواست بیش از حد طولانی است.');
-        $wid=Tenant::id();$uid=(int)Auth::user()['id'];if(!$companyId)$companyId=AccountingRepository::companyId()?:null;if(!$companyId||!self::companyOwned($wid,$companyId))throw new RuntimeException('شرکت انتخاب‌شده معتبر نیست.');
+        $wid=Tenant::id();$uid=(int)\ExcelDev\Auth::user()['id'];if(!$companyId)$companyId=AccountingRepository::companyId()?:null;if(!$companyId||!self::companyOwned($wid,$companyId))throw new RuntimeException('شرکت انتخاب‌شده معتبر نیست.');
         $envelope=AiContextEnvelope::build($wid,$companyId,$currentPageRefs,$attachedRefs);
         $conversationId=self::conversationIdForQueue($wid,$uid,$companyId,$conversationId,$prompt);
         $context=AiToolRegistry::bootstrapContext($wid,$companyId);$context['context_envelope']=$envelope;
@@ -94,7 +94,7 @@ final class AiRepository
 
     public static function conversationJobsForUser(int $conversationId,int $limit=40,?int $companyId=null): array
     {
-        $limit=max(1,min(100,$limit));$sql="SELECT id,prompt,status,result_text,error_text,created_at,completed_at FROM ai_jobs WHERE workspace_id=? AND requested_by=? AND conversation_id=?";$args=[Tenant::id(),(int)Auth::user()['id'],$conversationId];
+        $limit=max(1,min(100,$limit));$sql="SELECT id,prompt,status,result_text,error_text,created_at,completed_at FROM ai_jobs WHERE workspace_id=? AND requested_by=? AND conversation_id=?";$args=[Tenant::id(),(int)\ExcelDev\Auth::user()['id'],$conversationId];
         if($companyId!==null){$sql.=" AND company_id=?";$args[]=$companyId;}$sql.=" ORDER BY id ASC LIMIT $limit";$st=pdo()->prepare($sql);$st->execute($args);return$st->fetchAll();
     }
 
@@ -102,13 +102,13 @@ final class AiRepository
     {
         $limit=max(1,min(100,$limit));
         $st=pdo()->prepare("SELECT j.*,c.name company_name,n.node_name worker_name FROM ai_jobs j LEFT JOIN companies c ON c.id=j.company_id LEFT JOIN ai_worker_nodes n ON n.id=j.worker_node_id WHERE j.workspace_id=? AND j.requested_by=? ORDER BY j.id DESC LIMIT $limit");
-        $st->execute([Tenant::id(),(int)Auth::user()['id']]);return $st->fetchAll();
+        $st->execute([Tenant::id(),(int)\ExcelDev\Auth::user()['id']]);return $st->fetchAll();
     }
 
     public static function jobForUser(int $id): ?array
     {
         $st=pdo()->prepare("SELECT * FROM ai_jobs WHERE id=? AND workspace_id=? AND requested_by=? LIMIT 1");
-        $st->execute([$id,Tenant::id(),(int)Auth::user()['id']]);$r=$st->fetch();return$r?:null;
+        $st->execute([$id,Tenant::id(),(int)\ExcelDev\Auth::user()['id']]);$r=$st->fetch();return$r?:null;
     }
 
     public static function safeToolNames(mixed $value): array
@@ -145,7 +145,7 @@ final class AiRepository
              WHERE j.id=? AND j.workspace_id=? AND j.requested_by=?".($companyId!==null?" AND j.company_id=?":"")."
              LIMIT 1"
         );
-        $args=[$id,Tenant::id(),(int)Auth::user()['id']];if($companyId!==null)$args[]=$companyId;$st->execute($args);
+        $args=[$id,Tenant::id(),(int)\ExcelDev\Auth::user()['id']];if($companyId!==null)$args[]=$companyId;$st->execute($args);
         $row=$st->fetch();
         if(!$row)return null;
         $meta=json_decode((string)($row['result_json']??''),true);if(!is_array($meta))$meta=[];
@@ -187,7 +187,7 @@ final class AiRepository
 
     public static function suggestions(int $limit=30): array
     {
-        $limit=max(1,min(100,$limit));$uid=(int)Auth::user()['id'];
+        $limit=max(1,min(100,$limit));$uid=(int)\ExcelDev\Auth::user()['id'];
         $st=pdo()->prepare("SELECT s.*,c.name company_name FROM ai_suggestions s LEFT JOIN companies c ON c.id=s.company_id WHERE s.workspace_id=? AND (s.user_id IS NULL OR s.user_id=?) AND s.status='new' ORDER BY COALESCE(s.due_at,'2999-12-31'),s.id DESC LIMIT $limit");
         $st->execute([Tenant::id(),$uid]);return$st->fetchAll();
     }
@@ -197,7 +197,7 @@ final class AiRepository
         Tenant::requirePermission('ai.workers.manage');$raw='aiw_'.bin2hex(random_bytes(24));
         $prefix=substr($raw,0,12);$hash=hash('sha256',$raw);
         $st=pdo()->prepare("INSERT INTO ai_worker_tokens (workspace_id,label,token_prefix,token_hash,capabilities_json,active,created_by,created_at) VALUES (?,?,?,?,?,1,?,NOW())");
-        $st->execute([Tenant::id(),trim($label)?:'Local AI Worker',$prefix,$hash,json_encode(array_values($capabilities)),(int)Auth::user()['id']]);
+        $st->execute([Tenant::id(),trim($label)?:'Local AI Worker',$prefix,$hash,json_encode(array_values($capabilities)),(int)\ExcelDev\Auth::user()['id']]);
         Audit::log('ai.worker_token.create','ai_worker_tokens',(int)pdo()->lastInsertId(),'ساخت توکن Worker AI');
         return $raw;
     }
@@ -470,16 +470,16 @@ final class AiRepository
     {
         Tenant::requirePermission('ai.actions.approve');$wid=Tenant::id();$pdo=pdo();$pdo->beginTransaction();
         try{$st=$pdo->prepare("SELECT * FROM ai_action_proposals WHERE id=? AND workspace_id=? AND status='proposed' FOR UPDATE");$st->execute([$proposalId,$wid]);$p=$st->fetch();if(!$p)throw new RuntimeException('پیشنهاد در وضعیت قابل تایید نیست.');
-            $pdo->prepare("UPDATE ai_action_proposals SET status='approved',approved_by=?,approved_at=NOW() WHERE id=?")->execute([(int)Auth::user()['id'],$proposalId]);
-            $result=AiToolRegistry::executeProposal($p,(int)Auth::user()['id']);
-            $pdo->prepare("UPDATE ai_action_proposals SET status='executed',result_json=?,executed_by=?,executed_at=NOW() WHERE id=?")->execute([json_encode($result,JSON_UNESCAPED_UNICODE),(int)Auth::user()['id'],$proposalId]);$pdo->commit();
+            $pdo->prepare("UPDATE ai_action_proposals SET status='approved',approved_by=?,approved_at=NOW() WHERE id=?")->execute([(int)\ExcelDev\Auth::user()['id'],$proposalId]);
+            $result=AiToolRegistry::executeProposal($p,(int)\ExcelDev\Auth::user()['id']);
+            $pdo->prepare("UPDATE ai_action_proposals SET status='executed',result_json=?,executed_by=?,executed_at=NOW() WHERE id=?")->execute([json_encode($result,JSON_UNESCAPED_UNICODE),(int)\ExcelDev\Auth::user()['id'],$proposalId]);$pdo->commit();
             Audit::log('ai.action.execute','ai_action_proposals',$proposalId,'اجرای عملیات تاییدشده AI',null,null,['tool'=>$p['tool_name']]);return$result;
         }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}
     }
 
     public static function rejectProposal(int $proposalId): void
     {
-        Tenant::requirePermission('ai.actions.approve');$st=pdo()->prepare("UPDATE ai_action_proposals SET status='rejected',rejected_by=?,rejected_at=NOW() WHERE id=? AND workspace_id=? AND status='proposed'");$st->execute([(int)Auth::user()['id'],$proposalId,Tenant::id()]);
+        Tenant::requirePermission('ai.actions.approve');$st=pdo()->prepare("UPDATE ai_action_proposals SET status='rejected',rejected_by=?,rejected_at=NOW() WHERE id=? AND workspace_id=? AND status='proposed'");$st->execute([(int)\ExcelDev\Auth::user()['id'],$proposalId,Tenant::id()]);
     }
 
     private static function companyOwned(int $wid,int $cid): bool

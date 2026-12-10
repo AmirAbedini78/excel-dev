@@ -1,4 +1,10 @@
 <?php
+
+namespace ExcelDev {
+
+use PDO;
+use RuntimeException;
+
 class DB
 {
     private static ?PDO $pdo = null;
@@ -21,5 +27,13 @@ class DB
     {
         if (!self::$pdo) throw new RuntimeException('DB is not connected.');
         return self::$pdo;
+    }
+}
+}
+
+namespace {
+    require_once __DIR__.'/SymbolGuard.php';
+    if (!exceldev_global_class_reserved('DB')) {
+        class_alias(\ExcelDev\DB::class, 'DB');
     }
 }

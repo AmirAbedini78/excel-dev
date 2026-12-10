@@ -3,10 +3,9 @@
 namespace Modules\AiBridge\Services;
 
 use RuntimeException;
-use Throwable;
 
 /**
- * Calls the repository-root PHP kernel in-process.
+ * Loads the repository-root PHP kernel inside this Laravel process.
  * Financial posting stays blocked.
  */
 class RootAppGateway
@@ -108,47 +107,45 @@ class RootAppGateway
     }
 
     /**
-     * Same repository, separate PHP process so Laravel's DB/Schema/Auth aliases stay intact.
+     * Root domain services run in this process. DB, Schema, and Auth stay under ExcelDev
+     * so Laravel's aliases are left in place. No CLI sidecar.
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     private function invoke(array $payload): array
     {
-        $root = $this->rootPath();
-        if ($root === '' || ! function_exists('proc_open')) {
-            throw new RuntimeException('root_not_mounted');
-        }
-        $php = trim((string) env('EXCELDEV_PHP_CLI', 'php'));
-        if ($php === '') {
-            $php = 'php';
-        }
-        $script = $root.DIRECTORY_SEPARATOR.'tools'.DIRECTORY_SEPARATOR.'root_shell_call.php';
-        $process = proc_open(
-            [$php, $script],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            $root
-        );
-        if (! is_resource($process)) {
-            throw new RuntimeException('root_process_failed');
-        }
-        fwrite($pipes[0], json_encode($payload, JSON_UNESCAPED_UNICODE));
-        fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
-        $data = json_decode(is_string($stdout) ? $stdout : '', true);
-        if (! is_array($data)) {
-            $detail = trim((is_string($stderr) ? $stderr : '').' '.(is_string($stdout) ? $stdout : ''));
-            throw new RuntimeException('root_process_invalid:'.mb_substr($detail, 0, 200));
-        }
-        if ($code !== 0 || empty($data['ok'])) {
-            throw new RuntimeException((string) ($data['message'] ?? $data['error'] ?? 'root_process_failed'));
-        }
+        $this->bootKernel();
+        $action = (string) ($payload['action'] ?? '');
+        $data = match ($action) {
+            'read' => \InProcessKernel::readTool(
+                (string) ($payload['tool'] ?? ''),
+                is_array($payload['args'] ?? null) ? $payload['args'] : []
+            ),
+            'proposals' => [
+                'ok' => true,
+                'proposals' => \InProcessKernel::proposals((int) ($payload['limit'] ?? 30)),
+                'mutation' => false,
+            ],
+            'context' => ['ok' => true, 'mutation' => false] + \InProcessKernel::context(),
+            default => throw new RuntimeException('root_action_unknown'),
+        };
+        $data['transport'] = 'in-process';
 
         return $data;
+    }
+
+    private function bootKernel(): void
+    {
+        $root = $this->rootPath();
+        $kernel = $root.'/app/Core/InProcessKernel.php';
+        if ($root === '' || ! is_file($kernel)) {
+            throw new RuntimeException('root_not_mounted');
+        }
+        require_once $kernel;
+        if (! \InProcessKernel::booted()) {
+            \InProcessKernel::boot($root);
+            \InProcessKernel::ensureOperationalRows();
+        }
     }
 }

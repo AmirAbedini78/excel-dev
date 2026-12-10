@@ -378,10 +378,10 @@ final class Tenant
 
     public static function boot(): void
     {
-        if(!Auth::check())return;
+        if(!\ExcelDev\Auth::check())return;
         // V5_IDEMPOTENT_TENANT_BOOT
         if(self::$workspace!==null && self::$membership!==null)return;
-        $uid=(int)Auth::user()['id'];
+        $uid=(int)\ExcelDev\Auth::user()['id'];
 
         if(self::isPlatformAdmin()){
             $requested=(int)($_SESSION['workspace_id']??0);
@@ -402,7 +402,7 @@ final class Tenant
 
         $members=self::memberships($uid);
         if(!$members && setting('saas_self_service_workspace','0')==='1'){
-            self::provisionWorkspaceForUser($uid, Auth::user()['name'] ?? 'محیط کاری من');
+            self::provisionWorkspaceForUser($uid, \ExcelDev\Auth::user()['name'] ?? 'محیط کاری من');
             $members=self::memberships($uid);
         }
         if(!$members)return;
@@ -422,7 +422,7 @@ final class Tenant
 
     public static function memberships(?int $uid=null): array
     {
-        $uid=$uid??(int)(Auth::user()['id']??0);if(!$uid)return[];
+        $uid=$uid??(int)(\ExcelDev\Auth::user()['id']??0);if(!$uid)return[];
         $st=pdo()->prepare("SELECT wm.*,w.name workspace_name,w.slug workspace_slug,w.status workspace_status,w.plan_key,w.subscription_status,wr.name role_name,wr.role_key
             FROM workspace_members wm
             JOIN workspaces w ON w.id=wm.workspace_id
@@ -457,8 +457,8 @@ final class Tenant
 
     public static function isPlatformAdmin(): bool
     {
-        if(!Auth::check())return false;
-        return (int)(Auth::user()['is_platform_admin']??0)===1;
+        if(!\ExcelDev\Auth::check())return false;
+        return (int)(\ExcelDev\Auth::user()['is_platform_admin']??0)===1;
     }
 
     /**

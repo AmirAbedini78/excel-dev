@@ -35,7 +35,7 @@ final class Audit
     {
         try{
             self::ensureSchema();if($workspaceId<=0)return;
-            $uid=Auth::check()?(int)Auth::user()['id']:null;
+            $uid=\ExcelDev\Auth::check()?(int)\ExcelDev\Auth::user()['id']:null;
             $req=$_SERVER['HTTP_X_REQUEST_ID']??substr(hash('sha256',uniqid('',true)),0,24);
             pdo()->prepare("INSERT INTO audit_logs (workspace_id,user_id,action,entity_key,record_id,summary,before_json,after_json,meta_json,ip,user_agent,request_id,created_at)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())")->execute([

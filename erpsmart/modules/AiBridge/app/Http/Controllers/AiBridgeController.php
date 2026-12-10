@@ -169,6 +169,49 @@ class AiBridgeController extends Controller
         }
     }
 
+    public function operationsTrialBalance(RootAppGateway $root): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $payload = $root->read('trial_balance', []);
+            $rows = $payload['result'] ?? [];
+            if (! is_array($rows)) {
+                $rows = [];
+            }
+            $debit = 0.0;
+            $credit = 0.0;
+            foreach ($rows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $debit += (float) ($row['debit'] ?? 0);
+                $credit += (float) ($row['credit'] ?? 0);
+            }
+
+            return response()->json([
+                'ok' => true,
+                'mutation' => false,
+                'posting' => 'blocked',
+                'transport' => (string) ($payload['transport'] ?? 'in-process'),
+                'row_count' => count($rows),
+                'total_debit' => $debit,
+                'total_credit' => $credit,
+                'rows' => $rows,
+            ]);
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_read_failed',
+                'message' => mb_substr($e->getMessage(), 0, 300),
+                'mutation' => false,
+                'posting' => 'blocked',
+            ], 500);
+        }
+    }
+
     public function operationsSearch(Request $request, RootAppGateway $root): JsonResponse
     {
         $validated = $request->validate([
