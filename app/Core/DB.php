@@ -28,6 +28,14 @@ class DB
         if (!self::$pdo) throw new RuntimeException('DB is not connected.');
         return self::$pdo;
     }
+
+    /**
+     * Fixture tests only. Production boot uses connect().
+     */
+    public static function replaceForTests(PDO $pdo): void
+    {
+        self::$pdo = $pdo;
+    }
 }
 }
 

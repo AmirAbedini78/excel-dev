@@ -496,6 +496,17 @@ final class Tenant
         self::$permissions=array_values(array_unique($clean));
     }
 
+    /**
+     * Drop a shell binding so the next request cannot reuse it.
+     * A long-lived worker must call this after every shell invocation.
+     */
+    public static function clearServiceContext(): void
+    {
+        self::$workspace=null;
+        self::$membership=null;
+        self::$permissions=[];
+    }
+
     public static function can(string $permission): bool
     {
         if(self::isPlatformAdmin())return true;

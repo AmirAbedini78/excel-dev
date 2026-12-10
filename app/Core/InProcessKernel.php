@@ -8,8 +8,10 @@ final class InProcessKernel
 {
     private static bool $booted = false;
 
-    /** @var array{workspace_id:int,company_id:int} */
-    private static array $context = ['workspace_id' => 0, 'company_id' => 0];
+    /** @var array<string, mixed>|null */
+    private static ?array $scope = null;
+
+    private static bool $fixtureSeedAllowed = false;
 
     public static function booted(): bool
     {
@@ -127,8 +129,20 @@ final class InProcessKernel
             RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
         }
 
+        require_once APP_ROOT.'/app/Core/ShellActorMap.php';
+        require_once APP_ROOT.'/app/Core/ShellProposalWorkflow.php';
+        ShellActorMap::ensureSchema(pdo());
+        ShellProposalWorkflow::ensureSchema(pdo());
+
         self::$booted = true;
-        self::bindReadContext();
+    }
+
+    /**
+     * Explicit fixture command only. Request boot must not call this.
+     */
+    public static function allowFixtureSeed(): void
+    {
+        self::$fixtureSeedAllowed = true;
     }
 
     /**
@@ -136,6 +150,9 @@ final class InProcessKernel
      */
     public static function ensureOperationalRows(): array
     {
+        if (!self::$fixtureSeedAllowed) {
+            throw new RuntimeException('fixture_seed_forbidden');
+        }
         self::assertBooted();
         $wid = self::workspaceId();
         $seeded = false;
@@ -190,20 +207,82 @@ final class InProcessKernel
             $seeded = true;
         }
 
-        self::$context = ['workspace_id' => $wid, 'company_id' => $cid];
-        self::bindReadContext();
+        self::$scope = [
+            'workspace_id' => $wid,
+            'company_id' => $cid,
+            'excel_user_id' => 0,
+            'erpsmart_user_id' => 0,
+            'permissions' => [
+                'ai.use',
+                'accounting.view',
+                'accounting.master.view',
+                'accounting.reports.view',
+                'inventory.view',
+                'trade.view',
+                'sales.view',
+                'crm.view',
+                'production.view',
+                'procurement.view',
+            ],
+            'fixture' => true,
+        ];
+        self::bindFromScope();
 
-        return self::$context + ['seeded' => $seeded];
+        return [
+            'workspace_id' => $wid,
+            'company_id' => $cid,
+            'seeded' => $seeded,
+        ];
     }
 
     /**
      * @return array{workspace_id:int,company_id:int}
      */
+    /**
+     * @param  array<string, mixed>  $scope
+     */
+    public static function useScope(array $scope): void
+    {
+        self::assertBooted();
+        foreach (['workspace_id', 'company_id', 'excel_user_id', 'erpsmart_user_id'] as $key) {
+            if ((int) ($scope[$key] ?? 0) < 1) {
+                throw new RuntimeException('scope_required');
+            }
+        }
+        $permissions = [];
+        foreach ((array) ($scope['permissions'] ?? []) as $permission) {
+            $permission = trim((string) $permission);
+            if ($permission !== '') {
+                $permissions[] = $permission;
+            }
+        }
+        $scope['permissions'] = array_values(array_unique($permissions));
+        $scope['fixture'] = false;
+        self::$scope = $scope;
+        self::bindFromScope();
+    }
+
+    public static function clearScope(): void
+    {
+        self::$scope = null;
+        if (class_exists('Tenant')) {
+            Tenant::clearServiceContext();
+        }
+    }
+
     public static function context(): array
     {
         self::assertBooted();
+        if (self::$scope === null || !empty(self::$scope['fixture'])) {
+            throw new RuntimeException('scope_required');
+        }
 
-        return self::$context;
+        return [
+            'workspace_id' => (int) self::$scope['workspace_id'],
+            'company_id' => (int) self::$scope['company_id'],
+            'excel_user_id' => (int) self::$scope['excel_user_id'],
+            'erpsmart_user_id' => (int) self::$scope['erpsmart_user_id'],
+        ];
     }
 
     /**
@@ -216,11 +295,13 @@ final class InProcessKernel
         if (!in_array($tool, AiBridgeFacade::ALLOWED_READ_TOOLS, true)) {
             throw new RuntimeException('tool_not_allowlisted');
         }
-        self::bindReadContext();
+        self::requireScopePermission('ai.use');
+        self::requireScopePermission(self::readPermission($tool));
+        self::bindFromScope();
         $result = AiToolRegistry::executeForWorker(
             [
-                'workspace_id' => self::$context['workspace_id'],
-                'company_id' => self::$context['company_id'],
+                'workspace_id' => (int) self::$scope['workspace_id'],
+                'company_id' => (int) self::$scope['company_id'],
                 'id' => 0,
             ],
             $tool,
@@ -231,8 +312,8 @@ final class InProcessKernel
         return [
             'ok' => true,
             'tool' => $tool,
-            'workspace_id' => self::$context['workspace_id'],
-            'company_id' => self::$context['company_id'],
+            'workspace_id' => (int) self::$scope['workspace_id'],
+            'company_id' => (int) self::$scope['company_id'],
             'result' => $result,
             'mutation' => false,
         ];
@@ -245,44 +326,57 @@ final class InProcessKernel
     {
         self::assertBooted();
         $limit = max(1, min(100, $limit));
-        $wid = self::$context['workspace_id'];
+        self::requireScopePermission('ai.use');
+        self::bindFromScope();
+        $wid = (int) self::$scope['workspace_id'];
+        $cid = (int) self::$scope['company_id'];
         $st = pdo()->prepare(
-            "SELECT id, company_id, tool_name, summary, status, risk_level, proposed_at
+            "SELECT id, company_id, tool_name, summary, status, risk_level, proposed_at, row_version
              FROM ai_action_proposals
-             WHERE workspace_id=? AND status='proposed'
+             WHERE workspace_id=? AND company_id=? AND status IN ('proposed','approved')
              ORDER BY id DESC
              LIMIT {$limit}"
         );
-        $st->execute([$wid]);
+        $st->execute([$wid, $cid]);
         $rows = $st->fetchAll() ?: [];
         foreach ($rows as &$row) {
+            $tool = (string) ($row['tool_name'] ?? '');
+            $shellExecutable = in_array($tool, ShellProposalWorkflow::SHELL_EXECUTE_TOOLS, true);
             $row['execute'] = false;
-            $row['posting'] = 'blocked';
+            $row['shell_execute'] = $shellExecutable ? 'after_approve' : 'blocked_until_domain_slice';
+            $row['posting'] = $shellExecutable ? 'on_execute_only' : 'shell_execute_blocked';
         }
         unset($row);
 
         return $rows;
     }
 
-    private static function bindReadContext(): void
+    private static function readPermission(string $tool): string
     {
-        $wid = self::workspaceId();
-        $cid = (int) pdo()->query(
-            'SELECT id FROM companies WHERE workspace_id='.(int) $wid.' AND active=1 ORDER BY id LIMIT 1'
-        )->fetchColumn();
-        self::$context = ['workspace_id' => $wid, 'company_id' => $cid];
-        Tenant::bindServiceContext($wid, [
-            'ai.use',
-            'accounting.view',
-            'accounting.master.view',
-            'accounting.reports.view',
-            'inventory.view',
-            'trade.view',
-            'sales.view',
-            'crm.view',
-            'production.view',
-            'procurement.view',
-        ]);
+        return match ($tool) {
+            'master_data_search', 'search_parties', 'search_items' => 'accounting.master.view',
+            'trial_balance' => 'accounting.reports.view',
+            'recent_sales' => 'sales.view',
+            'inventory_position', 'search_warehouses' => 'inventory.view',
+            'search_cash_accounts', 'check_analytics' => 'accounting.view',
+            default => 'ai.use',
+        };
+    }
+
+    private static function requireScopePermission(string $permission): void
+    {
+        $permissions = (array) (self::$scope['permissions'] ?? []);
+        if (!in_array($permission, $permissions, true)) {
+            throw new RuntimeException('permission_denied');
+        }
+    }
+
+    private static function bindFromScope(): void
+    {
+        if (self::$scope === null) {
+            throw new RuntimeException('scope_required');
+        }
+        Tenant::bindServiceContext((int) self::$scope['workspace_id'], (array) self::$scope['permissions']);
     }
 
     private static function workspaceId(): int

@@ -1,7 +1,8 @@
 <?php
 /**
- * CLI: migrate the root application database and print one live read.
- * php tools/boot_inprocess_kernel.php
+ * CLI fixture: migrate the root application database.
+ * Sample company/party/item/proposal rows are inserted only with --fixture-seed.
+ * php tools/boot_inprocess_kernel.php --fixture-seed
  */
 declare(strict_types=1);
 
@@ -10,6 +11,16 @@ require_once $root.'/app/Core/InProcessKernel.php';
 
 try {
     InProcessKernel::boot($root);
+    if (!in_array('--fixture-seed', $argv ?? [], true)) {
+        echo json_encode([
+            'ok' => true,
+            'seeded' => false,
+            'reason' => 'fixture_seed_requires_flag',
+            'mutation' => false,
+        ], JSON_UNESCAPED_UNICODE), PHP_EOL;
+        exit(0);
+    }
+    InProcessKernel::allowFixtureSeed();
     $ctx = InProcessKernel::ensureOperationalRows();
     $parties = InProcessKernel::readTool('search_parties', ['query' => 'سپهر']);
     $snapshot = InProcessKernel::readTool('company_snapshot', []);

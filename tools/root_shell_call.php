@@ -2,7 +2,8 @@
 /**
  * Manual CLI diagnostic for the repository-root kernel.
  * The ErpSmart shell calls InProcessKernel inside Laravel; this script is not that path.
- * stdin: {"action":"read"|"proposals"|"context", ...}
+ * stdin: {"action":"read"|"proposals"|"context","erpsmart_user_id","workspace_id","company_id", ...}
+ * Does not seed operational rows.
  */
 declare(strict_types=1);
 
@@ -18,7 +19,13 @@ if (! is_array($req)) {
 
 try {
     InProcessKernel::boot($root);
-    InProcessKernel::ensureOperationalRows();
+    $scope = ShellActorMap::resolve(
+        pdo(),
+        (int) ($req['erpsmart_user_id'] ?? 0),
+        (int) ($req['workspace_id'] ?? 0),
+        (int) ($req['company_id'] ?? 0)
+    );
+    InProcessKernel::useScope($scope);
     $action = (string) ($req['action'] ?? '');
     $result = match ($action) {
         'read' => InProcessKernel::readTool(
@@ -28,7 +35,6 @@ try {
         'proposals' => [
             'ok' => true,
             'proposals' => InProcessKernel::proposals((int) ($req['limit'] ?? 30)),
-            'execute' => false,
             'mutation' => false,
         ],
         'context' => ['ok' => true, 'mutation' => false] + InProcessKernel::context(),
@@ -43,4 +49,8 @@ try {
         'mutation' => false,
     ], JSON_UNESCAPED_UNICODE);
     exit(1);
+} finally {
+    if (class_exists('InProcessKernel')) {
+        InProcessKernel::clearScope();
+    }
 }

@@ -4,6 +4,9 @@ final class Audit
     public static function ensureSchema(): void
     {
         if(class_exists('RuntimeCache') && RuntimeCache::schemaReady(RuntimeCache::SCHEMA_VERSION)) return;
+        $exists=pdo()->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_logs'");
+        $exists->execute();
+        if((int)$exists->fetchColumn()>0) return;
         pdo()->exec("CREATE TABLE IF NOT EXISTS audit_logs (
             id BIGINT AUTO_INCREMENT PRIMARY KEY,
             workspace_id INT NOT NULL,

@@ -6,7 +6,8 @@ use RuntimeException;
 
 /**
  * Loads the repository-root PHP kernel inside this Laravel process.
- * Financial posting stays blocked.
+ * Request boot does not seed companies, parties, items, or proposals.
+ * Reads and proposal transitions use an explicit actor binding.
  */
 class RootAppGateway
 {
@@ -16,76 +17,89 @@ class RootAppGateway
     }
 
     /**
-     * @return array{workspace_id:int,company_id:int,seeded?:bool}
+     * @return list<array<string, mixed>>
      */
-    public function context(): array
+    public function bindings(int $erpsmartUserId): array
     {
-        $payload = $this->invoke(['action' => 'context']);
-
-        return [
-            'workspace_id' => (int) ($payload['workspace_id'] ?? 0),
-            'company_id' => (int) ($payload['company_id'] ?? 0),
-        ];
+        $this->bootKernel();
+        try {
+            return \ShellActorMap::listFor(pdo(), $erpsmartUserId);
+        } finally {
+            \InProcessKernel::clearScope();
+        }
     }
 
     /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function context(array $actor): array
+    {
+        return $this->call($actor, static function (array $scope): array {
+            return ['ok' => true, 'mutation' => false] + \InProcessKernel::context();
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
      * @param  array<string, mixed>  $args
      * @return array<string, mixed>
      */
-    public function read(string $tool, array $args = []): array
+    public function read(string $tool, array $args, array $actor): array
     {
-        return $this->invoke([
-            'action' => 'read',
-            'tool' => $tool,
-            'args' => $args,
-        ]);
+        return $this->call($actor, static function (array $scope) use ($tool, $args): array {
+            return \InProcessKernel::readTool($tool, $args);
+        });
     }
 
     /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
      * @return list<array<string, mixed>>
      */
-    public function proposals(int $limit = 30): array
+    public function proposals(int $limit, array $actor): array
     {
-        $payload = $this->invoke([
-            'action' => 'proposals',
-            'limit' => $limit,
-        ]);
+        $payload = $this->call($actor, static function (array $scope) use ($limit): array {
+            return [
+                'ok' => true,
+                'proposals' => \InProcessKernel::proposals($limit),
+                'mutation' => false,
+            ];
+        });
         $rows = $payload['proposals'] ?? [];
 
         return is_array($rows) ? $rows : [];
     }
 
     /**
-     * Explicit operator confirm. Does not approve, execute, or post.
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function proposalDetail(int $id, array $actor): array
+    {
+        return $this->call($actor, static function (array $scope) use ($id): array {
+            return \ShellProposalWorkflow::detail(pdo(), $scope, $id);
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function transitionProposal(string $action, int $id, array $actor, int $expectedVersion, string $idempotencyKey): array
+    {
+        return $this->call($actor, static function (array $scope) use ($action, $id, $expectedVersion, $idempotencyKey): array {
+            return \ShellProposalWorkflow::transition(pdo(), $scope, $action, $id, $expectedVersion, $idempotencyKey);
+        });
+    }
+
+    /**
+     * The old confirm label persisted nothing. It is not approve and not execute.
      *
      * @return array<string, mixed>
      */
     public function confirmProposal(int $id, int $userId): array
     {
-        $rows = $this->proposals(100);
-        $found = null;
-        foreach ($rows as $row) {
-            if ((int) ($row['id'] ?? 0) === $id) {
-                $found = $row;
-                break;
-            }
-        }
-        if ($found === null) {
-            throw new RuntimeException('proposal_not_found');
-        }
-
-        return [
-            'ok' => true,
-            'id' => $id,
-            'confirmed' => true,
-            'confirmed_by' => $userId,
-            'executed' => false,
-            'posting' => 'blocked',
-            'tool_name' => $found['tool_name'] ?? '',
-            'summary' => $found['summary'] ?? '',
-            'message' => 'تأیید صریح ثبت شد. سند، موجودی و صندوق از این صفحه ثبت نمی‌شود.',
-            'mutation' => false,
-        ];
+        throw new RuntimeException('confirm_is_not_a_transition');
     }
 
     public function rootPath(): string
@@ -107,32 +121,28 @@ class RootAppGateway
     }
 
     /**
-     * Root domain services run in this process. DB, Schema, and Auth stay under ExcelDev
-     * so Laravel's aliases are left in place. No CLI sidecar.
-     *
-     * @param  array<string, mixed>  $payload
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  callable(array<string, mixed>): array<string, mixed>  $fn
      * @return array<string, mixed>
      */
-    private function invoke(array $payload): array
+    private function call(array $actor, callable $fn): array
     {
         $this->bootKernel();
-        $action = (string) ($payload['action'] ?? '');
-        $data = match ($action) {
-            'read' => \InProcessKernel::readTool(
-                (string) ($payload['tool'] ?? ''),
-                is_array($payload['args'] ?? null) ? $payload['args'] : []
-            ),
-            'proposals' => [
-                'ok' => true,
-                'proposals' => \InProcessKernel::proposals((int) ($payload['limit'] ?? 30)),
-                'mutation' => false,
-            ],
-            'context' => ['ok' => true, 'mutation' => false] + \InProcessKernel::context(),
-            default => throw new RuntimeException('root_action_unknown'),
-        };
-        $data['transport'] = 'in-process';
+        try {
+            $scope = \ShellActorMap::resolve(
+                pdo(),
+                (int) ($actor['erpsmart_user_id'] ?? 0),
+                (int) ($actor['workspace_id'] ?? 0),
+                (int) ($actor['company_id'] ?? 0)
+            );
+            \InProcessKernel::useScope($scope);
+            $data = $fn($scope);
+            $data['transport'] = 'in-process';
 
-        return $data;
+            return $data;
+        } finally {
+            \InProcessKernel::clearScope();
+        }
     }
 
     private function bootKernel(): void
@@ -145,7 +155,6 @@ class RootAppGateway
         require_once $kernel;
         if (! \InProcessKernel::booted()) {
             \InProcessKernel::boot($root);
-            \InProcessKernel::ensureOperationalRows();
         }
     }
 }

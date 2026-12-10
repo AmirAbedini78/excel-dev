@@ -10,11 +10,22 @@ use Throwable;
  */
 class AiBridgeChatService
 {
+    /** @var array{erpsmart_user_id:int,workspace_id:int,company_id:int}|null */
+    private ?array $actor = null;
+
     public function __construct(
         private CapabilityCatalog $catalog,
         private SorBridgeClient $sor,
         private RootAppGateway $root,
     ) {}
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     */
+    public function useActor(array $actor): void
+    {
+        $this->actor = $actor;
+    }
 
     /**
      * @return array<string, mixed>
@@ -129,6 +140,7 @@ class AiBridgeChatService
             'connection' => $connection,
             'tool_result' => $toolResult,
             'mutation' => false,
+            'llm_round' => (bool) (is_array($toolResult) ? ($toolResult['llm_round'] ?? false) : false),
         ];
     }
 
@@ -142,7 +154,7 @@ class AiBridgeChatService
         return "دستیار داخل ErpSmart باز است و ابزارهای ریشه همین مخزن را اجرا می‌کند.\n"
             .$this->describeConnection($connection)
             ."\nابزارهای خواندنی: {$names}\n"
-            .'نوشتن سند، موجودی یا صندوق از اینجا انجام نمی‌شود. پیشنهادها فقط خوانده می‌شوند.';
+            .'پاسخ‌های واژه‌ای این صفحه دور مدل نیستند. تأیید پیشنهاد اجرا نیست. اجرای سند، موجودی و صندوق از این برش بسته است.';
     }
 
     /**
@@ -193,10 +205,13 @@ class AiBridgeChatService
     {
         if ($this->root->available()) {
             try {
-                $rows = $this->root->proposals(20);
+                if ($this->actor === null) {
+                    return ['برای صندوق، workspace_id و company_id نگاشت‌شده لازم است.', ['ok' => false, 'error' => 'scope_required', 'llm_round' => false]];
+                }
+                $rows = $this->root->proposals(20, $this->actor);
                 $count = count($rows);
 
-                return ["صندوق پیشنهادها (فقط خواندن): {$count} مورد. دکمه تأیید سند یا موجودی ثبت نمی‌کند.", ['ok' => true, 'proposals' => $rows, 'execute' => false]];
+                return ["صندوق پیشنهادهای این شرکت: {$count} مورد. تأیید هنوز اجرا نیست.", ['ok' => true, 'proposals' => $rows, 'execute' => false, 'llm_round' => false]];
             } catch (Throwable $e) {
                 return ['خواندن صندوق ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
             }
@@ -239,7 +254,10 @@ class AiBridgeChatService
         if ($this->root->available()) {
             try {
                 $tool = $entity === 'product' ? 'search_items' : 'search_parties';
-                $payload = $this->root->read($tool, ['query' => $query]);
+                if ($this->actor === null) {
+                    return ['برای جستجو، workspace_id و company_id نگاشت‌شده لازم است.', ['ok' => false, 'error' => 'scope_required', 'llm_round' => false]];
+                }
+                $payload = $this->root->read($tool, ['query' => $query], $this->actor);
                 $rows = is_array($payload['result'] ?? null) ? $payload['result'] : [];
                 $names = [];
                 foreach ($rows as $row) {
@@ -281,7 +299,10 @@ class AiBridgeChatService
     {
         if ($this->root->available()) {
             try {
-                $payload = $this->root->read($tool, $args);
+                if ($this->actor === null) {
+                    return ["برای {$tool}، workspace_id و company_id نگاشت‌شده لازم است.", ['ok' => false, 'error' => 'scope_required', 'tool' => $tool, 'llm_round' => false]];
+                }
+                $payload = $this->root->read($tool, $args, $this->actor);
 
                 return [$this->summarizeRead($tool, $payload['result'] ?? null), $payload];
             } catch (Throwable $e) {
@@ -355,6 +376,8 @@ class AiBridgeChatService
             ], 'POST', 45);
             $reply = trim((string) ($payload['reply'] ?? ''));
             if (! empty($payload['ok']) && $reply !== '') {
+                $payload['llm_round'] = true;
+
                 return [$reply, $payload];
             }
 
