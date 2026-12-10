@@ -70,11 +70,13 @@ final class AiModule
         }
         $aiChoice=AiEnginePreferences::current();$aiModelList=AiEnginePreferences::models();
         $engineFields='<label>موتور هوش مصنوعی<select name="engine" data-ai-engine>';
-        foreach(['ollama'=>'Ollama محلی','gemini'=>'Gemini API','grok'=>'Grok (x.ai)','cursor'=>'Cursor Cloud'] as $k=>$label)$engineFields.='<option value="'.h($k).'"'.($aiChoice['provider']===$k?' selected':'').'>'.h($label).'</option>';
+        $engineLabels=['ollama'=>'Ollama محلی','gemini'=>'Gemini API','grok'=>'Grok (x.ai)','cursor'=>'Cursor Cloud'];
+        foreach($engineLabels as $k=>$label){if(!isset($aiModelList[$k]))continue;$engineFields.='<option value="'.h($k).'"'.($aiChoice['provider']===$k?' selected':'').'>'.h($label).'</option>';}
         $engineFields.='</select></label><label>مدل<select name="model" data-ai-model>';
         foreach($aiModelList as $providerKey=>$modelNames)foreach($modelNames as $modelName)$engineFields.='<option data-engine="'.h($providerKey).'" value="'.h($modelName).'"'.($aiChoice['model']===$modelName?' selected':'').'>'.h($modelName).'</option>';
         $engineFields.='</select></label>';
-        echo '<section class="card"><form method="post" class="ai-chat-form">'.csrf_field().'<input type="hidden" name="action" value="ai_queue_chat">'.$contextHidden.'<div class="ai-chat-context">'.$companyControl.$contextChip.$engineFields.'<span class="muted">پردازش LLM/RAG بیرون از cPanel انجام می‌شود.</span></div><textarea name="prompt" rows="4" required placeholder="'.($pageContext?'مثلاً: وضعیت 360 این مشتری را بده.':'مثلاً: آخرین خرید و فروش شرکت را تحلیل کن و اگر لازم است پیش‌نویس اقدام پیشنهاد بده...').'"></textarea><button class="btn primary">ارسال به ایجنت</button></form></section>';
+        $plane=AiEnginePreferences::engineMode();$planeHint=$plane==='host_api'?'پردازش LLM روی هاست (API) انجام می‌شود؛ Ollama روی cPanel در دسترس نیست.':'پردازش LLM/RAG ترجیحاً روی Worker جداگانه انجام می‌شود.';
+        echo '<section class="card"><form method="post" class="ai-chat-form">'.csrf_field().'<input type="hidden" name="action" value="ai_queue_chat">'.$contextHidden.'<div class="ai-chat-context">'.$companyControl.$contextChip.$engineFields.'<span class="muted">'.h($planeHint).' • mode: <code>'.h($plane).'</code></span></div><textarea name="prompt" rows="4" required placeholder="'.($pageContext?'مثلاً: وضعیت 360 این مشتری را بده.':'مثلاً: آخرین خرید و فروش شرکت را تحلیل کن و اگر لازم است پیش‌نویس اقدام پیشنهاد بده...').'"></textarea><button class="btn primary">ارسال به ایجنت</button></form></section>';
         echo '<script src="assets/ai-engine-selector.js?v=1" defer></script>';
         $jobs=AiRepository::userJobs(25);$liveJobs=array_values(array_filter($jobs,fn($x)=>in_array((string)$x['status'],['queued','leased','running'],true)));
         if($liveJobs){
@@ -200,11 +202,13 @@ final class AiModule
     {
         Tenant::requirePermission('ai.workers.manage');
         $choice=AiEnginePreferences::current();
-        echo '<section class="card"><h2>انتخاب موتور هوش مصنوعی</h2><p class="muted">انتخاب Gemini داده‌های لازم برای تحلیل را از مسیر امن Worker به سرویس بیرونی Google ارسال می‌کند. کلید فقط در Docker Worker می‌ماند و هرگز در cPanel ذخیره نمی‌شود.</p>';
+        $engineMode=AiEnginePreferences::engineMode();
+        echo '<section class="card"><h2>انتخاب موتور هوش مصنوعی</h2><p class="muted">حالت اجرا: <code>'.h($engineMode).'</code>. در <code>host_api</code> کلیدهای <code>GEMINI_API_KEY</code> / <code>XAI_API_KEY</code> فقط از محیط هاست خوانده می‌شوند (نه Git). Worker راه‌دور همچنان برای Ollama و ابزارهای سنگین پشتیبانی می‌شود.</p>';
         echo '<form method="post" class="grid-form compact">'.csrf_field().'<input type="hidden" name="action" value="ai_save_engine_settings">';
         $aiChoice=AiEnginePreferences::current();$aiModelList=AiEnginePreferences::models();
         $engineFields='<label>موتور هوش مصنوعی<select name="engine" data-ai-engine>';
-        foreach(['ollama'=>'Ollama محلی','gemini'=>'Gemini API','grok'=>'Grok (x.ai)','cursor'=>'Cursor Cloud'] as $k=>$label)$engineFields.='<option value="'.h($k).'"'.($aiChoice['provider']===$k?' selected':'').'>'.h($label).'</option>';
+        $engineLabels=['ollama'=>'Ollama محلی','gemini'=>'Gemini API','grok'=>'Grok (x.ai)','cursor'=>'Cursor Cloud'];
+        foreach($engineLabels as $k=>$label){if(!isset($aiModelList[$k]))continue;$engineFields.='<option value="'.h($k).'"'.($aiChoice['provider']===$k?' selected':'').'>'.h($label).'</option>';}
         $engineFields.='</select></label><label>مدل<select name="model" data-ai-model>';
         foreach($aiModelList as $providerKey=>$modelNames)foreach($modelNames as $modelName)$engineFields.='<option data-engine="'.h($providerKey).'" value="'.h($modelName).'"'.($aiChoice['model']===$modelName?' selected':'').'>'.h($modelName).'</option>';
         $engineFields.='</select></label>';

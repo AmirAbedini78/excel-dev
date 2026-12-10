@@ -49,6 +49,7 @@ final class BusinessCopilot
             'page'=>(string)($_GET['page']??'dashboard'),'current_page_refs'=>$pageRefs,'current_page_entities'=>$pageEntities,
             'csrf'=>csrf_token(),'skills'=>AiCapabilityRegistry::catalog(),'endpoint'=>'index.php?copilot_api=1',
             'engine_selection'=>AiEnginePreferences::current(),'engine_models'=>AiEnginePreferences::models(),
+            'engine_mode'=>AiEnginePreferences::engineMode(),
             'display_currency'=>(string)($money['display_currency']??'IRR'),
             'money_label_fa'=>(string)($money['label_fa']??'ریال'),
             'jalali_today'=>Jalali::today(),
@@ -62,7 +63,8 @@ final class BusinessCopilot
         echo '</select></label><label><span>گفتگو</span><select data-copilot-conversation><option value="0">گفتگوی جدید</option></select></label><button type="button" class="btn tiny" data-copilot-new>＋ جدید</button></div>';
         echo '<div class="copilot-scopebar"><label><span>موتور</span><select data-ai-engine>';
         $sel=AiEnginePreferences::current();
-        foreach(['ollama'=>'Ollama','gemini'=>'Gemini API','grok'=>'Grok (x.ai)','cursor'=>'Cursor Cloud'] as $name=>$label)echo '<option value="'.h($name).'"'.($sel['provider']===$name?' selected':'').'>'.h($label).'</option>';
+        $engineLabels=['ollama'=>'Ollama','gemini'=>'Gemini API','grok'=>'Grok (x.ai)','cursor'=>'Cursor Cloud'];
+        foreach($engineLabels as $name=>$label){if(!isset(AiEnginePreferences::models()[$name]))continue;echo '<option value="'.h($name).'"'.($sel['provider']===$name?' selected':'').'>'.h($label).'</option>';}
         echo '</select></label><label><span>مدل</span><select data-ai-model>';
         foreach(AiEnginePreferences::models() as $prov=>$models)foreach($models as $m)echo '<option data-engine="'.h($prov).'" value="'.h($m).'"'.($m===$sel['model']?' selected':'').'>'.h($m).'</option>';
         echo '</select></label></div>';

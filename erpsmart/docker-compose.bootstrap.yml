@@ -1,0 +1,86 @@
+﻿# Resilient local stack — ONLY cached images (no Docker Hub pulls).
+# Avoids php:8.2-fpm-bookworm Hub stall. Redis host port 6380 (6379 busy).
+services:
+  app:
+    image: php:8.2-cli
+    container_name: erpsmart_unify_app
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+    environment:
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: erpsmart
+      DB_USERNAME: erpsmart
+      DB_PASSWORD: erpsmart
+      REDIS_HOST: redis
+      APP_URL: http://localhost:8080
+    command:
+      - bash
+      - -lc
+      - |
+        set -e
+        if ! php -m | grep -qi pdo_mysql; then
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git unzip libzip-dev libpng-dev libonig-dev default-mysql-client curl >/tmp/apt.log 2>&1 || true
+          docker-php-ext-install pdo_mysql mbstring zip bcmath >/tmp/ext.log 2>&1 || true
+        fi
+        if [ ! -x /usr/local/bin/composer ]; then
+          curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+        fi
+        if [ ! -f vendor/autoload.php ]; then
+          composer install --no-interaction --prefer-dist --ignore-platform-reqs --no-scripts
+          composer dump-autoload -o || true
+        fi
+        if [ ! -f .env ]; then cp .env.example .env; fi
+        grep -q 'APP_KEY=base64' .env || php artisan key:generate --force || true
+        php artisan migrate --force || true
+        php -S 0.0.0.0:8000 -t public
+    ports:
+      - "8080:8000"
+    depends_on:
+      - mysql
+      - redis
+    networks:
+      - erpsmart
+
+  mysql:
+    image: mysql:8.0
+    container_name: erpsmart_unify_mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_DATABASE: erpsmart
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_USER: erpsmart
+      MYSQL_PASSWORD: erpsmart
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - erpsmart
+
+  redis:
+    image: redis:7-alpine
+    container_name: erpsmart_unify_redis
+    ports:
+      - "6380:6379"
+    networks:
+      - erpsmart
+
+  node:
+    image: node:20-alpine
+    container_name: erpsmart_node_build
+    working_dir: /var/www/html
+    volumes:
+      - .:/var/www/html
+    profiles: ["build"]
+    command: sh -c "npm ci && npm run build"
+    networks:
+      - erpsmart
+
+networks:
+  erpsmart:
+    driver: bridge
+
+volumes:
+  mysql_data:

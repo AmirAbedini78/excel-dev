@@ -22,11 +22,15 @@ final class AiRepository
         $context=AiToolRegistry::bootstrapContext($wid,$companyId);
         if($pageContext)$context['page_context']=$pageContext;
         $selection=self::queueEngineSelection($engine,$model);$context['engine_selection']=$selection;
-        $capability=self::requiredCapabilityForProvider((string)($selection['provider']??''));
+        $context['execution_plane']=class_exists('AiHostApiEngine')?AiHostApiEngine::resolveMode($wid):'remote_worker';
+        $capability=class_exists('AiHostApiEngine')?AiHostApiEngine::requiredCapabilityForSelection($selection,$wid):self::requiredCapabilityForProvider((string)($selection['provider']??''));
         $st=pdo()->prepare("INSERT INTO ai_jobs (workspace_id,company_id,conversation_id,requested_by,job_type,prompt,status,priority,required_capability,context_json,created_at,updated_at)
             VALUES (?,?,?,?, 'agent_chat',?,'queued',100,?,?,NOW(),NOW())");
         $st->execute([$wid,$companyId,$conversationId,$uid,$prompt,$capability,json_encode($context,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
         $id=(int)pdo()->lastInsertId();
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::resolveMode($wid)==='host_api'&&$capability===AiHostApiEngine::CAPABILITY){
+            AiHostApiEngine::drainQueuedJobs(1,$wid);
+        }
         Audit::log('ai.job.queued','ai_jobs',$id,'ثبت درخواست برای موتور AI',null,null,['company_id'=>$companyId,'page_context_entities'=>count((array)($pageContext['entities']??[]))]);
         return $id;
     }
@@ -50,11 +54,15 @@ final class AiRepository
         $history=self::conversationHistoryForQueue($wid,$uid,$companyId,$conversationId);
         if($history)$context['conversation_history']=$history;
         $selection=self::queueEngineSelection($engine,$model);$context['engine_selection']=$selection;
-        $capability=self::requiredCapabilityForProvider((string)($selection['provider']??''));
+        $context['execution_plane']=class_exists('AiHostApiEngine')?AiHostApiEngine::resolveMode($wid):'remote_worker';
+        $capability=class_exists('AiHostApiEngine')?AiHostApiEngine::requiredCapabilityForSelection($selection,$wid):self::requiredCapabilityForProvider((string)($selection['provider']??''));
 
         $legacy=AiContextEnvelope::legacyPageContext($envelope);if($legacy)$context['page_context']=$legacy;
         $st=pdo()->prepare("INSERT INTO ai_jobs (workspace_id,company_id,conversation_id,requested_by,job_type,prompt,status,priority,required_capability,context_json,created_at,updated_at) VALUES (?,?,?,?, 'agent_chat',?,'queued',100,?,?,NOW(),NOW())");
         $st->execute([$wid,$companyId,$conversationId,$uid,$prompt,$capability,json_encode($context,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);$id=(int)pdo()->lastInsertId();
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::resolveMode($wid)==='host_api'&&$capability===AiHostApiEngine::CAPABILITY){
+            AiHostApiEngine::drainQueuedJobs(1,$wid);
+        }
         Audit::log('ai.job.queued','ai_jobs',$id,'ثبت درخواست Business Copilot',null,null,['company_id'=>$companyId,'context_envelope_version'=>AiContextEnvelope::VERSION,'attached_entities'=>count((array)$envelope['attached_entities']),'page_entities'=>count((array)($envelope['current_page']['entities']??[]))]);return$id;
     }
 
@@ -261,11 +269,20 @@ final class AiRepository
         return match($provider){'gemini'=>'llm.gemini','cursor'=>'llm.cursor','grok'=>'llm.grok',default=>'llm'};
     }
 
-    /** When Ollama is selected but no local worker is online, fall back to an available cloud capability. */
+    /** Queue policy: host_api blocks Ollama; remote_worker keeps legacy Ollama→cloud worker fallback. */
     private static function queueEngineSelection(?string $engine,?string $model): array
     {
-        $selection=AiEnginePreferences::choice($engine,$model);
+        $wid=Tenant::id();
+        $hostActive=class_exists('AiHostApiEngine')&&AiHostApiEngine::resolveMode($wid)==='host_api';
+        try{
+            $selection=AiEnginePreferences::choice($engine,$model);
+        }catch(RuntimeException $e){
+            if(!$hostActive||$e->getMessage()!=='ai_engine_host_api_blocks_ollama')throw $e;
+            $selection=AiHostApiEngine::fallbackWhenOllamaBlocked();
+        }
         $provider=(string)($selection['provider']??'');
+        if($hostActive&&$provider==='ollama')$selection=AiHostApiEngine::fallbackWhenOllamaBlocked();
+        if($hostActive)return $selection;
         if($provider!=='ollama'||self::workspaceHasOnlineCapability('llm'))return$selection;
         foreach(['llm.gemini'=>'gemini','llm.grok'=>'grok','llm.cursor'=>'cursor'] as $cap=>$prov){
             if(!self::workspaceHasOnlineCapability($cap))continue;
@@ -279,10 +296,52 @@ final class AiRepository
 
     public static function workspaceHasOnlineCapability(string $capability): bool
     {
-        $capability=trim($capability);if($capability==='')return false;
+        return self::workspaceHasOnlineCapabilityFor(Tenant::id(),$capability);
+    }
+
+    public static function workspaceHasOnlineCapabilityFor(?int $workspaceId,string $capability): bool
+    {
+        $capability=trim($capability);if($capability===''||$workspaceId===null||$workspaceId<=0)return false;
         $st=pdo()->prepare("SELECT 1 FROM ai_worker_nodes WHERE workspace_id=? AND status='online' AND last_seen_at>=DATE_SUB(NOW(),INTERVAL 3 MINUTE) AND capabilities_json LIKE ? LIMIT 1");
-        $st->execute([Tenant::id(),'%"'.addcslashes($capability,'%"\\').'"%']);
+        $st->execute([$workspaceId,'%"'.addcslashes($capability,'%"\\').'"%']);
         return(bool)$st->fetchColumn();
+    }
+
+    /** Host cPanel plane: complete simple agent_chat jobs without a Python worker. */
+    public static function processHostApiQueuedJobs(int $limit=2,?int $workspaceId=null): int
+    {
+        if(!class_exists('AiHostApiEngine'))return 0;
+        $limit=max(1,min(10,$limit));$done=0;
+        $pdo=pdo();
+        for($i=0;$i<$limit;$i++){
+            $pdo->beginTransaction();
+            try{
+                $sql="SELECT * FROM ai_jobs WHERE status='queued' AND job_type='agent_chat' AND required_capability=?";
+                $params=[AiHostApiEngine::CAPABILITY];
+                if($workspaceId!==null&&$workspaceId>0){$sql.=' AND workspace_id=?';$params[]=$workspaceId;}
+                $sql.=' ORDER BY priority ASC,id ASC LIMIT 1 FOR UPDATE';
+                $st=$pdo->prepare($sql);$st->execute($params);$job=$st->fetch();
+                if(!$job){$pdo->commit();break;}
+                $ctx=json_decode((string)($job['context_json']??'{}'),true);if(!is_array($ctx))$ctx=[];
+                $sel=(array)($ctx['engine_selection']??[]);
+                $provider=(string)($sel['provider']??'gemini');
+                $model=(string)($sel['model']??'');
+                $pdo->prepare("UPDATE ai_jobs SET status='running',started_at=NOW(),updated_at=NOW() WHERE id=?")->execute([(int)$job['id']]);
+                $pdo->commit();
+            }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();break;}
+            $chat=AiHostApiEngine::chat($provider,$model,AiHostApiEngine::systemPromptForJob(),(string)$job['prompt']);
+            if(($chat['status']??'')!=='ok'){
+                $err='host_api_'.(string)($chat['status']??'unavailable');
+                $pdo->prepare("UPDATE ai_jobs SET status='failed',error_text=?,completed_at=NOW(),updated_at=NOW() WHERE id=? AND status='running'")
+                    ->execute([mb_substr($err,0,10000),(int)$job['id']]);
+                $done++;continue;
+            }
+            $meta=['mode'=>'host_api_chat','model'=>$model,'provider'=>$provider,'execution_plane'=>'host_api'];
+            $pdo->prepare("UPDATE ai_jobs SET status='succeeded',result_text=?,result_json=?,completed_at=NOW(),updated_at=NOW() WHERE id=? AND status='running'")
+                ->execute([(string)$chat['answer'],json_encode($meta,JSON_UNESCAPED_UNICODE),(int)$job['id']]);
+            $done++;
+        }
+        return $done;
     }
 
     private static function leaseCapabilities(array $caps): array

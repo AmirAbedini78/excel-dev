@@ -64,6 +64,7 @@ require_once APP_ROOT . '/app/Core/MasterDataDomain.php';
 require_once APP_ROOT . '/app/Core/AiReportBuilder.php';
 require_once APP_ROOT . '/app/Core/AiContextResolver.php';
 require_once APP_ROOT . '/app/Core/AiContextEnvelope.php';
+require_once APP_ROOT . '/app/Core/AiHostApiEngine.php';
 require_once APP_ROOT . '/app/Core/AiEnginePreferences.php';
 require_once APP_ROOT . '/app/Core/AiAgentTaskState.php';
 require_once APP_ROOT . '/app/Core/AiRepository.php';

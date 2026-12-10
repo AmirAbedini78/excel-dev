@@ -1,0 +1,13 @@
+{
+  "date": "2026-06-25",
+  "active_module": "Warehouse",
+  "last_completed": "Notes integration confirmed by user; Add Note works.",
+  "current_step": "Generic Media / Attachments integration",
+  "next_step": "Validate upload UI and backend media route, then move to Activities / Timeline or Documents CRM association depending on product decision.",
+  "do_not_revert": [
+    "Concrete Note::warehouses relation",
+    "No withTimestamps on noteables pivot",
+    "Warehouse resource.path normalization",
+    "Offline Vue runtime/build fix"
+  ]
+}
