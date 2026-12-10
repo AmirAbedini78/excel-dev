@@ -98,6 +98,17 @@ class AiBridgeChatService
             [$reply, $toolResult] = $this->search($message);
         } elseif (preg_match('/تراز|trial_balance/u', $message)) {
             [$reply, $toolResult] = $this->readTool('trial_balance', []);
+        } elseif (preg_match('/موجودی|انبار|inventory_position/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('inventory_position', ['limit' => 20]);
+        } elseif (preg_match('/فاکتور|صورتحساب|recent_sales/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('recent_sales', ['limit' => 15]);
+        } elseif (preg_match('/خزانه|حساب بانک|چک/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('check_analytics', [
+                'direction' => 'all',
+                'status' => 'all',
+                'due_scope' => 'all',
+                'limit' => 20,
+            ]);
         } elseif (preg_match('/نمای شرکت|اسنپ‌شات|snapshot|company_snapshot/u', $message)) {
             [$reply, $toolResult] = $this->readTool('company_snapshot', []);
         } else {
@@ -271,15 +282,8 @@ class AiBridgeChatService
         if ($this->root->available()) {
             try {
                 $payload = $this->root->read($tool, $args);
-                $extra = '';
-                if (isset($payload['result'])) {
-                    $json = json_encode($payload['result'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                    if (is_string($json) && $json !== '') {
-                        $extra = "\n".mb_substr($json, 0, 1200);
-                    }
-                }
 
-                return ["ابزار خواندنی {$tool} از هسته ریشه اجرا شد. تغییری ثبت نشده است.".$extra, $payload];
+                return [$this->summarizeRead($tool, $payload['result'] ?? null), $payload];
             } catch (Throwable $e) {
                 return ["اجرای {$tool} ناموفق بود: ".$e->getMessage(), ['ok' => false, 'error' => $e->getMessage(), 'tool' => $tool]];
             }
@@ -303,15 +307,7 @@ class AiBridgeChatService
                 return ["اجرای {$tool} ناموفق بود: {$err}", $payload];
             }
 
-            $extra = '';
-            if (isset($payload['result'])) {
-                $json = json_encode($payload['result'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-                if (is_string($json) && $json !== '') {
-                    $extra = "\n".mb_substr($json, 0, 1200);
-                }
-            }
-
-            return ["ابزار خواندنی {$tool} اجرا شد. تغییری ثبت نشده است.".$extra, $payload];
+            return [$this->summarizeRead($tool, $payload['result'] ?? null), $payload];
         } catch (Throwable $e) {
             return ["اجرای {$tool} ناموفق بود: ".$e->getMessage(), ['ok' => false, 'error' => $e->getMessage(), 'tool' => $tool]];
         }
@@ -368,6 +364,52 @@ class AiBridgeChatService
         } catch (Throwable $e) {
             return ['تماس با مدل میزبان ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
         }
+    }
+
+    private function summarizeRead(string $tool, mixed $result): string
+    {
+        $rows = [];
+        if (is_array($result) && array_is_list($result)) {
+            $rows = $result;
+        } elseif (is_array($result) && isset($result['rows']) && is_array($result['rows'])) {
+            $rows = $result['rows'];
+        }
+
+        $names = [];
+        foreach (array_slice($rows, 0, 6) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $label = (string) ($row['name'] ?? $row['document_no'] ?? $row['check_no'] ?? $row['code'] ?? '');
+            if ($label !== '') {
+                $names[] = $label;
+            }
+        }
+        $shown = $names === [] ? '' : ' '.implode('، ', $names);
+
+        if ($tool === 'trial_balance') {
+            return 'تراز آزمایشی خوانده شد: '.count($rows).' حساب. سندی ثبت نشد.'.$shown;
+        }
+        if ($tool === 'recent_sales') {
+            return 'صورتحساب‌های فروش خوانده شد: '.count($rows).' سند. فاکتوری صادر نشد.'.$shown;
+        }
+        if ($tool === 'inventory_position') {
+            return 'موجودی خوانده شد: '.count($rows).' کالا. حرکتی در انبار ثبت نشد.'.$shown;
+        }
+        if ($tool === 'check_analytics') {
+            $count = (int) ($result['total_count'] ?? count($rows));
+            $amount = $result['total_amount'] ?? 0;
+
+            return "چک‌ها خوانده شد: {$count} فقره، جمع مبلغ {$amount}. صندوق تغییر نکرد.";
+        }
+        if ($tool === 'search_cash_accounts') {
+            return 'حساب‌های خزانه خوانده شد: '.count($rows).' حساب.'.$shown;
+        }
+        if ($tool === 'search_warehouses') {
+            return 'انبارها خوانده شد: '.count($rows).' انبار.'.$shown;
+        }
+
+        return "ابزار خواندنی {$tool} از هسته ریشه اجرا شد. ".count($rows).' ردیف. تغییری ثبت نشده است.'.$shown;
     }
 
     private function unconfigured(string $tool): string

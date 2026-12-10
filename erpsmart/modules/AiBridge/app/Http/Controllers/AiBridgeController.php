@@ -248,6 +248,49 @@ class AiBridgeController extends Controller
         }
     }
 
+    public function operationsRead(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'tool' => 'required|string|in:recent_sales,inventory_position,search_warehouses,search_cash_accounts,check_analytics,search_parties,search_items',
+            'query' => 'nullable|string|max:120',
+            'limit' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        $tool = $validated['tool'];
+        $args = [];
+        if (in_array($tool, ['search_parties', 'search_items', 'search_cash_accounts', 'search_warehouses'], true)) {
+            $query = trim((string) ($validated['query'] ?? ''));
+            $args['query'] = $query === '' ? '%' : $query;
+        }
+        if (in_array($tool, ['recent_sales', 'inventory_position', 'check_analytics'], true)) {
+            $args['limit'] = (int) ($validated['limit'] ?? 40);
+        }
+        if ($tool === 'check_analytics') {
+            $args['direction'] = 'all';
+            $args['status'] = 'all';
+            $args['due_scope'] = 'all';
+        }
+
+        try {
+            $payload = $root->read($tool, $args);
+            $payload['posting'] = 'blocked';
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_read_failed',
+                'message' => mb_substr($e->getMessage(), 0, 300),
+                'mutation' => false,
+                'posting' => 'blocked',
+            ], 500);
+        }
+    }
+
     public function confirmProposal(int $id, Request $request, RootAppGateway $root): JsonResponse
     {
         $request->validate([

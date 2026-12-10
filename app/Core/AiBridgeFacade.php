@@ -19,6 +19,11 @@ final class AiBridgeFacade
         'search_parties',
         'search_items',
         'trial_balance',
+        'recent_sales',
+        'inventory_position',
+        'search_warehouses',
+        'search_cash_accounts',
+        'check_analytics',
     ];
 
     private static function json(array $payload, int $status = 200): void
@@ -103,6 +108,9 @@ final class AiBridgeFacade
             'erp_entity_catalog', 'erp_entity_search', 'erp_entity_read' => 'builder.universal_ops_read',
             'copilot_capabilities', 'company_snapshot' => 'builder.aibridge_status',
             'trial_balance' => 'builder.trial_balance_read',
+            'recent_sales' => 'builder.sales_read',
+            'inventory_position', 'search_warehouses' => 'builder.inventory_read',
+            'search_cash_accounts', 'check_analytics' => 'builder.treasury_read',
             default => 'builder.aibridge_catalog',
         };
     }

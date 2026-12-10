@@ -17,6 +17,7 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/operations', [AiBridgeController::class, 'operations'])->name('aibridge.api.operations');
     Route::get('/operations/search', [AiBridgeController::class, 'operationsSearch'])->name('aibridge.api.operations_search');
     Route::get('/operations/trial-balance', [AiBridgeController::class, 'operationsTrialBalance'])->name('aibridge.api.operations_trial_balance');
+    Route::get('/operations/read', [AiBridgeController::class, 'operationsRead'])->name('aibridge.api.operations_read');
     Route::post('/operations/proposals/{id}/confirm', [AiBridgeController::class, 'confirmProposal'])
         ->whereNumber('id')
         ->name('aibridge.api.operations_confirm');

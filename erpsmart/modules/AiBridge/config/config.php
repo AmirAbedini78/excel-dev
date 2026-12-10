@@ -38,6 +38,11 @@ return [
         'search_parties',
         'search_items',
         'trial_balance',
+        'recent_sales',
+        'inventory_position',
+        'search_warehouses',
+        'search_cash_accounts',
+        'check_analytics',
     ],
 
     'builder_definition_slug' => 'ai-master-data-lookup',

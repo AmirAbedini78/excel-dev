@@ -34,16 +34,19 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
     public function menu(): array
     {
         return [
-            MenuItem::make('عملیات', '#')
-                ->id('root-operations')
+            MenuItem::make('اکسل', '#')
+                ->id('excel-product')
                 ->icon('OfficeBuilding')
-                ->position(12)
+                ->position(2)
+                ->defaultCollapsed(false)
                 ->children([
-                    MenuItem::make('نمای شرکت', '/operations/snapshot')->id('operations-snapshot')->icon('OfficeBuilding'),
-                    MenuItem::make('طرف‌حساب و کالا', '/operations/master')->id('operations-master')->icon('Users'),
-                    MenuItem::make('تراز آزمایشی', '/operations/trial')->id('operations-trial')->icon('ChartSquareBar'),
-                    MenuItem::make('صندوق پیشنهاد', '/operations/proposals')->id('operations-proposals')->icon('Inbox'),
-                    MenuItem::make('توانایی‌ها', '/operations/capabilities')->id('operations-capabilities')->icon('Sparkles'),
+                    MenuItem::make('دستیار هوشمند', '/excel/agent')->id('excel-agent')->icon('Sparkles'),
+                    MenuItem::make('طرف‌حساب و کالا', '/excel/master')->id('excel-master')->icon('Users'),
+                    MenuItem::make('حسابداری', '/excel/accounting')->id('excel-accounting')->icon('ChartSquareBar'),
+                    MenuItem::make('انبار و موجودی', '/excel/inventory')->id('excel-inventory')->icon('ArchiveBox'),
+                    MenuItem::make('فروش و فاکتور', '/excel/sales')->id('excel-sales')->icon('DocumentText'),
+                    MenuItem::make('خزانه', '/excel/treasury')->id('excel-treasury')->icon('CurrencyDollar'),
+                    MenuItem::make('صندوق پیشنهاد', '/excel/proposals')->id('excel-proposals')->icon('Inbox'),
                 ]),
         ];
     }
