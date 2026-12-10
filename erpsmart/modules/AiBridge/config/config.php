@@ -8,6 +8,13 @@ return [
     | Empty => Laravel endpoints still serve local catalog/status; live master-data
     | search proxies only when configured.
     */
+    /*
+    | Absolute path of this git repository root (the PHP application next to erpsmart/).
+    | Inside the local PHP container this is the extra mount /opt/excel-dev.
+    | Empty: RootAppGateway also checks /opt/excel-dev and the parent of the Laravel base path.
+    */
+    'root_path' => env('EXCELDEV_ROOT', ''),
+
     'sor_base_url' => env('EXCELDEV_SOR_BASE_URL', ''),
 
     /* Relative path on SoR for the read-only bridge API */

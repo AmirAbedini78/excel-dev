@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Modules\AiBridge\Database\State\EnsureAiBridgeBuilderDefinitionIsPresent;
 use Modules\AiBridge\Services\AiBridgeChatService;
 use Modules\AiBridge\Services\CapabilityCatalog;
+use Modules\AiBridge\Services\RootAppGateway;
 use Modules\AiBridge\Services\SorBridgeClient;
 use Throwable;
 
@@ -132,6 +133,102 @@ class AiBridgeController extends Controller
         ]);
 
         return response()->json($chat->reply($validated['message']));
+    }
+
+    public function operations(RootAppGateway $root, CapabilityCatalog $catalog): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_not_mounted',
+                'mutation' => false,
+            ], 503);
+        }
+
+        try {
+            $snapshot = $root->read('company_snapshot', []);
+            $capabilities = $root->read('copilot_capabilities', []);
+
+            return response()->json([
+                'ok' => true,
+                'mutation' => false,
+                'posting' => 'blocked',
+                'context' => $root->context(),
+                'snapshot' => $snapshot['result'] ?? $snapshot,
+                'capabilities' => $capabilities['result'] ?? $capabilities,
+                'catalog' => $catalog->tools(),
+                'proposals' => $root->proposals(30),
+            ]);
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_read_failed',
+                'message' => mb_substr($e->getMessage(), 0, 300),
+                'mutation' => false,
+            ], 500);
+        }
+    }
+
+    public function operationsSearch(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'kind' => 'required|string|in:parties,items,customer,supplier,product',
+            'query' => 'required|string|max:120',
+        ]);
+
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $kind = $validated['kind'];
+            if ($kind === 'parties') {
+                $payload = $root->read('search_parties', ['query' => $validated['query']]);
+            } elseif ($kind === 'items') {
+                $payload = $root->read('search_items', ['query' => $validated['query']]);
+            } else {
+                $payload = $root->read('master_data_search', [
+                    'entity' => $kind,
+                    'query' => $validated['query'],
+                    'limit' => 20,
+                ]);
+            }
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_read_failed',
+                'message' => mb_substr($e->getMessage(), 0, 300),
+                'mutation' => false,
+            ], 500);
+        }
+    }
+
+    public function confirmProposal(int $id, Request $request, RootAppGateway $root): JsonResponse
+    {
+        $request->validate([
+            'confirm' => 'required|accepted',
+        ]);
+
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'executed' => false], 503);
+        }
+
+        try {
+            $userId = (int) ($request->user()?->id ?? 0);
+
+            return response()->json($root->confirmProposal($id, $userId));
+        } catch (Throwable $e) {
+            $status = $e->getMessage() === 'proposal_not_found' ? 404 : 500;
+
+            return response()->json([
+                'ok' => false,
+                'executed' => false,
+                'posting' => 'blocked',
+                'error' => $e->getMessage() === 'proposal_not_found' ? 'proposal_not_found' : 'confirm_failed',
+            ], $status);
+        }
     }
 
     public function ensureBuilderDefinition(EnsureAiBridgeBuilderDefinitionIsPresent $ensurer): JsonResponse

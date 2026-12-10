@@ -14,6 +14,11 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/catalog', [AiBridgeController::class, 'catalog'])->name('aibridge.api.catalog');
     Route::get('/master-data/search', [AiBridgeController::class, 'masterDataSearch'])->name('aibridge.api.master_data_search');
     Route::get('/proposals/inbox', [AiBridgeController::class, 'proposalsInbox'])->name('aibridge.api.proposals_inbox');
+    Route::get('/operations', [AiBridgeController::class, 'operations'])->name('aibridge.api.operations');
+    Route::get('/operations/search', [AiBridgeController::class, 'operationsSearch'])->name('aibridge.api.operations_search');
+    Route::post('/operations/proposals/{id}/confirm', [AiBridgeController::class, 'confirmProposal'])
+        ->whereNumber('id')
+        ->name('aibridge.api.operations_confirm');
     Route::post('/builder/ensure-definition', [AiBridgeController::class, 'ensureBuilderDefinition'])
         ->name('aibridge.api.ensure_builder_definition');
 });

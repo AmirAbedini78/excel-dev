@@ -4,11 +4,11 @@
       v-show="open"
       class="ai-copilot-panel"
       role="dialog"
-      aria-label="دستیار excel2"
+      aria-label="دستیار"
     >
       <header class="ai-copilot-head">
         <div>
-          <h2>دستیار excel2</h2>
+          <h2>دستیار</h2>
           <p>{{ statusLine }}</p>
         </div>
         <button type="button" class="ai-copilot-close" @click="open = false">
@@ -85,7 +85,7 @@ const statusLine = computed(() => {
     return 'چت باز است. داده زنده SoR تنظیم نشده؛ ابزارها فقط خواندنی‌اند.'
   }
 
-  return 'ابزارهای خواندنی excel-dev. تأیید و اجرای مالی از این پنل انجام نمی‌شود.'
+  return 'ابزارهای خواندنی هسته ریشه. تأیید این پنل سند یا موجودی ثبت نمی‌کند.'
 })
 
 function onToggle(event) {

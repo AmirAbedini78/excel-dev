@@ -4,6 +4,7 @@ namespace Modules\AiBridge\Providers;
 
 use Closure;
 use Modules\Core\Facades\SettingsMenu;
+use Modules\Core\Menu\MenuItem;
 use Modules\Core\Settings\SettingsMenuItem;
 use Modules\Core\Support\ModuleServiceProvider;
 
@@ -28,6 +29,22 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
     protected function setup(): void
     {
         //
+    }
+
+    public function menu(): array
+    {
+        return [
+            MenuItem::make('عملیات', '#')
+                ->id('root-operations')
+                ->icon('OfficeBuilding')
+                ->position(12)
+                ->children([
+                    MenuItem::make('نمای شرکت', '/operations/snapshot')->id('operations-snapshot')->icon('OfficeBuilding'),
+                    MenuItem::make('طرف‌حساب و کالا', '/operations/master')->id('operations-master')->icon('Users'),
+                    MenuItem::make('صندوق پیشنهاد', '/operations/proposals')->id('operations-proposals')->icon('Inbox'),
+                    MenuItem::make('توانایی‌ها', '/operations/capabilities')->id('operations-capabilities')->icon('Sparkles'),
+                ]),
+        ];
     }
 
     protected function registerSettingsMenuItems(): void

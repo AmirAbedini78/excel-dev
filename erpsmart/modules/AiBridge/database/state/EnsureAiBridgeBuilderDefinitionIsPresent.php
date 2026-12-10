@@ -18,8 +18,78 @@ class EnsureAiBridgeBuilderDefinitionIsPresent
      */
     public function __invoke(): array
     {
+        $operations = $this->seedDraft(
+            'root-operations',
+            'عملیات ریشه',
+            'RootOperations',
+            'root-operations',
+            module_path('AiBridge', 'resources/fixtures/root-operations.definition.json')
+        );
         $slug = (string) config('aibridge.builder_definition_slug', 'ai-master-data-lookup');
 
+        if (! class_exists(BuilderDefinition::class) || ! Schema::hasTable('builder_definitions')) {
+            return [
+                'created' => false,
+                'slug' => $slug,
+                'status' => 'unavailable',
+                'id' => null,
+                'message' => 'builder_definitions table not present',
+                'operations' => $operations,
+            ];
+        }
+
+        try {
+            $existing = BuilderDefinition::query()->where('slug', $slug)->first();
+            if ($existing) {
+                return [
+                    'created' => false,
+                    'slug' => $slug,
+                    'status' => (string) $existing->status,
+                    'id' => (int) $existing->id,
+                    'message' => 'already_present',
+                    'operations' => $operations,
+                ];
+            }
+
+            $definition = $this->definitionJson();
+            $model = BuilderDefinition::create([
+                'uuid' => (string) Str::uuid(),
+                'name' => 'AI Master Data Lookup',
+                'slug' => $slug,
+                'module_name' => 'AiBridge',
+                'entity_name' => 'MasterDataLookup',
+                'resource_name' => 'master-data-lookups',
+                'status' => BuilderDefinition::STATUS_DRAFT,
+                'schema_version' => 1,
+                'definition_json' => $definition,
+                'checksum' => hash('sha256', json_encode($definition, JSON_UNESCAPED_UNICODE)),
+            ]);
+
+            return [
+                'created' => true,
+                'slug' => $slug,
+                'status' => BuilderDefinition::STATUS_DRAFT,
+                'id' => (int) $model->id,
+                'message' => 'draft_seeded_not_published',
+                'operations' => $operations,
+            ];
+        } catch (Throwable $e) {
+            return [
+                'created' => false,
+                'slug' => $slug,
+                'status' => 'error',
+                'id' => null,
+                'message' => $e->getMessage(),
+                'operations' => $operations,
+            ];
+        }
+    }
+
+    /**
+     * @return array{created:bool,slug:string,status:string,id:?int,message:string}
+     */
+    private function seedDraft(string $slug, string $name, string $entity, string $resource, string $fixture): array
+    {
         if (! class_exists(BuilderDefinition::class) || ! Schema::hasTable('builder_definitions')) {
             return [
                 'created' => false,
@@ -42,14 +112,15 @@ class EnsureAiBridgeBuilderDefinitionIsPresent
                 ];
             }
 
-            $definition = $this->definitionJson();
+            $decoded = is_file($fixture) ? json_decode((string) file_get_contents($fixture), true) : null;
+            $definition = is_array($decoded) ? $decoded : ['schemaVersion' => 1, 'aibridge' => ['read_only' => true]];
             $model = BuilderDefinition::create([
                 'uuid' => (string) Str::uuid(),
-                'name' => 'AI Master Data Lookup',
+                'name' => $name,
                 'slug' => $slug,
                 'module_name' => 'AiBridge',
-                'entity_name' => 'MasterDataLookup',
-                'resource_name' => 'master-data-lookups',
+                'entity_name' => $entity,
+                'resource_name' => $resource,
                 'status' => BuilderDefinition::STATUS_DRAFT,
                 'schema_version' => 1,
                 'definition_json' => $definition,

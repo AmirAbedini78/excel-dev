@@ -461,6 +461,41 @@ final class Tenant
         return (int)(Auth::user()['is_platform_admin']??0)===1;
     }
 
+    /**
+     * Bind a non-interactive read context for the ErpSmart shell.
+     * Does not start a root-app session and does not grant posting rights by itself.
+     *
+     * @param  list<string>  $permissions
+     */
+    public static function bindServiceContext(int $workspaceId, array $permissions): void
+    {
+        if($workspaceId<=0){
+            throw new RuntimeException('workspace_required');
+        }
+        self::$workspace=[
+            'id'=>$workspaceId,
+            'name'=>'shell',
+            'slug'=>'shell',
+            'status'=>'active',
+            'plan_key'=>'local',
+            'subscription_status'=>'active',
+        ];
+        self::$membership=[
+            'workspace_id'=>$workspaceId,
+            'user_id'=>0,
+            'role_id'=>0,
+            'role_name'=>'Shell read',
+            'role_key'=>'shell_read',
+            'status'=>'active',
+        ];
+        $clean=[];
+        foreach($permissions as $permission){
+            $permission=trim((string)$permission);
+            if($permission!=='')$clean[]=$permission;
+        }
+        self::$permissions=array_values(array_unique($clean));
+    }
+
     public static function can(string $permission): bool
     {
         if(self::isPlatformAdmin())return true;

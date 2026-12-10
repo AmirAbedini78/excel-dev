@@ -1,7 +1,7 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading>اتصال مدل excel2</ICardHeading>
+      <ICardHeading>اتصال مدل</ICardHeading>
     </ICardHeader>
     <ICardBody>
       <p class="mb-4 text-sm">

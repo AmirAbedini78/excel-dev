@@ -64,7 +64,7 @@
         <NavbarSeparator v-once />
 
         <IButton
-          v-i-tooltip.bottom="'دستیار excel2'"
+          v-i-tooltip.bottom="'دستیار'"
           icon="Chat"
           basic
           @click="syncCopilot(!copilotOpen)"

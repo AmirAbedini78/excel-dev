@@ -5,7 +5,7 @@ namespace Modules\AiBridge\Services;
 use Throwable;
 
 /**
- * Shell chat over the read-only AiBridge catalog.
+ * Shell chat over the in-process root kernel.
  * Does not approve proposals or mutate GL, stock, or cash.
  */
 class AiBridgeChatService
@@ -13,6 +13,7 @@ class AiBridgeChatService
     public function __construct(
         private CapabilityCatalog $catalog,
         private SorBridgeClient $sor,
+        private RootAppGateway $root,
     ) {}
 
     /**
@@ -38,7 +39,8 @@ class AiBridgeChatService
                 ],
             ],
             'worker_configured' => trim((string) env('EXCELDEV_AI_WORKER_URL', '')) !== '',
-            'sor_configured' => $this->sor->configured(),
+            'sor_configured' => $this->root->available() || $this->sor->configured(),
+            'root_in_process' => $this->root->available(),
             'mcp_default' => (string) config('aibridge.mcp_default', 'off'),
             'mutations' => 'forbidden_on_bridge',
             'contract' => CapabilityCatalog::CONTRACT_VERSION,
@@ -123,7 +125,7 @@ class AiBridgeChatService
     {
         $names = implode('، ', array_map(static fn (array $tool): string => (string) $tool['name'], $tools));
 
-        return "دستیار excel2 داخل ErpSmart باز است.\n"
+        return "دستیار داخل ErpSmart باز است و ابزارهای ریشه همین مخزن را اجرا می‌کند.\n"
             .$this->describeConnection($connection)
             ."\nابزارهای خواندنی: {$names}\n"
             .'نوشتن سند، موجودی یا صندوق از اینجا انجام نمی‌شود. پیشنهادها فقط خوانده می‌شوند.';
@@ -139,9 +141,11 @@ class AiBridgeChatService
             $providers[] = $provider['label'].': '.($provider['configured'] ? 'تنظیم‌شده' : 'تنظیم‌نشده');
         }
 
-        $sor = $connection['sor_configured']
-            ? 'آدرس SoR تنظیم شده و ابزار زنده از excel-dev خوانده می‌شود.'
-            : 'آدرس SoR (EXCELDEV_SOR_BASE_URL) تنظیم نشده. چت و فهرست ابزار باز است، اما جستجوی زنده تا تنظیم آدرس پاسخ نمی‌دهد.';
+        $sor = ! empty($connection['root_in_process'])
+            ? 'هسته PHP ریشه همین مخزن وصل است.'
+            : ($connection['sor_configured']
+                ? 'هسته درون‌فرایندی پیدا نشد؛ خواندن از مسیر HTTP انجام می‌شود.'
+                : 'هسته ریشه پیدا نشد. مسیر app/Core کنار پوسته یا مونت /opt/excel-dev لازم است.');
 
         return 'حالت موتور: '.$connection['engine_mode']
             .' (host_api / remote_worker / auto). '
@@ -173,8 +177,19 @@ class AiBridgeChatService
      */
     private function proposals(): array
     {
+        if ($this->root->available()) {
+            try {
+                $rows = $this->root->proposals(20);
+                $count = count($rows);
+
+                return ["صندوق پیشنهادها (فقط خواندن): {$count} مورد. دکمه تأیید سند یا موجودی ثبت نمی‌کند.", ['ok' => true, 'proposals' => $rows, 'execute' => false]];
+            } catch (Throwable $e) {
+                return ['خواندن صندوق ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
+            }
+        }
+
         if (! $this->sor->configured()) {
-            return [$this->unconfigured('proposals_inbox'), ['ok' => false, 'error' => 'sor_unconfigured']];
+            return [$this->unconfigured('proposals_inbox'), ['ok' => false, 'error' => 'root_not_mounted']];
         }
 
         try {
@@ -207,8 +222,27 @@ class AiBridgeChatService
             return ['عبارت جستجو را بنویسید. مثال: جستجوی مشتری علی', ['ok' => false, 'error' => 'query_required']];
         }
 
+        if ($this->root->available()) {
+            try {
+                $tool = $entity === 'product' ? 'search_items' : 'search_parties';
+                $payload = $this->root->read($tool, ['query' => $query]);
+                $rows = is_array($payload['result'] ?? null) ? $payload['result'] : [];
+                $names = [];
+                foreach ($rows as $row) {
+                    if (is_array($row) && ($row['name'] ?? '') !== '') {
+                        $names[] = (string) $row['name'];
+                    }
+                }
+                $shown = $names === [] ? 'بدون ردیف' : implode('، ', array_slice($names, 0, 8));
+
+                return ["جستجوی {$entity} برای «{$query}»: ".count($rows)." ردیف. {$shown}", $payload];
+            } catch (Throwable $e) {
+                return ['جستجو ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
+            }
+        }
+
         if (! $this->sor->configured()) {
-            return [$this->unconfigured('master_data_search')." موجودیت {$entity}، عبارت «{$query}».", ['ok' => false, 'error' => 'sor_unconfigured', 'entity' => $entity, 'query' => $query]];
+            return [$this->unconfigured('master_data_search')." موجودیت {$entity}، عبارت «{$query}».", ['ok' => false, 'error' => 'root_not_mounted', 'entity' => $entity, 'query' => $query]];
         }
 
         try {
@@ -231,8 +265,25 @@ class AiBridgeChatService
      */
     private function readTool(string $tool, array $args): array
     {
+        if ($this->root->available()) {
+            try {
+                $payload = $this->root->read($tool, $args);
+                $extra = '';
+                if (isset($payload['result'])) {
+                    $json = json_encode($payload['result'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if (is_string($json) && $json !== '') {
+                        $extra = "\n".mb_substr($json, 0, 1200);
+                    }
+                }
+
+                return ["ابزار خواندنی {$tool} از هسته ریشه اجرا شد. تغییری ثبت نشده است.".$extra, $payload];
+            } catch (Throwable $e) {
+                return ["اجرای {$tool} ناموفق بود: ".$e->getMessage(), ['ok' => false, 'error' => $e->getMessage(), 'tool' => $tool]];
+            }
+        }
+
         if (! $this->sor->configured()) {
-            return [$this->unconfigured($tool), ['ok' => false, 'error' => 'sor_unconfigured', 'tool' => $tool]];
+            return [$this->unconfigured($tool), ['ok' => false, 'error' => 'root_not_mounted', 'tool' => $tool]];
         }
 
         try {
@@ -310,15 +361,15 @@ class AiBridgeChatService
 
             $err = (string) ($payload['error'] ?? 'host_chat_failed');
 
-            return ['پاسخ میزبان excel2 نرسید: '.$err, $payload];
+            return ['پاسخ مدل میزبان نرسید: '.$err, $payload];
         } catch (Throwable $e) {
-            return ['تماس با میزبان excel2 ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
+            return ['تماس با مدل میزبان ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
         }
     }
 
     private function unconfigured(string $tool): string
     {
-        return "ابزار «{$tool}» در کاتالوگ هست، اما EXCELDEV_SOR_BASE_URL تنظیم نشده و داده زنده خوانده نشد. حلقه محلی فقط وقتی پاسخ می‌دهد که سرویس PHP اکسل‌دو روی همان آدرس در دسترس باشد.";
+        return "ابزار «{$tool}» در کاتالوگ هست، اما هسته PHP ریشه مخزن در این فرایند پیدا نشد.";
     }
 
     private function storedMode(): string
