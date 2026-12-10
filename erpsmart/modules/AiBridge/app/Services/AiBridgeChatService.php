@@ -1,0 +1,299 @@
+<?php
+
+namespace Modules\AiBridge\Services;
+
+use Throwable;
+
+/**
+ * Shell chat over the read-only AiBridge catalog.
+ * Does not approve proposals or mutate GL, stock, or cash.
+ */
+class AiBridgeChatService
+{
+    public function __construct(
+        private CapabilityCatalog $catalog,
+        private SorBridgeClient $sor,
+    ) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function connection(): array
+    {
+        $mode = $this->storedMode();
+
+        return [
+            'engine_mode' => $mode,
+            'modes' => ['host_api', 'remote_worker', 'auto'],
+            'providers' => [
+                [
+                    'id' => 'gemini',
+                    'label' => 'Gemini',
+                    'configured' => $this->secretPresent('GEMINI_API_KEY'),
+                ],
+                [
+                    'id' => 'xai',
+                    'label' => 'xAI / Grok',
+                    'configured' => $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY'),
+                ],
+            ],
+            'worker_configured' => trim((string) env('EXCELDEV_AI_WORKER_URL', '')) !== '',
+            'sor_configured' => $this->sor->configured(),
+            'mcp_default' => (string) config('aibridge.mcp_default', 'off'),
+            'mutations' => 'forbidden_on_bridge',
+            'contract' => CapabilityCatalog::CONTRACT_VERSION,
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function tools(): array
+    {
+        return $this->catalog->tools();
+    }
+
+    public function storeMode(string $mode): void
+    {
+        if (! in_array($mode, ['host_api', 'remote_worker', 'auto'], true)) {
+            return;
+        }
+
+        try {
+            settings(['aibridge_engine_mode' => $mode]);
+        } catch (Throwable) {
+            // Settings store is optional; env default still applies.
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function reply(string $message): array
+    {
+        $message = trim($message);
+        $connection = $this->connection();
+        $tools = $this->tools();
+        $toolResult = null;
+
+        if ($message === '' || preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
+            $reply = $this->greeting($connection, $tools);
+        } elseif (preg_match('/وضعیت|اتصال|status/u', $message)) {
+            $reply = $this->describeConnection($connection);
+        } elseif (preg_match('/ابزار|tools|فهرست/u', $message)) {
+            $reply = $this->describeTools($tools);
+        } elseif (preg_match('/صندوق|پیشنهاد|inbox|proposal/u', $message)) {
+            [$reply, $toolResult] = $this->proposals();
+        } elseif (preg_match('/جستجو|search/u', $message)) {
+            [$reply, $toolResult] = $this->search($message);
+        } elseif (preg_match('/نمای شرکت|اسنپ‌شات|snapshot|company_snapshot/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('company_snapshot', []);
+        } else {
+            $matched = $this->matchToolName($message, $tools);
+            if ($matched) {
+                [$reply, $toolResult] = $this->readTool($matched, $this->argsFromMessage($message));
+            } else {
+                $reply = "این دستور را نشناختم.\n".$this->describeTools($tools);
+            }
+        }
+
+        return [
+            'ok' => true,
+            'reply' => $reply,
+            'tools' => $tools,
+            'connection' => $connection,
+            'tool_result' => $toolResult,
+            'mutation' => false,
+        ];
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $tools
+     */
+    public function greeting(array $connection, array $tools): string
+    {
+        $names = implode('، ', array_map(static fn (array $tool): string => (string) $tool['name'], $tools));
+
+        return "دستیار excel2 داخل ErpSmart باز است.\n"
+            .$this->describeConnection($connection)
+            ."\nابزارهای خواندنی: {$names}\n"
+            .'نوشتن سند، موجودی یا صندوق از اینجا انجام نمی‌شود. پیشنهادها فقط خوانده می‌شوند.';
+    }
+
+    /**
+     * @param  array<string, mixed>  $connection
+     */
+    private function describeConnection(array $connection): string
+    {
+        $providers = [];
+        foreach ($connection['providers'] as $provider) {
+            $providers[] = $provider['label'].': '.($provider['configured'] ? 'تنظیم‌شده' : 'تنظیم‌نشده');
+        }
+
+        $sor = $connection['sor_configured']
+            ? 'آدرس SoR تنظیم شده و ابزار زنده از excel-dev خوانده می‌شود.'
+            : 'آدرس SoR (EXCELDEV_SOR_BASE_URL) تنظیم نشده. چت و فهرست ابزار باز است، اما جستجوی زنده تا تنظیم آدرس پاسخ نمی‌دهد.';
+
+        return 'حالت موتور: '.$connection['engine_mode']
+            .' (host_api / remote_worker / auto). '
+            .implode('؛ ', $providers)
+            .'. کارگر راه دور: '.($connection['worker_configured'] ? 'تنظیم‌شده' : 'تنظیم‌نشده')
+            .".\n".$sor;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $tools
+     */
+    private function describeTools(array $tools): string
+    {
+        if ($tools === []) {
+            return 'ابزار خواندنی در کاتالوگ نیست.';
+        }
+
+        $lines = ['ابزارهای خواندنی:'];
+        foreach ($tools as $tool) {
+            $lines[] = '- '.$tool['name'].': '.($tool['description'] ?? '');
+        }
+        $lines[] = '- proposals_inbox: صندوق پیشنهادها، فقط مشاهده.';
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function proposals(): array
+    {
+        if (! $this->sor->configured()) {
+            return [$this->unconfigured('proposals_inbox'), ['ok' => false, 'error' => 'sor_unconfigured']];
+        }
+
+        try {
+            $payload = $this->sor->call('proposals_inbox', ['limit' => 20]);
+            $rows = $payload['proposals'] ?? [];
+            $count = is_array($rows) ? count($rows) : 0;
+
+            return ["صندوق پیشنهادها (فقط خواندن): {$count} مورد. تأیید و اجرا از این پل ممنوع است.", $payload];
+        } catch (Throwable $e) {
+            return ['خواندن صندوق ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
+        }
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function search(string $message): array
+    {
+        $entity = 'customer';
+        if (preg_match('/تامین|supplier/u', $message)) {
+            $entity = 'supplier';
+        } elseif (preg_match('/کالا|محصول|product/u', $message)) {
+            $entity = 'product';
+        }
+
+        $query = trim((string) preg_replace('/جستجو(?:ی)?|search|مشتری|تامین(?:‌|\\s)?کننده|کالا|محصول|customer|supplier|product/u', ' ', $message));
+        $query = trim(preg_replace('/\s+/u', ' ', $query) ?? '');
+
+        if ($query === '') {
+            return ['عبارت جستجو را بنویسید. مثال: جستجوی مشتری علی', ['ok' => false, 'error' => 'query_required']];
+        }
+
+        if (! $this->sor->configured()) {
+            return [$this->unconfigured('master_data_search')." موجودیت {$entity}، عبارت «{$query}».", ['ok' => false, 'error' => 'sor_unconfigured', 'entity' => $entity, 'query' => $query]];
+        }
+
+        try {
+            $payload = $this->sor->call('master_data_search', [
+                'entity' => $entity,
+                'query' => $query,
+                'limit' => 20,
+            ], [], 'GET');
+            $count = (int) ($payload['count'] ?? (is_array($payload['rows'] ?? null) ? count($payload['rows']) : 0));
+
+            return ["جستجوی {$entity} برای «{$query}»: {$count} ردیف (فقط خواندن).", $payload];
+        } catch (Throwable $e) {
+            return ['جستجو ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function readTool(string $tool, array $args): array
+    {
+        if (! $this->sor->configured()) {
+            return [$this->unconfigured($tool), ['ok' => false, 'error' => 'sor_unconfigured', 'tool' => $tool]];
+        }
+
+        try {
+            $payload = $this->sor->call('read_tool', [
+                'tool' => $tool,
+            ], [
+                'tool' => $tool,
+                'args' => $args,
+            ], 'POST');
+
+            return ["ابزار خواندنی {$tool} اجرا شد. تغییری ثبت نشده است.", $payload];
+        } catch (Throwable $e) {
+            return ["اجرای {$tool} ناموفق بود: ".$e->getMessage(), ['ok' => false, 'error' => $e->getMessage(), 'tool' => $tool]];
+        }
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $tools
+     */
+    private function matchToolName(string $message, array $tools): ?string
+    {
+        foreach ($tools as $tool) {
+            $name = (string) ($tool['name'] ?? '');
+            if ($name !== '' && str_contains($message, $name)) {
+                return $name;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function argsFromMessage(string $message): array
+    {
+        if (preg_match('/query[:=]\s*(\S+)/u', $message, $match)) {
+            return ['query' => $match[1]];
+        }
+
+        return [];
+    }
+
+    private function unconfigured(string $tool): string
+    {
+        return "ابزار «{$tool}» در کاتالوگ هست، اما EXCELDEV_SOR_BASE_URL تنظیم نشده و داده زنده خوانده نشد. حلقه محلی فقط وقتی پاسخ می‌دهد که سرویس PHP اکسل‌دو روی همان آدرس در دسترس باشد.";
+    }
+
+    private function storedMode(): string
+    {
+        $fallback = (string) config('aibridge.engine_mode', 'auto');
+        if (! in_array($fallback, ['host_api', 'remote_worker', 'auto'], true)) {
+            $fallback = 'auto';
+        }
+
+        try {
+            $stored = settings('aibridge_engine_mode');
+        } catch (Throwable) {
+            return $fallback;
+        }
+
+        if (is_string($stored) && in_array($stored, ['host_api', 'remote_worker', 'auto'], true)) {
+            return $stored;
+        }
+
+        return $fallback;
+    }
+
+    private function secretPresent(string $key): bool
+    {
+        return trim((string) env($key, '')) !== '';
+    }
+}

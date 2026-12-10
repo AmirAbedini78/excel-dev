@@ -3,7 +3,7 @@
     class="relative rounded-lg text-neutral-400 focus-within:text-neutral-700 dark:focus-within:text-neutral-200"
   >
     <div
-      class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3"
+      class="search-glyph pointer-events-none absolute inset-y-0 flex items-center"
     >
       <Icon icon="MagnifyingGlassSolid" class="size-5" />
     </div>
@@ -11,7 +11,7 @@
     <IFormInput
       v-bind="$attrs"
       v-model="model"
-      class="!pl-11"
+      class="search-field"
       type="search"
       :placeholder="placeholder || $t('core::app.search')"
       debounce
@@ -31,3 +31,15 @@ defineEmits(['click'])
 
 const model = defineModel()
 </script>
+
+<style>
+.search-glyph {
+  inset-inline-start: 0;
+  padding-inline-start: 0.75rem;
+}
+
+.search-field {
+  padding-inline-start: 2.75rem !important;
+  padding-inline-end: 0.75rem !important;
+}
+</style>

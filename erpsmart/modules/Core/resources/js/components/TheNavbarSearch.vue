@@ -7,7 +7,7 @@
         class="relative w-full text-neutral-400 focus-within:text-neutral-600 dark:focus-within:text-neutral-200"
       >
         <div
-          class="pointer-events-none absolute inset-y-0 left-3 flex items-center sm:left-6"
+          class="nav-search-glyph pointer-events-none absolute inset-y-0 flex items-center"
         >
           <Icon
             icon="MagnifyingGlassSolid"
@@ -22,7 +22,7 @@
           type="search"
           name="search"
           autocomplete="off"
-          class="peer block h-full w-full appearance-none border-transparent bg-transparent py-2 pl-12 pr-10 text-base text-neutral-900 placeholder-neutral-500 focus:border-transparent focus:placeholder-neutral-400 focus:outline-none focus:ring-0 dark:text-neutral-200 dark:placeholder-neutral-400 dark:focus:placeholder-neutral-500 sm:pl-16 sm:pr-16 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+          class="nav-search-input peer block h-full w-full appearance-none border-transparent bg-transparent py-2 text-base text-neutral-900 placeholder-neutral-500 focus:border-transparent focus:placeholder-neutral-400 focus:outline-none focus:ring-0 dark:text-neutral-200 dark:placeholder-neutral-400 dark:focus:placeholder-neutral-500 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
           :placeholder="$t('core::app.search')"
           @click="showResult = true"
           @keydown.enter="performSearch(searchValue)"
@@ -237,3 +237,25 @@ onBeforeUnmount(() => {
   }
 })
 </script>
+
+<style>
+.nav-search-glyph {
+  inset-inline-start: 0.75rem;
+}
+
+.nav-search-input {
+  padding-inline-start: 3rem;
+  padding-inline-end: 2.5rem;
+}
+
+@media (min-width: 640px) {
+  .nav-search-glyph {
+    inset-inline-start: 1.5rem;
+  }
+
+  .nav-search-input {
+    padding-inline-start: 4rem;
+    padding-inline-end: 4rem;
+  }
+}
+</style>

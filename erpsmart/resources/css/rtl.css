@@ -7,10 +7,11 @@ html[dir='rtl'] body {
   text-align: right;
 }
 
-/* Application shell: sidebar on the inline-end (right in RTL). */
-html[dir='rtl'] #app.flex.h-screen {
-  flex-direction: row-reverse;
-}
+/*
+ * Application shell: with html[dir=rtl], flex-direction:row already places the
+ * first child (sidebar) on the inline start (the right). row-reverse would put
+ * it back on the left.
+ */
 
 /* Mobile sidebar slide-in from inline-start */
 html[dir='rtl'] .-translate-x-full {
@@ -210,11 +211,7 @@ html[dir='rtl'] .resizer {
   left: 0;
 }
 
-/* Dashboard multi-column layout */
-html[dir='rtl'] .columns-1,
-html[dir='rtl'] .lg\:columns-2 {
-  direction: rtl;
-}
+/* Dashboard insight order is a CSS grid. Do not force direction on column layouts. */
 
 /* Popover / dropdown alignment hints (floating-ui reads DOM; RTL document helps) */
 html[dir='rtl'] [data-floating-ui-placement*='end'] {

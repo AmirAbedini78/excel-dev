@@ -18,6 +18,9 @@ return [
 
     'mcp_default' => 'off',
 
+    /* host_api | remote_worker | auto — keys stay in env, never returned by the UI */
+    'engine_mode' => env('EXCELDEV_AI_ENGINE_MODE', 'auto'),
+
     'allowed_read_tools' => [
         'copilot_capabilities',
         'company_snapshot',

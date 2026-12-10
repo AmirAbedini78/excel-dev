@@ -8,7 +8,7 @@
         <div class="truncate md:grow">
           <div class="flex items-center px-6 pt-4 md:pb-4">
             <ITextDisplay
-              class="-mt-0.5 ml-10 truncate whitespace-nowrap font-semibold sm:ml-0"
+              class="insight-card-title -mt-0.5 truncate whitespace-nowrap font-semibold"
               :text="card.name"
             />
 
@@ -205,3 +205,9 @@ onMounted(() => {
   }
 })
 </script>
+
+<style>
+.insight-card-title {
+  margin-inline-start: 2.5rem;
+}
+</style>

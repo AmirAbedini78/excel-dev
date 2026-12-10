@@ -74,29 +74,37 @@
       <CardPlaceholder v-once class="mb-5" pulse />
     </div>
 
-    <SortableDraggable
-      v-model="mutableCards"
-      handle="[data-sortable-handle='insights']"
-      class="before:box-inherit after:box-inherit columns-1 gap-x-6 lg:columns-2"
-      item-key="uriKey"
-      v-bind="$draggable.common"
-      @change="saveCardsOrder"
+    <div
+      ref="insightsGrid"
+      class="dashboard-insights-grid"
+      @dragover.prevent
+      @drop="onInsightDrop"
     >
-      <template #item="{ element }">
-        <div class="mb-8 break-inside-avoid sm:mb-5">
-          <div class="relative">
-            <div
-              class="absolute left-3 top-5 ml-px mt-0.5 inline-flex cursor-move items-center justify-center text-neutral-500 dark:text-neutral-300 sm:left-1"
-              data-sortable-handle="insights"
-            >
-              <Icon icon="Selector" class="size-4" />
-            </div>
+      <div
+        v-for="(element, index) in mutableCards"
+        :key="element.uriKey"
+        class="min-w-0"
+        :data-insight-index="index"
+        :class="draggingIndex === index ? 'opacity-60' : ''"
+      >
+        <div class="relative">
+          <button
+            type="button"
+            draggable="true"
+            class="absolute left-3 top-5 z-10 ml-px mt-0.5 inline-flex cursor-grab items-center justify-center text-neutral-500 active:cursor-grabbing dark:text-neutral-300 sm:left-1"
+            data-sortable-handle="insights"
+            :aria-label="'جابجایی ' + (element.name || element.uriKey)"
+            @dragstart="onInsightDragStart($event, index)"
+            @dragend="onInsightDragEnd"
+            @pointerdown="startCardDrag($event, index)"
+          >
+            <Icon icon="Selector" class="size-4" />
+          </button>
 
-            <component :is="element.component" :card="element" />
-          </div>
+          <component :is="element.component" :card="element" />
         </div>
-      </template>
-    </SortableDraggable>
+      </div>
+    </div>
 
     <IModal
       id="newDashboard"
@@ -154,6 +162,10 @@ const { form } = useForm({
 
 const mutableCards = ref([])
 const dashboard = ref({})
+const insightsGrid = ref(null)
+const draggingIndex = ref(null)
+
+let cardDrag = null
 
 const componentReady = computed(() => cards.value.length > 0)
 
@@ -200,6 +212,115 @@ function setActiveDashboard(activeDashboard) {
   nextTick(() => (mutableCards.value = enabledAndSortedCards.value))
 }
 
+function slotIndexAt(x, y, ignoreIndex) {
+  const slots = insightsGrid.value?.querySelectorAll('[data-insight-index]') || []
+
+  for (const slot of slots) {
+    const index = Number(slot.dataset.insightIndex)
+
+    if (index === ignoreIndex) {
+      continue
+    }
+
+    const rect = slot.getBoundingClientRect()
+
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+      return index
+    }
+  }
+
+  return null
+}
+
+function moveDraggedCard(target) {
+  if (!cardDrag || target === null || target === cardDrag.current) {
+    return
+  }
+
+  const next = mutableCards.value.slice()
+  const [item] = next.splice(cardDrag.current, 1)
+
+  next.splice(target, 0, item)
+  mutableCards.value = next
+  cardDrag.current = target
+  cardDrag.moved = true
+  draggingIndex.value = target
+}
+
+function onInsightDragStart(event, index) {
+  if (!cardDrag) {
+    cardDrag = { from: index, current: index, moved: false }
+  }
+
+  draggingIndex.value = cardDrag.current
+  event.dataTransfer.effectAllowed = 'move'
+  event.dataTransfer.setData('text/plain', String(cardDrag.current))
+}
+
+function onInsightDrop(event) {
+  const slot = event.target?.closest?.('[data-insight-index]')
+
+  if (!slot || !cardDrag) {
+    return
+  }
+
+  const target = Number(slot.dataset.insightIndex)
+
+  if (!Number.isNaN(target)) {
+    moveDraggedCard(target)
+  }
+
+  finishCardDrag()
+}
+
+function onInsightDragEnd() {
+  finishCardDrag()
+}
+
+function onCardPointerMove(event) {
+  if (!cardDrag || event.pointerType === undefined && event.buttons === 0) {
+    return
+  }
+
+  moveDraggedCard(slotIndexAt(event.clientX, event.clientY, cardDrag.current))
+}
+
+function finishCardDrag() {
+  if (!cardDrag) {
+    return
+  }
+
+  const moved = cardDrag.moved === true
+
+  cardDrag = null
+  draggingIndex.value = null
+  document.body.style.userSelect = ''
+  window.removeEventListener('pointermove', onCardPointerMove)
+  window.removeEventListener('pointerup', queueFinishCardDrag)
+  window.removeEventListener('pointercancel', queueFinishCardDrag)
+
+  if (moved) {
+    saveCardsOrder()
+  }
+}
+
+function startCardDrag(event, index) {
+  if (event.button !== undefined && event.button !== 0) {
+    return
+  }
+
+  cardDrag = { from: index, current: index, moved: false }
+  draggingIndex.value = index
+  document.body.style.userSelect = 'none'
+  window.addEventListener('pointermove', onCardPointerMove)
+  window.addEventListener('pointerup', queueFinishCardDrag)
+  window.addEventListener('pointercancel', queueFinishCardDrag)
+}
+
+function queueFinishCardDrag() {
+  setTimeout(finishCardDrag, 0)
+}
+
 function saveCardsOrder() {
   let cardsWithConfig = applyUserConfig(cards.value, dashboard.value)
 
@@ -239,3 +360,19 @@ onMounted(() => {
   })
 })
 </script>
+
+<style>
+/* Row-major grid. Pointer hit-testing uses element rects, so RTL does not invert the drop slot. */
+.dashboard-insights-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem 1.5rem;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .dashboard-insights-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

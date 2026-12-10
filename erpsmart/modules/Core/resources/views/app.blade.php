@@ -85,6 +85,8 @@
 
             <the-floating-resource-modal></the-floating-resource-modal>
 
+            <ai-copilot-drawer></ai-copilot-drawer>
+
             <teleport
                 :to="confirmationDialog.value && confirmationDialog.value._teleport ? confirmationDialog.value._teleport :
                     'body'">

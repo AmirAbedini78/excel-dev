@@ -1,17 +1,17 @@
 <template>
   <div
-    class="flex flex-col items-center justify-between px-6 py-3 md:flex-row"
+    class="flex flex-wrap items-center justify-between gap-3 px-6 py-3"
     data-slot="header"
   >
     <TablePerPageOptions
       v-model:per-page="collection.perPage"
-      class="mb-2 md:mb-0"
+      class="shrink-0"
       :per-page-options="collection.perPageOptions"
       :disabled="isLoading"
       @change="loadItems"
     />
 
-    <div v-if="searchable" class="w-full md:w-auto">
+    <div v-if="searchable" class="min-w-[10rem] max-w-full flex-1 sm:max-w-xs">
       <InputSearch v-model="search" @update:model-value="loadItems" />
     </div>
   </div>

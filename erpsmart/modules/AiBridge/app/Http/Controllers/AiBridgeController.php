@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\AiBridge\Database\State\EnsureAiBridgeBuilderDefinitionIsPresent;
+use Modules\AiBridge\Services\AiBridgeChatService;
 use Modules\AiBridge\Services\CapabilityCatalog;
 use Modules\AiBridge\Services\SorBridgeClient;
 use Throwable;
@@ -96,6 +97,41 @@ class AiBridgeController extends Controller
                 'execute' => false,
             ], 502);
         }
+    }
+
+    public function connection(AiBridgeChatService $chat): JsonResponse
+    {
+        return response()->json([
+            'ok' => true,
+            'connection' => $chat->connection(),
+            'tools' => $chat->tools(),
+            'greeting' => $chat->greeting($chat->connection(), $chat->tools()),
+            'mutation' => false,
+        ]);
+    }
+
+    public function updateConnection(Request $request, AiBridgeChatService $chat): JsonResponse
+    {
+        $validated = $request->validate([
+            'engine_mode' => 'required|string|in:host_api,remote_worker,auto',
+        ]);
+
+        $chat->storeMode($validated['engine_mode']);
+
+        return response()->json([
+            'ok' => true,
+            'connection' => $chat->connection(),
+            'mutation' => false,
+        ]);
+    }
+
+    public function chat(Request $request, AiBridgeChatService $chat): JsonResponse
+    {
+        $validated = $request->validate([
+            'message' => 'required|string|max:2000',
+        ]);
+
+        return response()->json($chat->reply($validated['message']));
     }
 
     public function ensureBuilderDefinition(EnsureAiBridgeBuilderDefinitionIsPresent $ensurer): JsonResponse

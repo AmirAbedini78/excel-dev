@@ -63,6 +63,13 @@
 
         <NavbarSeparator v-once />
 
+        <IButton
+          v-i-tooltip.bottom="'دستیار excel2'"
+          icon="Chat"
+          basic
+          @click="syncCopilot(!copilotOpen)"
+        />
+
         <div>
           <TheNavbarNotifications />
         </div>
@@ -79,7 +86,7 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useApp } from '@/Core/composables/useApp'
 
@@ -91,6 +98,14 @@ import TheNavbarSearch from './TheNavbarSearch.vue'
 
 const navbarTitle = usePageTitle()
 const { sidebarOpen } = useApp()
+const copilotOpen = ref(false)
+
+function syncCopilot(open) {
+  copilotOpen.value = open
+  window.dispatchEvent(
+    new CustomEvent('erpsmart-copilot', { detail: { open } })
+  )
+}
 
 const hasTitle = computed(() => Boolean(navbarTitle.value))
 

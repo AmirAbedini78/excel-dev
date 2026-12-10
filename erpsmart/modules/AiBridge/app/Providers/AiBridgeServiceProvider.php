@@ -35,7 +35,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
         SettingsMenu::register(function () {
             return [
                 SettingsMenuItem::make('aibridge', __('aibridge::aibridge.settings_title'))
-                    ->path('/settings/tools')
+                    ->path('/settings/ai')
                     ->icon('Sparkles')
                     ->order(55),
             ];
