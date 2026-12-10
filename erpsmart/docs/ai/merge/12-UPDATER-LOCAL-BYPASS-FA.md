@@ -1,30 +1,37 @@
-# عبور محلی از گیت Updater (بدون finalize آویزان)
+# Updater: بای‌پس امن محلی (نه پیش‌فرض پروداکشن)
 
 **تاریخ:** 2026-12-10  
 **شاخه:** `feature/erpsmart-excel2-unify`
 
 ## مشکل
 
-روی استک محلی `E:\Projects\ErpSmart` دستور `php artisan updater:finalize` (و مسیر وب مرتبط) باعث فشار حافظه / خروج کانتینر با **exit 137** می‌شود. نباید دوباره اجرا شود تا مسیر غیرآویزان آماده شود.
+روی استک محلی E (`erpsmart_e_app_fast`) فرمان `php artisan updater:finalize` آویزان ماند. میدلور `PreventRequestsWhenUpdateNotFinished` تا وقتی `settings('_version') < Application::VERSION` باشد درخواست‌ها را به `/update/finalize` می‌فرستد.
 
-## عبور امن محلی (فقط DB/runtime)
+## بای‌پس محلی امن
 
-وقتی `Application::VERSION` برابر `1.7.0` است:
+فقط در DB محلی (نه در `.env.example` و نه در کد پیش‌فرض):
 
 ```sql
 UPDATE tbl_settings SET `value` = '1.7.0' WHERE `key` = '_version';
--- اگر ردیف نبود:
-INSERT INTO tbl_settings (`key`, `value`) VALUES ('_version', '1.7.0');
+-- یا INSERT اگر ردیف وجود ندارد
 ```
 
-این کار `UpdateFinalizer::needed()` را false می‌کند و middleware `PreventRequestsWhenUpdateNotFinished` دیگر به `/update/finalize` هدایت نمی‌کند.
+معادل PHP (پس از بوت artisan):
 
-## آنچه commit نمی‌شود
+```php
+settings(['_version' => \Modules\Core\Application::VERSION]);
+```
 
-- هیچ پیش‌فرض production برای skip کردن finalize در کد
-- هیچ `FORCE_RTL=true` یا `_version` جعلی در `.env.example` به‌عنوان مقدار فعال
-- فقط مستندسازی این bypass برای محیط local/dev
+این کار فقط گیت «finalize لازم است» را برای نسخهٔ فعلی می‌بندد. **هیچ هک پروداکشنی در ریپو commit نشود.**
 
-## باقی‌مانده
+## مسیر درست پروداکشن
 
-یافتن علت OOM در `UpdateFinalizer::run()` / patcherها و ساخت مسیر finalize با timeout یا اجرای تکه‌تکه — خارج از محدودهٔ اسموک RTL فعلی.
+1. نصب/آپدیت از Installer یا UI `/update/finalize`
+2. یا `php artisan updater:finalize` روی محیطی که صف/کش/آپتیمایز هنگ نمی‌کند
+3. تأیید `settings('_version') === Application::VERSION`
+
+## وضعیت فعلی محلی
+
+- `_version=1.7.0` در `tbl_settings` ست شده
+- `/login` دیگر به finalize ریدایرکت نمی‌شود
+- علت هنگ finalize روی این استک هنوز ریشه‌یابی نشده (مظنون: `clearCache` / patchers / `optimize` / صف)
