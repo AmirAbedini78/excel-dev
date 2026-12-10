@@ -71,6 +71,21 @@ npm ci && npm run build
 ماتریس: `docs/ai/merge/99-GAP-MATRIX.md`  
 بازخانه کامل مالی به ماژول‌های Laravel در این پاس ادعا نمی‌شود؛ SoR PHP حفظ شده است.
 
+## شواهد بازیابی Docker (پس از شکست Hub)
+
+| مورد | نتیجه |
+|------|--------|
+| `docker compose build app` (php:8.2-fpm-bookworm) | **FAILED** exit `4294967295`؛ لایه `34ba9e8c…` گیر ~14.68/27.64MB |
+| مسیر جایگزین | فقط تصاویر کش‌شده: `php:8.2-cli` / `erpsmart-o2c-php:8.2` + `mysql:8.0` + `redis:7-alpine` |
+| پورت‌ها | app `8088` (چون `8080`=safadarou)، mysql `3308`، redis `6381` |
+| HTTP روی 8088 | پاسخ PHP هست؛ تا اتمام `composer install` خطای `vendor/autoload.php` |
+| MySQL first-init | پس از ~۱۹ دقیقه هنوز `mysqladmin ping` ناموفق (InnoDB init تمام؛ سرویس کامل نشده) |
+| Vue | `npm ci` + `npm run build` سبز؛ `rtl-*.css` در `public/build` |
+| Host API test | `HOST API ENGINE TEST: PASS` |
+| Git | branch `feature/erpsmart-excel2-unify` → tip `ae263f9`؛ PR [#64](https://github.com/AmirAbedini78/excel-dev/pull/64) |
+
 ## توکن وضعیت
 
-در انتهای این پیام والد قرار می‌گیرد پس از جمع‌بندی شواهد زنده.
+`ERPSMART_EXCEL2_MERGE_PARTIAL`
+
+بلاکرهای باقی‌مانده برای READY کامل: تکمیل MySQL init محلی، اتمام `composer install` + migrate/login، ادغام دامنه مالی به ماژول‌های Builder، merge PR به main پس از CI سبز.
