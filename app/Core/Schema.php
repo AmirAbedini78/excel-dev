@@ -478,13 +478,13 @@ class Schema
                 foreach($types as $t){
                     $y=1405; $dueM=$m; $day=$t[1];
                     if (in_array($t[0], ['بیمه تامین اجتماعی','مالیات حقوق'])) { $dueM=$m+1; if($dueM>12){$dueM=1;$y=1406;} }
-                    $day=min($day, Jalali::monthLength($y,$dueM));
-                    $g=Jalali::parse(sprintf('%04d/%02d/%02d',$y,$dueM,$day));
+                    $day=min($day, \Jalali::monthLength($y,$dueM));
+                    $g=\Jalali::parse(sprintf('%04d/%02d/%02d',$y,$dueM,$day));
                     $st->execute([$cid,1405,$months[$m-1],$season,$t[0],$g,'روز '.$day]);
                 }
             }
             $annual = [['اظهارنامه عملکرد','تابستان','1406/04/31','آخر تیر/طبق بخشنامه'], ['دفاتر الکترونیکی','زمستان','1405/12/29','پایان سال/طبق بخشنامه']];
-            foreach($annual as $a) $st->execute([$cid,1405,'سالانه',$a[1],$a[0],Jalali::parse($a[2]),$a[3]]);
+            foreach($annual as $a) $st->execute([$cid,1405,'سالانه',$a[1],$a[0],\Jalali::parse($a[2]),$a[3]]);
         }
     }
 

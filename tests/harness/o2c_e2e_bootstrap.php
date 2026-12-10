@@ -72,6 +72,12 @@ final class Auth
         self::$user = $u;
     }
 }
+if (!class_exists('ExcelDev\\DB', false)) {
+    class_alias(DB::class, 'ExcelDev\\DB');
+}
+if (!class_exists('ExcelDev\\Auth', false)) {
+    class_alias(Auth::class, 'ExcelDev\\Auth');
+}
 
 final class Tenant
 {
