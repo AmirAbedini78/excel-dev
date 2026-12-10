@@ -26,11 +26,18 @@ export const addExternalScript = (src, callback) => {
 
 export const addGoogleFontsStyle = fonts => {
   fonts.forEach(font => {
-    addExternalStyle(
-      `https://fonts.googleapis.com/css2?family=${decodeURI(font.name)}${
-        font.stylesQueryString
-      }&display=swap`
-    )
+    const name = decodeURI(font.name || '')
+    // Prefer self-hosted Open Sans (vendored under /fonts/open-sans).
+    // Other document fonts fall back to system stack — never hit Google CDN.
+    if (/^open\s*sans$/i.test(name)) {
+      addExternalStyle('/fonts/open-sans/open-sans.css')
+
+      return
+    }
+
+    // Optional local CSS drop-in: public/fonts/google/{slug}.css
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+    addExternalStyle(`/fonts/google/${slug}.css`)
   })
 }
 

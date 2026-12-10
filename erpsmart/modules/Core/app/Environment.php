@@ -112,16 +112,36 @@ class Environment
             return true;
         }
 
-        if (settings('_php_version') != PHP_VERSION) {
-            return true;
+        $capturedPhp = (string) settings('_php_version');
+
+        if ($capturedPhp !== '' && $capturedPhp !== PHP_VERSION) {
+            // Local Docker/php image patch bumps (8.2.35 → 8.2.36) must not block the SPA.
+            if (! app()->environment('local') || ! static::isSamePhpMinor($capturedPhp, PHP_VERSION)) {
+                return true;
+            }
         }
 
         $hostname = settings('_server_hostname');
 
-        if (! empty($hostname) && $hostname != gethostname()) {
+        // Docker container IDs change on every recreate; ignore hostname drift in local only.
+        if (! empty($hostname) && $hostname != gethostname() && ! app()->environment('local')) {
             return true;
         }
 
         return false;
+    }
+
+    /**
+     * Whether two PHP version strings share the same major.minor line.
+     */
+    protected static function isSamePhpMinor(string $left, string $right): bool
+    {
+        $normalize = static function (string $version): string {
+            $parts = explode('.', $version);
+
+            return ($parts[0] ?? '0').'.'.($parts[1] ?? '0');
+        };
+
+        return $normalize($left) === $normalize($right);
     }
 }

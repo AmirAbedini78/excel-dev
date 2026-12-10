@@ -5,8 +5,8 @@
 (function () {
     if(typeof _cb === 'undefined') return;
 
-    var js1 = 'https://cdnjs.cloudflare.com/ajax/libs/rangy/1.3.0/rangy-core.min.js';
-    var js2 = 'https://cdnjs.cloudflare.com/ajax/libs/rangy/1.3.0/rangy-textrange.min.js'
+    var js1 = '/vendor/cdn/rangy/rangy-core.min.js';
+    var js2 = '/vendor/cdn/rangy/rangy-textrange.min.js'
 
     // _cb.getScript(js1);
     // _cb.getScript(js2);
@@ -63,8 +63,8 @@
 
     if(_cb.iframe) {
         var iframeHtml = `
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/rangy/1.3.0/rangy-core.min.js"></script>
-            <script src="https://cdnjs.cloudflare.com/ajax/libs/rangy/1.3.0/rangy-textrange.min.js"></script>
+            <script src="/vendor/cdn/rangy/rangy-core.min.js"></script>
+            <script src="/vendor/cdn/rangy/rangy-textrange.min.js"></script>
             <script>
             window.findOne = (target, caseSensitive, within, startNode, startPos)=>{
 
@@ -246,7 +246,7 @@
         </form>
         
         
-        <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+        <script src="/vendor/cdn/jquery/jquery.min.js"></script>
         <script>
             var nReplaceCount = 0;
          

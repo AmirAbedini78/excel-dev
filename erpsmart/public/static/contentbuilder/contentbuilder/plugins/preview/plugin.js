@@ -286,7 +286,7 @@ function showPreviewWindow() {
         maxwidth +
         "; width:100%; padding:0 20px; box-sizing: border-box;}" +
         "</style>" +
-        '<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>' +
+        '<script src="/vendor/cdn/jquery/jquery.min.js"></script>' +
         jsincludes1 +
         "</head>" +
         "<body>" +
@@ -330,7 +330,7 @@ function showPreviewWindow() {
       //   ".slider-image { display:block !important; }" +
       //   "#_cbhtml > *:not(.is-lightbox) {display:none}" +
       //   "</style>" +
-      //   '<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>' +
+      //   '<script src="/vendor/cdn/jquery/jquery.min.js"></script>' +
       //   jsincludes1 +
       //   "</head>" +
       //   "<body>" +

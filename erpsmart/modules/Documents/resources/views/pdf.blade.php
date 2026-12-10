@@ -48,11 +48,19 @@
         @endif
     </style>
 
-    {{-- Add all the used Google fonts --}}
+    {{-- Self-hosted fonts only (VPN-proof); drop CSS into public/fonts/google/{slug}.css --}}
     @foreach ($document->content->forPdf()->usedGoogleFonts() as $font)
-        <link
-            href="https://fonts.googleapis.com/css2?family={{ urlencode($font['name']) }}{{ $font['stylesQueryString'] }}&display=swap"
-            rel="stylesheet" />
+        @php
+            $fontName = $font['name'] ?? '';
+            $slug = \Illuminate\Support\Str::slug($fontName);
+            $localOpenSans = public_path('fonts/open-sans/open-sans.css');
+            $localGoogle = public_path("fonts/google/{$slug}.css");
+        @endphp
+        @if (strcasecmp($fontName, 'Open Sans') === 0 && is_file($localOpenSans))
+            <link href="{{ asset('fonts/open-sans/open-sans.css') }}" rel="stylesheet" />
+        @elseif (is_file($localGoogle))
+            <link href="{{ asset("fonts/google/{$slug}.css") }}" rel="stylesheet" />
+        @endif
     @endforeach
 
     {{-- Add the ionicons font CSS --}}

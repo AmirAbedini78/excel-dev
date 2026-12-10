@@ -7225,8 +7225,8 @@ class Util {
                 <meta name="description" content="">
                 <link rel="shortcut icon" href="#">
 
-                <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/foundation/6.5.3/css/foundation.min.css">
-                <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/foundation/6.5.3/css/foundation-float.min.css">
+                <link rel="stylesheet" href="/vendor/cdn/foundation/foundation.min.css">
+                <link rel="stylesheet" href="/vendor/cdn/foundation/foundation-float.min.css">
             
                 <link href="[%PATH%]/assets/minimalist-blocks/content.css" rel="stylesheet">
                 
@@ -72617,7 +72617,7 @@ class Rte {
         while (!dom.hasClass(element, 'is-builder')) {
           element = element.parentNode;
         }
-        dom.appendHtml(element, '<link href="//fonts.googleapis.com/css2?family=' + fontname + o + '" rel="stylesheet" property="stylesheet">');
+        dom.appendHtml(element, '<link href="/fonts/open-sans/open-sans.css#' + fontname + o + '" rel="stylesheet" property="stylesheet">');
       }
     }
     if (!this.builder.inspectedElement) {
@@ -72783,7 +72783,7 @@ class Rte {
           cssUrl = this.builder.fontPath + cssFileName;
           dom.appendHtml(element, `<link data-name="fontfamily" href="${cssUrl}" rel="stylesheet" property="stylesheet">`);
         } else {
-          dom.appendHtml(element, '<link href="//fonts.googleapis.com/css2?family=' + fontname + d + o + '" rel="stylesheet" property="stylesheet">');
+          dom.appendHtml(element, '<link href="/fonts/open-sans/open-sans.css#' + fontname + d + o + '" rel="stylesheet" property="stylesheet">');
         }
       }
     }
@@ -76655,7 +76655,7 @@ class LivePreview {
     let content = this.builder.html();
     doc = iframe.contentWindow.document;
     doc.open();
-    doc.write('<html>' + '<head>' + basehref + '<meta charset="utf-8">' + '<title></title>' + '<style>#_cbhtml > *:not(.is-lightbox) {display:none}</style>' + csslinks + (this.builder.useLightbox ? '<link href="' + this.builder.assetPath + 'scripts/lightbox/lightbox.css" rel="stylesheet">' : '') + '<style>' + '.slider-image { display:block !important; }' + '.container {margin:35px auto 0; max-width: ' + maxwidth + '; width:100%; padding:0 20px; box-sizing: border-box;}' + '</style>' + '<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>' + jsincludes1 + '</head>' + '<body>' + '<div class="container preview">' + content + '</div>' + jsincludes2 + (this.builder.useLightbox ? '<script src="' + this.builder.assetPath + 'scripts/lightbox/lightbox.js"></script><script>window.lightbox.init();</script>' : '') + '</body>' + '</html>');
+    doc.write('<html>' + '<head>' + basehref + '<meta charset="utf-8">' + '<title></title>' + '<style>#_cbhtml > *:not(.is-lightbox) {display:none}</style>' + csslinks + (this.builder.useLightbox ? '<link href="' + this.builder.assetPath + 'scripts/lightbox/lightbox.css" rel="stylesheet">' : '') + '<style>' + '.slider-image { display:block !important; }' + '.container {margin:35px auto 0; max-width: ' + maxwidth + '; width:100%; padding:0 20px; box-sizing: border-box;}' + '</style>' + '<script src="/vendor/cdn/jquery/jquery.min.js"></script>' + jsincludes1 + '</head>' + '<body>' + '<div class="container preview">' + content + '</div>' + jsincludes2 + (this.builder.useLightbox ? '<script src="' + this.builder.assetPath + 'scripts/lightbox/lightbox.js"></script><script>window.lightbox.init();</script>' : '') + '</body>' + '</html>');
     doc.close();
   }
 }
@@ -78473,7 +78473,7 @@ class Dictation {
            // Using Recorder
           this.recorder = new Recorder({
               encoderPath: this.builder.encoderPath||
-                  'https://cdnjs.cloudflare.com/ajax/libs/opus-recorder/8.0.5/encoderWorker.min.js',
+                  '/vendor/cdn/opus-recorder/encoderWorker.min.js',
               leaveStreamOpen: true,
               numberOfChannels: 1,
                            // OPUS options

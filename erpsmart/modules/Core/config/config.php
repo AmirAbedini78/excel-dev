@@ -292,4 +292,17 @@ return [
     'views' => [
         'max_open' => env('DATA_VIEWS_MAX_OPEN', 5),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Environment-changed admin banner
+    |--------------------------------------------------------------------------
+    |
+    | When true, the "A change in your environment has been detected" alert is
+    | hidden. Prefer fixing APP_URL / re-capturing via POST /requirements in
+    | production. Local Docker may set DISABLE_ENVIRONMENT_CHANGED_MESSAGE=true
+    | in .env only — do not enable this as a production default.
+    |
+    */
+    'disable_environment_changed_message' => env('DISABLE_ENVIRONMENT_CHANGED_MESSAGE', false),
 ];

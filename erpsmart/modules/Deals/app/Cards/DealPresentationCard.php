@@ -40,7 +40,7 @@ abstract class DealPresentationCard extends Presentation
     /**
      * Get the deals pipeline for the card.
      */
-    protected function getPipelineId(Request $request): int
+    protected function getPipelineId(Request $request): ?int
     {
         $pipelineId = $request->filled('pipeline_id') ? $request->integer('pipeline_id') : null;
         $pipeline = null;
@@ -51,13 +51,13 @@ abstract class DealPresentationCard extends Presentation
             $pipeline = $this->getPrimaryPipeline();
         }
 
-        return $pipeline->getKey();
+        return $pipeline?->getKey();
     }
 
     /**
      * Get the primary pipeline.
      */
-    protected function getPrimaryPipeline(): Pipeline
+    protected function getPrimaryPipeline(): ?Pipeline
     {
         return Pipeline::visible()->orderByUserSpecified(RequestFacade::user())->first();
     }

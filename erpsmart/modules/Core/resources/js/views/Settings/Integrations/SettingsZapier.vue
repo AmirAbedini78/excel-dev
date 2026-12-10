@@ -11,7 +11,7 @@
       <div class="sm:p-4">
         <div class="text-center">
           <img
-            src="https://cdn.zapier.com/zapier/images/logos/zapier-logo.png"
+            src="/vendor/zapier/zapier-logo.png"
             class="mx-auto h-16 w-auto"
           />
 

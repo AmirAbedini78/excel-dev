@@ -19,13 +19,31 @@ use Illuminate\Support\Facades\Storage;
 trait HasAvatar
 {
     /**
-     * Get Gravatar URL.
+     * Get avatar URL for an email.
+     *
+     * Uses a local deterministic SVG (no gravatar.com) so VPN/offline installs
+     * do not block the SPA shell on an external avatar request.
      */
     public function getGravatarUrl(?string $email = null, string|int $size = '40'): string
     {
         $email ??= $this->email ?? '';
+        $hash = md5(strtolower(trim($email)));
+        $initial = strtoupper(substr(trim($email) !== '' ? trim($email) : 'U', 0, 1));
+        $hue = hexdec(substr($hash, 0, 2)) % 360;
+        $size = max(16, (int) $size);
 
-        return 'https://www.gravatar.com/avatar/'.md5(strtolower($email)).'?s='.$size;
+        $svg = sprintf(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="%1$d" height="%1$d" viewBox="0 0 %1$d %1$d">'
+            .'<rect width="100%%" height="100%%" fill="hsl(%2$d,45%%,40%%)"/>'
+            .'<text x="50%%" y="54%%" text-anchor="middle" dominant-baseline="middle" '
+            .'fill="#fff" font-family="system-ui,sans-serif" font-size="%3$d">%4$s</text></svg>',
+            $size,
+            $hue,
+            (int) round($size * 0.45),
+            htmlspecialchars($initial, ENT_QUOTES, 'UTF-8')
+        );
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 
     /**
