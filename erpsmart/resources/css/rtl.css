@@ -22,17 +22,6 @@ html[dir='rtl'] .translate-x-0 {
   --tw-translate-x: 0px;
 }
 
-/* Swap physical sticky columns for resource tables */
-html[dir='rtl'] .lg\:left-0 {
-  left: auto;
-  right: 0;
-}
-
-html[dir='rtl'] .lg\:right-0 {
-  right: auto;
-  left: 0;
-}
-
 html[dir='rtl'] .left-0 {
   left: auto;
   right: 0;
@@ -203,12 +192,6 @@ html[dir='rtl'] .-ml-2 {
 html[dir='rtl'] .ml-px {
   margin-left: 0;
   margin-right: 1px;
-}
-
-/* ResourceTable column resize handle sits on the logical end edge in RTL */
-html[dir='rtl'] .resizer {
-  right: auto;
-  left: 0;
 }
 
 /* Dashboard insight order is a CSS grid. Do not force direction on column layouts. */

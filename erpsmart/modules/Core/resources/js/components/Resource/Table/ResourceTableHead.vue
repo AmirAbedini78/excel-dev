@@ -22,7 +22,9 @@ const totalCols = computed(() => props.columns.length)
 const colsWidthsKey = computed(() => props.columns.map(c => c.width).join('|'))
 
 let pageX,
-  oldX = 0,
+  resizeDirection,
+  tableWidth,
+  tableWasOverflowing,
   curCol,
   curColIndex,
   nextCol,
@@ -99,7 +101,7 @@ function createGripDiv() {
     'w-[0.2rem]',
     'h-full',
     'top-0',
-    'right-0',
+    'end-0',
     'cursor-col-resize',
     'select-none',
     'group-hover/th:bg-neutral-400',
@@ -165,6 +167,9 @@ function onMouseDownHandler(e) {
   }
 
   pageX = e.pageX
+  resizeDirection = getComputedStyle(tableEl.value).direction === 'rtl' ? -1 : 1
+  tableWidth = tableEl.value.offsetWidth
+  tableWasOverflowing = tableWidth > tableEl.value.parentElement.clientWidth
 
   curColWidth = curCol.offsetWidth
 
@@ -173,28 +178,12 @@ function onMouseDownHandler(e) {
   }
 }
 
-function isOverflowing(elem) {
-  const elemWidth = elem.getBoundingClientRect().width
-  const parentWidth = elem.parentElement.getBoundingClientRect().width
-
-  return elemWidth > parentWidth
-}
-
 function onMouseMoveHandler(e) {
   if (!curCol) {
     return
   }
 
-  let diffX = e.pageX - pageX
-  let moveDirection = ''
-
-  if (e.pageX < oldX) {
-    moveDirection = 'left'
-  } else if (e.pageX > oldX) {
-    moveDirection = 'right'
-  }
-
-  oldX = e.pageX
+  const diffX = (e.pageX - pageX) * resizeDirection
 
   let curColFinalWidth,
     minWidth = getColMinWidth(curColIndex),
@@ -217,14 +206,12 @@ function onMouseMoveHandler(e) {
       nextCol.style.width = nextColNewWidth + 'px'
     }
   } else if (
-    moveDirection === 'left' &&
-    !nextCol &&
-    isOverflowing(tableEl.value)
+    !nextCol && tableWasOverflowing
   ) {
     // Shrink the table width if is last column and it's overflowing, gives the ability
     // for the user to remove the scrollbar by adjusting the size of the columns.
     tableEl.value.style.width =
-      removePx(tableEl.value.style.width) + diffX + 'px'
+      tableWidth + curColFinalWidth - curColWidth + 'px'
   }
 
   curCol.style.width = curColFinalWidth + 'px'
@@ -241,7 +228,9 @@ function onMouseUpHandler(e) {
   curCol = undefined
   nextCol = undefined
   pageX = undefined
-  oldX = undefined
+  resizeDirection = undefined
+  tableWidth = undefined
+  tableWasOverflowing = undefined
   nextColWidth = undefined
   curColWidth = undefined
   curColIndex = undefined

@@ -77,26 +77,29 @@
     <div
       ref="insightsGrid"
       class="dashboard-insights-grid"
-      @dragover.prevent
-      @drop="onInsightDrop"
+      :class="{ 'select-none': draggingIndex !== null }"
     >
       <div
         v-for="(element, index) in mutableCards"
         :key="element.uriKey"
         class="min-w-0"
         :data-insight-index="index"
-        :class="draggingIndex === index ? 'opacity-60' : ''"
+        :class="{
+          'opacity-60': draggingIndex === index,
+          'ring-2 ring-primary-500 rounded-lg': dropIndex === index && draggingIndex !== index,
+        }"
       >
         <div class="relative">
           <button
             type="button"
-            draggable="true"
-            class="absolute left-3 top-5 z-10 ml-px mt-0.5 inline-flex cursor-grab items-center justify-center text-neutral-500 active:cursor-grabbing dark:text-neutral-300 sm:left-1"
+            class="absolute left-3 top-5 z-10 ml-px mt-0.5 inline-flex touch-none cursor-grab items-center justify-center text-neutral-500 active:cursor-grabbing dark:text-neutral-300 sm:left-1"
             data-sortable-handle="insights"
             :aria-label="'جابجایی ' + (element.name || element.uriKey)"
-            @dragstart="onInsightDragStart($event, index)"
-            @dragend="onInsightDragEnd"
+            :disabled="savingCards"
             @pointerdown="startCardDrag($event, index)"
+            @pointermove="previewCardDrop"
+            @pointerup="finishCardDrag"
+            @lostpointercapture="clearCardDrag"
           >
             <Icon icon="Selector" class="size-4" />
           </button>
@@ -164,8 +167,10 @@ const mutableCards = ref([])
 const dashboard = ref({})
 const insightsGrid = ref(null)
 const draggingIndex = ref(null)
+const dropIndex = ref(null)
+const savingCards = ref(false)
 
-let cardDrag = null
+let dragPointerId = null
 
 const componentReady = computed(() => cards.value.length > 0)
 
@@ -208,19 +213,16 @@ function create() {
 }
 
 function setActiveDashboard(activeDashboard) {
+  clearCardDrag()
   dashboard.value = activeDashboard
   nextTick(() => (mutableCards.value = enabledAndSortedCards.value))
 }
 
-function slotIndexAt(x, y, ignoreIndex) {
+function slotIndexAt(x, y) {
   const slots = insightsGrid.value?.querySelectorAll('[data-insight-index]') || []
 
   for (const slot of slots) {
     const index = Number(slot.dataset.insightIndex)
-
-    if (index === ignoreIndex) {
-      continue
-    }
 
     const rect = slot.getBoundingClientRect()
 
@@ -232,96 +234,54 @@ function slotIndexAt(x, y, ignoreIndex) {
   return null
 }
 
-function moveDraggedCard(target) {
-  if (!cardDrag || target === null || target === cardDrag.current) {
-    return
-  }
-
-  const next = mutableCards.value.slice()
-  const [item] = next.splice(cardDrag.current, 1)
-
-  next.splice(target, 0, item)
-  mutableCards.value = next
-  cardDrag.current = target
-  cardDrag.moved = true
-  draggingIndex.value = target
-}
-
-function onInsightDragStart(event, index) {
-  if (!cardDrag) {
-    cardDrag = { from: index, current: index, moved: false }
-  }
-
-  draggingIndex.value = cardDrag.current
-  event.dataTransfer.effectAllowed = 'move'
-  event.dataTransfer.setData('text/plain', String(cardDrag.current))
-}
-
-function onInsightDrop(event) {
-  const slot = event.target?.closest?.('[data-insight-index]')
-
-  if (!slot || !cardDrag) {
-    return
-  }
-
-  const target = Number(slot.dataset.insightIndex)
-
-  if (!Number.isNaN(target)) {
-    moveDraggedCard(target)
-  }
-
-  finishCardDrag()
-}
-
-function onInsightDragEnd() {
-  finishCardDrag()
-}
-
-function onCardPointerMove(event) {
-  if (!cardDrag || event.pointerType === undefined && event.buttons === 0) {
-    return
-  }
-
-  moveDraggedCard(slotIndexAt(event.clientX, event.clientY, cardDrag.current))
-}
-
-function finishCardDrag() {
-  if (!cardDrag) {
-    return
-  }
-
-  const moved = cardDrag.moved === true
-
-  cardDrag = null
-  draggingIndex.value = null
-  document.body.style.userSelect = ''
-  window.removeEventListener('pointermove', onCardPointerMove)
-  window.removeEventListener('pointerup', queueFinishCardDrag)
-  window.removeEventListener('pointercancel', queueFinishCardDrag)
-
-  if (moved) {
-    saveCardsOrder()
-  }
-}
-
 function startCardDrag(event, index) {
-  if (event.button !== undefined && event.button !== 0) {
-    return
-  }
+  if (event.button !== 0 || !event.isPrimary || savingCards.value) return
 
-  cardDrag = { from: index, current: index, moved: false }
+  event.currentTarget.setPointerCapture(event.pointerId)
+  dragPointerId = event.pointerId
   draggingIndex.value = index
-  document.body.style.userSelect = 'none'
-  window.addEventListener('pointermove', onCardPointerMove)
-  window.addEventListener('pointerup', queueFinishCardDrag)
-  window.addEventListener('pointercancel', queueFinishCardDrag)
 }
 
-function queueFinishCardDrag() {
-  setTimeout(finishCardDrag, 0)
+function previewCardDrop(event) {
+  if (event.pointerId === dragPointerId) {
+    dropIndex.value = slotIndexAt(event.clientX, event.clientY)
+  }
 }
 
-function saveCardsOrder() {
+function clearCardDrag() {
+  dragPointerId = null
+  draggingIndex.value = null
+  dropIndex.value = null
+}
+
+async function finishCardDrag(event) {
+  if (event.pointerId !== dragPointerId) return
+
+  const source = draggingIndex.value
+  const target = slotIndexAt(event.clientX, event.clientY)
+  clearCardDrag()
+  if (target === null || target === source) return
+
+  const previous = mutableCards.value
+  const dashboardId = dashboard.value.id
+  const reordered = previous.slice()
+  const [card] = reordered.splice(source, 1)
+  reordered.splice(target, 0, card)
+  mutableCards.value = reordered
+  savingCards.value = true
+
+  try {
+    const { data } = await saveCardsOrder(dashboardId)
+    store.commit('users/UPDATE_DASHBOARD', data)
+    if (dashboard.value.id === dashboardId) setActiveDashboard(data)
+  } catch {
+    if (dashboard.value.id === dashboardId) mutableCards.value = previous
+  } finally {
+    savingCards.value = false
+  }
+}
+
+function saveCardsOrder(dashboardId) {
   let cardsWithConfig = applyUserConfig(cards.value, dashboard.value)
 
   let payload = cardsWithConfig.map(originalCard => {
@@ -334,14 +294,7 @@ function saveCardsOrder() {
     }
   })
 
-  Innoclapps.request()
-    .put(`/dashboards/${dashboard.value.id}`, {
-      cards: payload,
-    })
-    .then(({ data }) => {
-      setActiveDashboard(data)
-      store.commit('users/UPDATE_DASHBOARD', data)
-    })
+  return Innoclapps.request().put(`/dashboards/${dashboardId}`, { cards: payload })
 }
 
 async function destroy(dashboard) {

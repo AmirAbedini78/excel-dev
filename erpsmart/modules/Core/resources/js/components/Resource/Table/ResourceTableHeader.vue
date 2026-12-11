@@ -4,8 +4,8 @@
       'group/th relative bg-neutral-50 dark:bg-neutral-900 dark:before:absolute dark:before:inset-0 dark:before:-z-10 dark:before:bg-neutral-500/10',
       isPrimary || isActionsColumn ? 'z-30' : 'z-20',
       {
-        'draggable-exclude lg:sticky lg:left-0': isPrimary,
-        'table-actions-column !px-2 lg:sticky lg:right-0': isActionsColumn,
+        'draggable-exclude lg:sticky lg:start-0': isPrimary,
+        'table-actions-column !px-2 lg:sticky lg:end-0': isActionsColumn,
         'text-left': align === 'left',
         'text-center': align === 'center',
         'text-right': align === 'right',
