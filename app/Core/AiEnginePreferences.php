@@ -2,7 +2,7 @@
 /** Workspace-scoped, non-secret provider/model policy for ERPSMART. */
 final class AiEnginePreferences
 {
-    public static function models(): array
+    public static function allModelsCatalog(): array
     {
         return [
             'ollama'=>['qwen3.5:0.8b','qwen3:1.7b','gemma3:4b'],
@@ -10,6 +10,22 @@ final class AiEnginePreferences
             'cursor'=>['composer-2.5','claude-sonnet-5-5','grok-4.7','gemini-3.8-flash'],
             'grok'=>['grok-4.7','grok-4.6','grok-4.20-0309-reasoning','grok-build-0.1'],
         ];
+    }
+
+    public static function engineMode(): string
+    {
+        return class_exists('AiHostApiEngine')
+            ? AiHostApiEngine::resolveMode(class_exists('Tenant') ? Tenant::id() : null)
+            : 'remote_worker';
+    }
+
+    public static function models(): array
+    {
+        $models=self::allModelsCatalog();
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::isHostApiActive(class_exists('Tenant')?Tenant::id():null)){
+            unset($models['ollama']);
+        }
+        return $models;
     }
 
     public static function current(): array
@@ -26,6 +42,9 @@ final class AiEnginePreferences
 
     public static function validated(string $provider,string $model): array
     {
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::isHostApiActive(class_exists('Tenant')?Tenant::id():null)){
+            AiHostApiEngine::assertProviderAllowed($provider);
+        }
         $models=self::models();
         if(!isset($models[$provider])||!in_array($model,$models[$provider],true))
             throw new RuntimeException('ai_engine_selection_invalid');

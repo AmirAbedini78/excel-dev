@@ -1,14 +1,28 @@
 <?php
+
+namespace ExcelDev {
+    function redirect(string $url): never { header('Location: '.$url); exit; }
+    function csrf_token(): string { if (empty($_SESSION['_csrf'])) $_SESSION['_csrf'] = bin2hex(random_bytes(24)); return $_SESSION['_csrf']; }
+    function csrf_field(): string { return '<input type="hidden" name="csrf" value="'.\h(csrf_token()).'">'; }
+}
+
+namespace {
 function h($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function app_config(): array { global $CONFIG; return $CONFIG; }
 function base_url(string $path=''): string { $b = rtrim(app_config()['base_url'] ?? '', '/'); return $b . '/' . ltrim($path,'/'); }
-function redirect(string $url): never { header('Location: '.$url); exit; }
-function csrf_token(): string { if (empty($_SESSION['_csrf'])) $_SESSION['_csrf'] = bin2hex(random_bytes(24)); return $_SESSION['_csrf']; }
-function csrf_field(): string { return '<input type="hidden" name="csrf" value="'.h(csrf_token()).'">'; }
+if (!function_exists('redirect')) {
+    function redirect(string $url): never { \ExcelDev\redirect($url); }
+}
+if (!function_exists('csrf_token')) {
+    function csrf_token(): string { return \ExcelDev\csrf_token(); }
+}
+if (!function_exists('csrf_field')) {
+    function csrf_field(): string { return \ExcelDev\csrf_field(); }
+}
 function verify_csrf(): void { if (($_POST['csrf'] ?? '') !== ($_SESSION['_csrf'] ?? '')) { http_response_code(419); exit('CSRF token mismatch'); } }
 function flash(string $msg, string $type='success'): void { $_SESSION['flash'][] = ['msg'=>$msg,'type'=>$type]; }
 function flashes(): array { $f = $_SESSION['flash'] ?? []; unset($_SESSION['flash']); return $f; }
-function pdo(): PDO { return DB::pdo(); }
+function pdo(): PDO { return \ExcelDev\DB::pdo(); }
 function setting(string $key, $default='')
 {
     static $cache = null;
@@ -121,4 +135,5 @@ function enforce_data_persistence_guard(): void
     }catch(PDOException $e){
         // Only tolerated during a truly fresh bootstrap before settings exists.
     }
+}
 }

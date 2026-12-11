@@ -1,0 +1,438 @@
+<?php
+
+namespace Modules\AiBridge\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Modules\AiBridge\Database\State\EnsureAiBridgeBuilderDefinitionIsPresent;
+use Modules\AiBridge\Services\AiBridgeChatService;
+use Modules\AiBridge\Services\CapabilityCatalog;
+use Modules\AiBridge\Services\RootAppGateway;
+use Modules\AiBridge\Services\SorBridgeClient;
+use RuntimeException;
+use Throwable;
+
+class AiBridgeController extends Controller
+{
+    public function status(CapabilityCatalog $catalog, SorBridgeClient $sor): JsonResponse
+    {
+        return response()->json([
+            'ok' => true,
+            'module' => 'AiBridge',
+            'status' => 'active',
+            'contract' => CapabilityCatalog::CONTRACT_VERSION,
+            'sor' => 'excel-dev root PHP control plane',
+            'sor_configured' => $sor->configured(),
+            'host_api_doc' => 'docs/ai/merge/04-HOST-API-ENGINE.md',
+            'domain_mapping_doc' => 'docs/ai/merge/13-DOMAIN-MAPPING.md',
+            'mcp_default' => config('aibridge.mcp_default', 'off'),
+            'mutations' => 'forbidden_on_bridge',
+            'allowed_read_tools' => config('aibridge.allowed_read_tools', []),
+            'builder_definition_slug' => config('aibridge.builder_definition_slug'),
+            'tool_count' => count($catalog->tools()),
+        ]);
+    }
+
+    public function catalog(CapabilityCatalog $catalog): JsonResponse
+    {
+        return response()->json(['ok' => true] + $catalog->payload());
+    }
+
+    public function masterDataSearch(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'entity' => 'required|string|in:customer,supplier,product',
+            'query' => 'required|string|max:120',
+            'limit' => 'nullable|integer|min:1|max:50',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $actor = $this->actor($request, 'ai.use', 'accounting.master.view');
+
+            return response()->json($root->read('master_data_search', [
+                'entity' => $validated['entity'],
+                'query' => $validated['query'],
+                'limit' => $validated['limit'] ?? 30,
+            ], $actor));
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function scope(Request $request, RootAppGateway $root): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'bindings' => []], 503);
+        }
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+            $userId = (int) ($request->user()?->id ?? 0);
+
+            return response()->json([
+                'ok' => true,
+                'bindings' => $root->bindings($userId),
+                'mutation' => false,
+            ]);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function proposalsInbox(Request $request, RootAppGateway $root): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_not_mounted',
+                'execute' => false,
+            ], 503);
+        }
+
+        try {
+            $actor = $this->actor($request, 'ai.use');
+
+            return response()->json([
+                'ok' => true,
+                'proposals' => $root->proposals((int) $request->integer('limit', 30), $actor),
+                'execute' => false,
+                'mutation' => false,
+            ]);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function connection(AiBridgeChatService $chat): JsonResponse
+    {
+        return response()->json([
+            'ok' => true,
+            'connection' => $chat->connection(),
+            'tools' => $chat->tools(),
+            'greeting' => $chat->greeting($chat->connection(), $chat->tools()),
+            'mutation' => false,
+        ]);
+    }
+
+    public function updateConnection(Request $request, AiBridgeChatService $chat): JsonResponse
+    {
+        $validated = $request->validate([
+            'engine_mode' => 'required|string|in:host_api,remote_worker,auto',
+        ]);
+
+        $chat->storeMode($validated['engine_mode']);
+
+        return response()->json([
+            'ok' => true,
+            'connection' => $chat->connection(),
+            'mutation' => false,
+        ]);
+    }
+
+    public function chat(Request $request, AiBridgeChatService $chat): JsonResponse
+    {
+        $validated = $request->validate([
+            'message' => 'required|string|max:2000',
+            'workspace_id' => 'nullable|integer|min:1',
+            'company_id' => 'nullable|integer|min:1',
+        ]);
+
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+            if (! empty($validated['workspace_id']) && ! empty($validated['company_id'])) {
+                $chat->useActor($this->actor($request, 'ai.use'));
+            }
+
+            $payload = $chat->reply($validated['message']);
+            $payload['llm_round'] = (bool) ($payload['llm_round'] ?? false);
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function operations(Request $request, RootAppGateway $root, CapabilityCatalog $catalog): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json([
+                'ok' => false,
+                'error' => 'root_not_mounted',
+                'mutation' => false,
+            ], 503);
+        }
+
+        try {
+            $actor = $this->actor($request, 'ai.use');
+            $snapshot = $root->read('company_snapshot', [], $actor);
+            $capabilities = $root->read('copilot_capabilities', [], $actor);
+
+            return response()->json([
+                'ok' => true,
+                'mutation' => false,
+                'posting' => 'blocked',
+                'context' => $root->context($actor),
+                'snapshot' => $snapshot['result'] ?? $snapshot,
+                'capabilities' => $capabilities['result'] ?? $capabilities,
+                'catalog' => $catalog->tools(),
+                'proposals' => $root->proposals(30, $actor),
+            ]);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function operationsTrialBalance(Request $request, RootAppGateway $root): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $actor = $this->actor($request, 'ai.use', 'accounting.reports.view');
+            $payload = $root->read('trial_balance', [], $actor);
+            $rows = $payload['result'] ?? [];
+            if (! is_array($rows)) {
+                $rows = [];
+            }
+            $debit = 0.0;
+            $credit = 0.0;
+            foreach ($rows as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $debit += (float) ($row['debit'] ?? 0);
+                $credit += (float) ($row['credit'] ?? 0);
+            }
+
+            return response()->json([
+                'ok' => true,
+                'mutation' => false,
+                'posting' => 'blocked',
+                'transport' => (string) ($payload['transport'] ?? 'in-process'),
+                'row_count' => count($rows),
+                'total_debit' => $debit,
+                'total_credit' => $credit,
+                'rows' => $rows,
+            ]);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function operationsSearch(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'kind' => 'required|string|in:parties,items,customer,supplier,product',
+            'query' => 'required|string|max:120',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $actor = $this->actor($request, 'ai.use', 'accounting.master.view');
+            $kind = $validated['kind'];
+            if ($kind === 'parties') {
+                $payload = $root->read('search_parties', ['query' => $validated['query']], $actor);
+            } elseif ($kind === 'items') {
+                $payload = $root->read('search_items', ['query' => $validated['query']], $actor);
+            } else {
+                $payload = $root->read('master_data_search', [
+                    'entity' => $kind,
+                    'query' => $validated['query'],
+                    'limit' => 20,
+                ], $actor);
+            }
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function operationsRead(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'tool' => 'required|string|in:recent_sales,inventory_position,search_warehouses,search_cash_accounts,check_analytics,search_parties,search_items',
+            'query' => 'nullable|string|max:120',
+            'limit' => 'nullable|integer|min:1|max:100',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        $tool = $validated['tool'];
+        $args = [];
+        if (in_array($tool, ['search_parties', 'search_items', 'search_cash_accounts', 'search_warehouses'], true)) {
+            $query = trim((string) ($validated['query'] ?? ''));
+            $args['query'] = $query === '' ? '%' : $query;
+        }
+        if (in_array($tool, ['recent_sales', 'inventory_position', 'check_analytics'], true)) {
+            $args['limit'] = (int) ($validated['limit'] ?? 40);
+        }
+        if ($tool === 'check_analytics') {
+            $args['direction'] = 'all';
+            $args['status'] = 'all';
+            $args['due_scope'] = 'all';
+        }
+
+        try {
+            $permissions = ['ai.use', $this->readPermission($tool)];
+            $actor = $this->actor($request, ...$permissions);
+            $payload = $root->read($tool, $args, $actor);
+            $payload['posting'] = 'blocked';
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function proposalDetail(int $id, Request $request, RootAppGateway $root): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+        try {
+            return response()->json($root->proposalDetail($id, $this->actor($request, 'ai.use')));
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function transitionProposal(int $id, Request $request, RootAppGateway $root): JsonResponse
+    {
+        $action = (string) $request->route('action');
+        $validated = $request->validate([
+            'expected_version' => 'required|integer|min:1',
+            'idempotency_key' => 'required|string|min:8|max:190',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'executed' => false, 'mutation' => false], 503);
+        }
+        try {
+            $permissions = ['ai.use', 'ai.actions.approve'];
+            if ($action === 'execute') {
+                $permissions[] = 'accounting.master.manage';
+            }
+            $result = $root->transitionProposal(
+                $action,
+                $id,
+                $this->actor($request, ...$permissions),
+                (int) $validated['expected_version'],
+                (string) $validated['idempotency_key']
+            );
+
+            return response()->json(['ok' => true] + $result);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function confirmProposal(int $id, Request $request, RootAppGateway $root): JsonResponse
+    {
+        return response()->json([
+            'ok' => false,
+            'id' => $id,
+            'confirmed' => false,
+            'executed' => false,
+            'posting' => 'none',
+            'mutation' => false,
+            'error' => 'confirm_is_not_a_transition',
+            'message' => 'تأیید و اجرا دو انتقال جدا هستند. این مسیر دیگر وضعیت را عوض نمی‌کند.',
+        ], 409);
+    }
+
+    public function ensureBuilderDefinition(EnsureAiBridgeBuilderDefinitionIsPresent $ensurer): JsonResponse
+    {
+        $result = $ensurer();
+
+        return response()->json(['ok' => true] + $result);
+    }
+
+    /**
+     * @return array{erpsmart_user_id:int,workspace_id:int,company_id:int}
+     */
+    private function actor(Request $request, string ...$permissions): array
+    {
+        foreach ($permissions as $permission) {
+            $this->assertErpSmartPermission($request, $permission);
+        }
+        $workspaceId = (int) $request->input('workspace_id', 0);
+        $companyId = (int) $request->input('company_id', 0);
+        if ($workspaceId < 1 || $companyId < 1) {
+            throw new RuntimeException('scope_required');
+        }
+
+        return [
+            'erpsmart_user_id' => (int) $request->user()->id,
+            'workspace_id' => $workspaceId,
+            'company_id' => $companyId,
+        ];
+    }
+
+    private function assertErpSmartPermission(Request $request, string $permission): void
+    {
+        $user = $request->user();
+        if ($user === null) {
+            throw new RuntimeException('erpsmart_permission_denied');
+        }
+        if (! method_exists($user, 'hasPermissionTo')) {
+            throw new RuntimeException('erpsmart_permission_denied');
+        }
+        try {
+            $allowed = (bool) $user->hasPermissionTo($permission);
+        } catch (Throwable) {
+            $allowed = false;
+        }
+        if (! $allowed) {
+            throw new RuntimeException('erpsmart_permission_denied');
+        }
+    }
+
+    private function readPermission(string $tool): string
+    {
+        return match ($tool) {
+            'search_parties', 'search_items' => 'accounting.master.view',
+            'recent_sales' => 'sales.view',
+            'inventory_position', 'search_warehouses' => 'inventory.view',
+            'search_cash_accounts', 'check_analytics' => 'accounting.view',
+            default => 'ai.use',
+        };
+    }
+
+    private function kernelError(Throwable $e): JsonResponse
+    {
+        $code = $e->getMessage();
+        $status = match ($code) {
+            'proposal_not_scoped', 'proposal_not_found' => 404,
+            'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied' => 403,
+            'scope_required', 'idempotency_required', 'version_required' => 422,
+            'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict' => 409,
+            'root_not_mounted' => 503,
+            default => 422,
+        };
+
+        return response()->json([
+            'ok' => false,
+            'error' => $code,
+            'executed' => false,
+            'mutation' => false,
+        ], $status);
+    }
+}

@@ -54,7 +54,7 @@ final class FileLibrary
         $relative=ltrim(str_replace(APP_ROOT,'',$dest),'/\\');$sha=hash_file('sha256',$dest);
         $st=pdo()->prepare("INSERT INTO library_files (workspace_id,uploaded_by,original_name,storage_path,mime_type,extension,size_bytes,sha256,title,status,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,'active',NOW(),NOW())");
-        $st->execute([$wid,(int)Auth::user()['id'],$name,$relative,$mime,$ext,(int)$file['size'],$sha,pathinfo($name,PATHINFO_FILENAME)]);
+        $st->execute([$wid,(int)\ExcelDev\Auth::user()['id'],$name,$relative,$mime,$ext,(int)$file['size'],$sha,pathinfo($name,PATHINFO_FILENAME)]);
         $id=(int)pdo()->lastInsertId();Audit::log('file.upload','library_files',$id,'آپلود فایل',null,['name'=>$name,'size'=>(int)$file['size']]);
         return self::get($id)??[];
     }
@@ -96,7 +96,7 @@ final class FileLibrary
         if(!in_array($entity,$allowed,true))throw new RuntimeException('اتچ برای این بخش مجاز نیست.');
         $ins=pdo()->prepare("INSERT IGNORE INTO file_attachments (workspace_id,file_id,entity_key,record_id,attached_by,created_at) VALUES (?,?,?,?,?,NOW())");
         foreach(array_unique(array_filter(array_map('intval',$fileIds))) as $fid){
-            if(!self::get($fid))continue;$ins->execute([Tenant::id(),$fid,$entity,$recordId,(int)Auth::user()['id']]);
+            if(!self::get($fid))continue;$ins->execute([Tenant::id(),$fid,$entity,$recordId,(int)\ExcelDev\Auth::user()['id']]);
         }
         Audit::log('file.attach',$entity,$recordId,'اتچ فایل',null,['file_ids'=>$fileIds]);
     }

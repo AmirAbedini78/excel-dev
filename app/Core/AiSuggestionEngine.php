@@ -4,8 +4,8 @@ final class AiSuggestionEngine
 {
     public static function refreshCurrentUser(): int
     {
-        if(!Auth::check() || Tenant::id()<=0)return 0;
-        return self::refreshUser(Tenant::id(),(int)Auth::user()['id']);
+        if(!\ExcelDev\Auth::check() || Tenant::id()<=0)return 0;
+        return self::refreshUser(Tenant::id(),(int)\ExcelDev\Auth::user()['id']);
     }
 
     public static function refreshAll(): int

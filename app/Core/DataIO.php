@@ -322,7 +322,7 @@ class AccountingDataIO
             pdo()->prepare("UPDATE daily_plans SET day_name=?,notes=?,extra_json=?,updated_at=NOW() WHERE id=? AND workspace_id=?")->execute([$day,$notes,json_encode($extra,JSON_UNESCAPED_UNICODE),(int)$old['id'],Tenant::id()]);
             $s['updated']++;
         }else{
-            pdo()->prepare("INSERT INTO daily_plans (workspace_id,plan_date,day_name,company_id,work_description,status,notes,extra_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,'باز',?,?,?,NOW(),NOW())")->execute([Tenant::id(),$date,$day,$cid,$desc,$notes,json_encode($extra,JSON_UNESCAPED_UNICODE),(int)Auth::user()['id']]);
+            pdo()->prepare("INSERT INTO daily_plans (workspace_id,plan_date,day_name,company_id,work_description,status,notes,extra_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,'باز',?,?,?,NOW(),NOW())")->execute([Tenant::id(),$date,$day,$cid,$desc,$notes,json_encode($extra,JSON_UNESCAPED_UNICODE),(int)\ExcelDev\Auth::user()['id']]);
             $s['inserted']++;
         }
     }
@@ -344,7 +344,7 @@ class AccountingDataIO
             pdo()->prepare("UPDATE monthly_plans SET season=?,status=?,work_day=?,completed_date=?,notes=?,extra_json=?,updated_at=NOW() WHERE id=? AND workspace_id=?")->execute([$season,$status,$workDay,$completed,$notes,json_encode($extra,JSON_UNESCAPED_UNICODE),(int)$old['id'],Tenant::id()]);
             $s['updated']++;
         }else{
-            pdo()->prepare("INSERT INTO monthly_plans (workspace_id,company_id,jalali_year,month_name,season,work_type,legal_deadline,status,work_day,completed_date,notes,extra_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())")->execute([Tenant::id(),$cid,$year,$month,$season,$work,$deadline,$status,$workDay,$completed,$notes,json_encode($extra,JSON_UNESCAPED_UNICODE),(int)Auth::user()['id']]);
+            pdo()->prepare("INSERT INTO monthly_plans (workspace_id,company_id,jalali_year,month_name,season,work_type,legal_deadline,status,work_day,completed_date,notes,extra_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())")->execute([Tenant::id(),$cid,$year,$month,$season,$work,$deadline,$status,$workDay,$completed,$notes,json_encode($extra,JSON_UNESCAPED_UNICODE),(int)\ExcelDev\Auth::user()['id']]);
             $s['inserted']++;
         }
     }

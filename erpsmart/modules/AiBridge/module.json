@@ -1,0 +1,12 @@
+{
+  "name": "AiBridge",
+  "alias": "aibridge",
+  "description": "Bridge excel-dev AI control plane (copilot, host API engine, read-only master data) into ErpSmart. Financial mutations remain proposal-gated in excel-dev SoR.",
+  "keywords": ["ai", "copilot", "host_api", "master_data", "builder"],
+  "priority": 90,
+  "providers": [
+    "Modules\\AiBridge\\Providers\\AiBridgeServiceProvider"
+  ],
+  "files": [],
+  "requires": []
+}

@@ -46,7 +46,7 @@ final class ChoiceRegistry
 
         // V5_FAST_CHOICE_SCHEMA
         if(class_exists('RuntimeCache') && RuntimeCache::schemaReady(RuntimeCache::SCHEMA_VERSION)){
-            if(Auth::check()){
+            if(\ExcelDev\Auth::check()){
                 $wid=Tenant::id();
                 if($wid>0){
                     try{
@@ -238,7 +238,7 @@ final class ChoiceRegistry
 
         pdo()->prepare("INSERT INTO choice_values (workspace_id,set_id,value,sort_order,active,created_by,created_at,updated_at)
             VALUES (?,?,?,?,1,?,NOW(),NOW())")
-            ->execute([Tenant::id(),(int)$set['id'],$value,$sortOrder,(int)(Auth::user()['id']??0)?:null]);
+            ->execute([Tenant::id(),(int)$set['id'],$value,$sortOrder,(int)(\ExcelDev\Auth::user()['id']??0)?:null]);
         return self::valueById((int)pdo()->lastInsertId())??[];
     }
 

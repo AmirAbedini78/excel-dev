@@ -1,4 +1,11 @@
 <?php
+
+namespace ExcelDev {
+
+use InvalidArgumentException;
+use PDO;
+use Throwable;
+
 class Schema
 {
     public static function migrate(PDO $pdo): void
@@ -471,13 +478,13 @@ class Schema
                 foreach($types as $t){
                     $y=1405; $dueM=$m; $day=$t[1];
                     if (in_array($t[0], ['بیمه تامین اجتماعی','مالیات حقوق'])) { $dueM=$m+1; if($dueM>12){$dueM=1;$y=1406;} }
-                    $day=min($day, Jalali::monthLength($y,$dueM));
-                    $g=Jalali::parse(sprintf('%04d/%02d/%02d',$y,$dueM,$day));
+                    $day=min($day, \Jalali::monthLength($y,$dueM));
+                    $g=\Jalali::parse(sprintf('%04d/%02d/%02d',$y,$dueM,$day));
                     $st->execute([$cid,1405,$months[$m-1],$season,$t[0],$g,'روز '.$day]);
                 }
             }
             $annual = [['اظهارنامه عملکرد','تابستان','1406/04/31','آخر تیر/طبق بخشنامه'], ['دفاتر الکترونیکی','زمستان','1405/12/29','پایان سال/طبق بخشنامه']];
-            foreach($annual as $a) $st->execute([$cid,1405,'سالانه',$a[1],$a[0],Jalali::parse($a[2]),$a[3]]);
+            foreach($annual as $a) $st->execute([$cid,1405,'سالانه',$a[1],$a[0],\Jalali::parse($a[2]),$a[3]]);
         }
     }
 
@@ -505,5 +512,13 @@ class Schema
         ];
         $st=$pdo->prepare("INSERT INTO custom_fields (entity_key,field_key,label,field_type,sort_order,active,created_at,updated_at) VALUES (?,?,?,?,100,1,NOW(),NOW()) ON DUPLICATE KEY UPDATE label=VALUES(label)");
         foreach($fields as $f) $st->execute($f);
+    }
+}
+}
+
+namespace {
+    require_once __DIR__.'/SymbolGuard.php';
+    if (!exceldev_global_class_reserved('Schema')) {
+        class_alias(\ExcelDev\Schema::class, 'Schema');
     }
 }

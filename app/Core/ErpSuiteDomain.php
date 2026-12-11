@@ -335,7 +335,7 @@ final class ErpSuiteDomain
         if(empty($spec['approval'])||!in_array($decision,['approved','rejected'],true))throw new RuntimeException('تصمیم نامعتبر است.');
         $module=(string)($spec['module']??'');
         if($module!=='')Tenant::requirePermission($module.'.approve');
-        $uid=(int)(Auth::user()['id']??0);
+        $uid=(int)(\ExcelDev\Auth::user()['id']??0);
         if($uid<1)throw new RuntimeException('کاربر تأییدکننده نامعتبر است.');
         $lock=pdo()->prepare('SELECT id,created_by,status,is_archived FROM `'.$spec['table'].'` WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1 FOR UPDATE');
         $ownsTransaction=!pdo()->inTransaction();

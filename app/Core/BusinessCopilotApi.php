@@ -136,7 +136,7 @@ final class BusinessCopilotApi
 
     public static function handle(): void
     {
-        if(!Auth::check())self::json(['ok'=>false,'error'=>'auth_required'],401);
+        if(!\ExcelDev\Auth::check())self::json(['ok'=>false,'error'=>'auth_required'],401);
         try{
             Tenant::requirePermission('ai.use');
             if(!ModuleRegistry::pageEnabled('ai'))throw new RuntimeException('ai_module_disabled');
@@ -144,7 +144,7 @@ final class BusinessCopilotApi
 
         $action=trim((string)($_REQUEST['action']??''));
         try{
-            $wid=Tenant::id();$uid=(int)Auth::user()['id'];$cid=(int)($_REQUEST['company_id']??0);
+            $wid=Tenant::id();$uid=(int)\ExcelDev\Auth::user()['id'];$cid=(int)($_REQUEST['company_id']??0);
             if($cid<=0)$cid=AccountingRepository::companyId();
 
             if($action==='search'){

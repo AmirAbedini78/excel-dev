@@ -60,6 +60,12 @@ final class Auth
     public static function user(): array { return self::$user; }
     public static function setUser(array $u): void { self::$user = $u; }
 }
+if (!class_exists('ExcelDev\\DB', false)) {
+    class_alias(DB::class, 'ExcelDev\\DB');
+}
+if (!class_exists('ExcelDev\\Auth', false)) {
+    class_alias(Auth::class, 'ExcelDev\\Auth');
+}
 
 final class Tenant
 {
