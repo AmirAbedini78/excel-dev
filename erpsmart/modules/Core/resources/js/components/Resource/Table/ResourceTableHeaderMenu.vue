@@ -6,6 +6,7 @@
     :show="show"
     portal
     flip
+    :shift="{ padding: 8 }"
     @initial="configureMenu"
   >
     <div
@@ -98,7 +99,7 @@ function emitAndClose(event, args) {
 function configureMenu({ reference, floating }) {
   function showHeaderMenu(e) {
     if (
-      e.target.tagName === 'INPUT' // e.q. toggle all checkbox
+      e.target.tagName === 'INPUT' || e.target.closest('.resizer')
     ) {
       return
     }

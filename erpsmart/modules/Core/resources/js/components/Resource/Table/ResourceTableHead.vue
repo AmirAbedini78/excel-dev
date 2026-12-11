@@ -21,7 +21,9 @@ const tableEl = useParentElement()
 const totalCols = computed(() => props.columns.length)
 const colsWidthsKey = computed(() => props.columns.map(c => c.width).join('|'))
 
-let pageX,
+let pointerId,
+  resized,
+  pageX,
   resizeDirection,
   tableWidth,
   tableWasOverflowing,
@@ -104,6 +106,7 @@ function createGripDiv() {
     'end-0',
     'cursor-col-resize',
     'select-none',
+    'touch-none',
     'group-hover/th:bg-neutral-400',
     'dark:group-hover/th:bg-neutral-600'
   )
@@ -136,27 +139,36 @@ function init() {
     let grip = createGripDiv()
     headings[i].appendChild(grip)
 
-    grip.addEventListener('mousedown', onMouseDownHandler)
+    grip.addEventListener('pointerdown', onPointerDown)
   }
 
-  document.addEventListener('mousemove', onMouseMoveHandler, { passive: true })
-  document.addEventListener('mouseup', onMouseUpHandler, { passive: true })
+  document.addEventListener('pointermove', onPointerMove, { passive: true })
+  document.addEventListener('pointerup', finishResize)
+  document.addEventListener('pointercancel', finishResize)
 }
 
 function destroy() {
-  document.removeEventListener('mousemove', onMouseMoveHandler)
-  document.removeEventListener('mouseup', onMouseUpHandler)
+  document.removeEventListener('pointermove', onPointerMove)
+  document.removeEventListener('pointerup', finishResize)
+  document.removeEventListener('pointercancel', finishResize)
+  clearResize()
 
   if (tableEl.value) {
     getGrips().forEach(grip => {
-      grip.removeEventListener('mousedown', onMouseDownHandler)
+      grip.removeEventListener('pointerdown', onPointerDown)
       grip.remove()
     })
   }
 }
 
-function onMouseDownHandler(e) {
-  curCol = e.target.parentElement
+function onPointerDown(e) {
+  if (e.button !== 0 || !e.isPrimary || pointerId !== undefined) return
+
+  e.preventDefault()
+  pointerId = e.pointerId
+  resized = false
+  e.currentTarget.setPointerCapture(pointerId)
+  curCol = e.currentTarget.parentElement
   curColIndex = getHeadings().indexOf(curCol)
   nextCol = curCol.nextElementSibling
 
@@ -178,12 +190,14 @@ function onMouseDownHandler(e) {
   }
 }
 
-function onMouseMoveHandler(e) {
-  if (!curCol) {
+function onPointerMove(e) {
+  if (!curCol || e.pointerId !== pointerId) {
     return
   }
 
   const diffX = (e.pageX - pageX) * resizeDirection
+  if (!resized && diffX === 0) return
+  resized = true
 
   let curColFinalWidth,
     minWidth = getColMinWidth(curColIndex),
@@ -205,9 +219,7 @@ function onMouseMoveHandler(e) {
     if (!nextColMinWidth || nextColNewWidth >= nextColMinWidth) {
       nextCol.style.width = nextColNewWidth + 'px'
     }
-  } else if (
-    !nextCol && tableWasOverflowing
-  ) {
+  } else if (!nextCol && tableWasOverflowing) {
     // Shrink the table width if is last column and it's overflowing, gives the ability
     // for the user to remove the scrollbar by adjusting the size of the columns.
     tableEl.value.style.width =
@@ -217,14 +229,22 @@ function onMouseMoveHandler(e) {
   curCol.style.width = curColFinalWidth + 'px'
 }
 
-// eslint-disable-next-line no-unused-vars
-function onMouseUpHandler(e) {
-  if (curCol) {
-    curCol.querySelector('.resizer').classList.remove('resizing')
+function finishResize(e) {
+  if (e.pointerId !== pointerId) return
 
+  if (e.type === 'pointercancel') {
+    setHeadingsWidth()
+  } else if (resized) {
     emitResizedEvent()
   }
 
+  clearResize()
+}
+
+function clearResize() {
+  curCol?.querySelector('.resizer')?.classList.remove('resizing')
+  pointerId = undefined
+  resized = false
   curCol = undefined
   nextCol = undefined
   pageX = undefined
@@ -343,6 +363,12 @@ onMounted(() => props.resizeDisabled && setHeadingsWidth())
 </script>
 
 <style>
+@media (pointer: coarse) {
+  table th > .resizer {
+    width: 12px;
+  }
+}
+
 table th:has(.resizing) {
   @apply pointer-events-none;
 }
