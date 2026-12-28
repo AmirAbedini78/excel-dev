@@ -39,8 +39,7 @@ AiBridge is **not** a parallel PHP island for ledger writes — it is a typed fa
 
 ### Explicitly out of slice
 
-- Any `mode=proposal` tool execution from Laravel  
-- Approve/reject proposal APIs on AiBridge  
+- Any `mode=proposal` tool execution from Laravel except master-data execute after approve  
 - Invented tax/FX/legal rates  
 - Auto WIP/FG GL, stock posts, cash/check writes  
 - Enabling MCP by default  
