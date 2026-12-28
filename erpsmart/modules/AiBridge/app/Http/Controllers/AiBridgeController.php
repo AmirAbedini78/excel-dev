@@ -72,7 +72,6 @@ class AiBridgeController extends Controller
             return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'bindings' => []], 503);
         }
         try {
-            $this->assertErpSmartPermission($request, 'ai.use');
             $userId = (int) ($request->user()?->id ?? 0);
 
             $current = \Modules\AiBridge\Support\ShellCompanyScope::current();
@@ -99,7 +98,7 @@ class AiBridgeController extends Controller
             return response()->json(['ok' => false, 'error' => 'root_not_mounted'], 503);
         }
         try {
-            $actor = $this->actor($request, 'ai.use');
+            $actor = $this->actor($request);
             $root->context($actor);
             \Modules\AiBridge\Support\ShellCompanyScope::remember(
                 (int) $validated['workspace_id'],
@@ -158,6 +157,7 @@ class AiBridgeController extends Controller
             'engine_mode' => 'required|string|in:host_api,remote_worker,auto',
         ]);
 
+        abort_unless($request->user()?->isSuperAdmin(), 403);
         $chat->storeMode($validated['engine_mode']);
 
         return response()->json([
@@ -306,6 +306,8 @@ class AiBridgeController extends Controller
             'workflows' => 'workflow.view',
             'production' => 'production.view',
             'trade' => 'trade.view',
+            'procurement' => 'purchasing.view',
+            'operations' => 'operations.view',
         ];
         if (! isset($allowed[$kind])) {
             return response()->json(['ok' => false, 'error' => 'unknown_surface', 'mutation' => false], 404);
@@ -314,7 +316,7 @@ class AiBridgeController extends Controller
             return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
         }
         try {
-            $actor = $this->actor($request, 'ai.use', $allowed[$kind]);
+            $actor = $this->actor($request, $allowed[$kind]);
 
             return response()->json($root->domainSurface($kind, $actor));
         } catch (Throwable $e) {

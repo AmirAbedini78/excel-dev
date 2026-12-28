@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class TradeCostPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class TradeCostPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, TradeCost::class, 'create');
     }
 
     public function update(User $user, TradeCost $record): bool
     {
-        return false;
+        return $this->sorWrite($user, TradeCost::class, 'update');
     }
 
     public function delete(User $user, TradeCost $record): bool
     {
-        return false;
+        return $this->sorWrite($user, TradeCost::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?TradeCost $record = null): bool

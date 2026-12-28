@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class ProductionPlanPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class ProductionPlanPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, ProductionPlan::class, 'create');
     }
 
     public function update(User $user, ProductionPlan $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ProductionPlan::class, 'update');
     }
 
     public function delete(User $user, ProductionPlan $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ProductionPlan::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?ProductionPlan $record = null): bool

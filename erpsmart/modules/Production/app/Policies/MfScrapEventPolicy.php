@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class MfScrapEventPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class MfScrapEventPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, MfScrapEvent::class, 'create');
     }
 
     public function update(User $user, MfScrapEvent $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfScrapEvent::class, 'update');
     }
 
     public function delete(User $user, MfScrapEvent $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfScrapEvent::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?MfScrapEvent $record = null): bool

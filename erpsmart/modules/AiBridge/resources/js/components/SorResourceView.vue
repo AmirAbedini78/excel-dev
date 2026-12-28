@@ -9,7 +9,26 @@
           text="بازگشت"
           @click="goBack"
         />
-        <slot name="actions" :resource="safeResource" />
+        <slot name="actions" :resource="safeResource" :reload="fetchRecord" />
+        <template v-if="componentReady">
+          <IButton v-if="caps.update" basic icon="PencilAlt" text="ویرایش" @click="editing = true" />
+          <IButton
+            v-if="caps.delete"
+            basic
+            icon="Trash"
+            confirmable
+            confirm-text="مطمئن هستید؟"
+            :text="caps.family === 'workbench' ? 'حذف' : 'بایگانی'"
+            @click="remove"
+          />
+          <ActionSelector
+            type="dropdown"
+            :ids="safeResource.id"
+            :actions="safeResource.actions || []"
+            :resource-name="resourceName"
+            @action-executed="onAction"
+          />
+        </template>
       </NavbarItems>
     </template>
 
@@ -20,11 +39,14 @@
     <div v-if="componentReady" class="mx-auto max-w-5xl">
       <ICard class="mb-6">
         <ICardBody>
-          <ITextDisplay :text="safeResource.display_name || safeResource.name || titleFallback" />
+          <ITextDisplay :text="heading" />
           <dl class="mt-4 grid gap-3 sm:grid-cols-2">
             <div v-for="row in detailRows" :key="row.key">
               <dt class="text-sm text-neutral-500">{{ row.label }}</dt>
-              <dd>{{ row.value }}</dd>
+              <dd class="whitespace-pre-wrap break-words">
+                <ILink v-if="row.link" :to="row.link" :text="String(row.value)" />
+                <template v-else>{{ row.value }}</template>
+              </dd>
             </div>
           </dl>
         </ICardBody>
@@ -32,7 +54,17 @@
 
       <ICard v-for="group in relatedState" :key="group.name" class="mb-6">
         <ICardBody>
-          <h2 class="mb-3 text-lg font-semibold">{{ group.title }}</h2>
+          <div class="mb-3 flex items-center justify-between">
+            <h2 class="text-lg font-semibold">{{ group.title }}</h2>
+            <IButton
+              v-if="group.caps?.create"
+              basic
+              small
+              icon="PlusSolid"
+              text="افزودن"
+              @click="addingTo = group"
+            />
+          </div>
           <p v-if="!group.loaded" class="text-sm text-neutral-500">در حال خواندن سطرها…</p>
           <p v-else-if="group.error" class="text-sm text-danger-600">{{ group.error }}</p>
           <p v-else-if="group.loaded && group.rows.length === 0" class="text-sm text-neutral-500">
@@ -54,11 +86,16 @@
               <tbody>
                 <tr v-for="row in group.rows" :key="row.id">
                   <td
-                    v-for="col in group.columns"
+                    v-for="(col, index) in group.columns"
                     :key="col.key"
                     class="border-b border-neutral-100 px-2 py-2"
                   >
-                    {{ row[col.key] ?? '—' }}
+                    <ILink
+                      v-if="index === 0 && group.linked"
+                      :to="`/${group.name}/${row.id}`"
+                      :text="String(row[col.key] ?? '—')"
+                    />
+                    <template v-else>{{ row[col.key] ?? '—' }}</template>
                   </td>
                 </tr>
               </tbody>
@@ -67,8 +104,26 @@
         </ICardBody>
       </ICard>
 
-      <slot :resource="safeResource" />
+      <slot :resource="safeResource" :reload="fetchRecord" />
     </div>
+
+    <SorFormSlideover
+      v-if="editing"
+      :resource-name="resourceName"
+      :record-id="safeResource.id"
+      :record="safeResource"
+      :capabilities="caps"
+      @close="editing = false"
+      @saved="onSaved"
+    />
+    <SorFormSlideover
+      v-if="addingTo"
+      :resource-name="addingTo.name"
+      :capabilities="addingTo.caps"
+      :initial="addingTo.parentKey ? { [addingTo.parentKey]: Number(safeResource.id) } : {}"
+      @close="addingTo = null"
+      @saved="onSaved"
+    />
   </MainLayout>
 </template>
 
@@ -76,7 +131,10 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import ActionSelector from '@/Core/components/Actions/ActionSelector.vue'
+
 import ShellCompanyBar from './ShellCompanyBar.vue'
+import SorFormSlideover from './SorFormSlideover.vue'
 
 const props = defineProps({
   resourceName: { type: String, required: true },
@@ -98,6 +156,9 @@ const loadError = ref('')
 const loading = ref(false)
 const scopeReady = ref(false)
 const relatedState = ref([])
+const caps = ref({})
+const editing = ref(false)
+const addingTo = ref(null)
 
 const componentReady = computed(() => Boolean(resource.value && resource.value.id))
 const safeResource = computed(() => resource.value || {})
@@ -118,23 +179,33 @@ const groups = computed(() => {
   return []
 })
 
+const heading = computed(() => {
+  const r = safeResource.value
+  const primary = (r._fields || []).find(f => f.primary)
+  const labelled = primary ? r._labels?.[primary.attribute] : null
+  return String(labelled || r.display_name || r.name || props.titleFallback || '')
+})
+
 const detailRows = computed(() => {
-  const rows = props.fields.map(field => ({
-    key: field.key,
-    label: field.label,
-    value: safeResource.value[field.key] ?? '—',
-  }))
-  const known = new Set(props.fields.map(field => field.key))
-  Object.keys(safeResource.value || {}).forEach(key => {
-    if (key.startsWith('cf_') && !known.has(key)) {
-      rows.push({
-        key,
-        label: key,
-        value: safeResource.value[key] ?? '—',
-      })
+  const r = safeResource.value
+  const labels = r._labels || {}
+  const links = r._links || {}
+  const value = key => {
+    const v = Object.hasOwn(labels, key) ? labels[key] : r[key]
+    if (v === null || v === undefined || v === '') return '—'
+    if (typeof v === 'boolean') return v ? 'بله' : 'خیر'
+    if (Array.isArray(v)) return v.map(item => item?.name || item?.label || item).join('، ') || '—'
+    return v
+  }
+  const list = props.fields.map(field => ({ key: field.key, label: field.label }))
+  const known = new Set(list.map(field => field.key))
+  ;(r._fields || []).forEach(field => {
+    if (!known.has(field.attribute)) {
+      known.add(field.attribute)
+      list.push({ key: field.attribute, label: field.label })
     }
   })
-  return rows
+  return list.map(field => ({ ...field, value: value(field.key), link: links[field.key] }))
 })
 
 function goBack() {
@@ -154,11 +225,23 @@ function tableRows(payload) {
   return []
 }
 
+async function capabilitiesOf(name) {
+  try {
+    const { data } = await Innoclapps.request(`/aibridge/sor/${name}/capabilities`)
+    return data
+  } catch {
+    return {}
+  }
+}
+
 async function fetchRelated(id) {
   relatedState.value = groups.value.map(group => ({
     name: group.name,
     title: group.title,
     columns: group.columns || [],
+    linked: Boolean(group.linked),
+    parentKey: group.parentKey || '',
+    caps: null,
     rows: [],
     error: '',
     loaded: false,
@@ -170,6 +253,9 @@ async function fetchRelated(id) {
           params: { parent_id: id, per_page: 100 },
         })
         relatedState.value[index].rows = tableRows(data)
+        if (group.parentKey) {
+          relatedState.value[index].caps = await capabilitiesOf(group.name)
+        }
       } catch (error) {
         relatedState.value[index].error = error?.response?.data?.message || 'خواندن سطرها ناموفق بود.'
       } finally {
@@ -196,7 +282,11 @@ async function fetchRecord() {
 
   loading.value = true
   try {
-    const { data } = await Innoclapps.request(`/${props.resourceName}/${id}`)
+    const [{ data }, capabilities] = await Promise.all([
+      Innoclapps.request(`/${props.resourceName}/${id}`),
+      capabilitiesOf(props.resourceName),
+    ])
+    caps.value = capabilities
     if (!data || !data.id) {
       loadError.value = 'رکورد در محدوده شرکت نگاشت‌شده پیدا نشد.'
       return
@@ -207,6 +297,31 @@ async function fetchRecord() {
     loadError.value = error?.response?.data?.message || 'خواندن رکورد ناموفق بود.'
   } finally {
     loading.value = false
+  }
+}
+
+function onSaved() {
+  editing.value = false
+  addingTo.value = null
+  fetchRecord()
+}
+
+function onAction() {
+  if (route.path === `/${props.resourceName}/${recordId.value}`) {
+    fetchRecord()
+  }
+}
+
+async function remove() {
+  try {
+    await Innoclapps.request().delete(`/${props.resourceName}/${safeResource.value.id}`, {
+      data: { revision: safeResource.value.revision || 0 },
+    })
+    Innoclapps.success('انجام شد.')
+    goBack()
+  } catch (error) {
+    const data = error?.response?.data
+    Innoclapps.error((data?.errors && Object.values(data.errors).flat()[0]) || data?.message || 'عملیات ناموفق بود.')
   }
 }
 

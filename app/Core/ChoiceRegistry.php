@@ -238,7 +238,7 @@ final class ChoiceRegistry
 
         pdo()->prepare("INSERT INTO choice_values (workspace_id,set_id,value,sort_order,active,created_by,created_at,updated_at)
             VALUES (?,?,?,?,1,?,NOW(),NOW())")
-            ->execute([Tenant::id(),(int)$set['id'],$value,$sortOrder,(int)(\ExcelDev\Auth::user()['id']??0)?:null]);
+            ->execute([Tenant::id(),(int)$set['id'],$value,$sortOrder,Tenant::actorId()?:null]);
         return self::valueById((int)pdo()->lastInsertId())??[];
     }
 

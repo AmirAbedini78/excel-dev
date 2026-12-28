@@ -467,7 +467,7 @@ final class Tenant
      *
      * @param  list<string>  $permissions
      */
-    public static function bindServiceContext(int $workspaceId, array $permissions): void
+    public static function bindServiceContext(int $workspaceId, array $permissions, int $actorId=0): void
     {
         if($workspaceId<=0){
             throw new RuntimeException('workspace_required');
@@ -482,7 +482,7 @@ final class Tenant
         ];
         self::$membership=[
             'workspace_id'=>$workspaceId,
-            'user_id'=>0,
+            'user_id'=>max(0,$actorId),
             'role_id'=>0,
             'role_name'=>'Shell read',
             'role_key'=>'shell_read',
@@ -505,6 +505,20 @@ final class Tenant
         self::$workspace=null;
         self::$membership=null;
         self::$permissions=[];
+    }
+
+    public static function inServiceContext(): bool
+    {
+        return (self::$membership['role_key']??'')==='shell_read' && (self::$workspace['slug']??'')==='shell' && (int)(self::$membership['role_id']??-1)===0;
+    }
+
+    /**
+     * Actor id for attribution only. Never grants platform-admin rights.
+     */
+    public static function actorId(): int
+    {
+        if(self::inServiceContext())return (int)(self::$membership['user_id']??0);
+        return (int)(\ExcelDev\Auth::user()['id']??0);
     }
 
     public static function can(string $permission): bool

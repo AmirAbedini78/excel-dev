@@ -1,0 +1,206 @@
+<?php
+/**
+ * Single dispatcher for native shell form writes and record actions.
+ * Each family delegates to its owning domain service after scope, permission and module checks.
+ */
+final class ShellFormDomain
+{
+    public const DRAFT_MODULES = [
+        'sales' => 'finance', 'purchase' => 'finance', 'voucher' => 'finance',
+        'ar_receipt' => 'finance', 'ap_payment' => 'finance',
+        'bom' => 'production', 'plan' => 'production', 'mf_order' => 'production',
+        'trade_case' => 'trade', 'workflow' => 'workflows',
+        'crm_opportunity' => 'crm', 'crm_activity' => 'crm', 'crm_contact' => 'crm',
+        'master_proposal' => 'ai',
+    ];
+
+    public const UNAVAILABLE_ENTERPRISE = ['events', 'event_attendees'];
+
+    public static function module(string $family, string $entity): string
+    {
+        return match ($family) {
+            'master' => 'finance',
+            'draft' => self::DRAFT_MODULES[$entity] ?? throw new RuntimeException('shell_draft_not_allowed'),
+            'workbench', 'legacy_field' => 'core_workbench',
+            'suite' => ErpSuiteDomain::spec($entity)['module'],
+            'enterprise' => 'enterprise_'.EnterpriseDomain::groupFor($entity),
+            default => throw new RuntimeException('unknown_family'),
+        };
+    }
+
+    public static function permission(string $family, string $entity, string $verb): ?string
+    {
+        return match ($family) {
+            'master' => 'accounting.master.manage',
+            'draft' => $verb === 'create' ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null) : null,
+            'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
+            'legacy_field' => 'custom_fields.manage',
+            'suite' => ErpSuiteDomain::spec($entity)['module'].'.manage',
+            'enterprise' => in_array($entity, self::UNAVAILABLE_ENTERPRISE, true) ? null : EnterpriseDomain::permission(EnterpriseDomain::groupFor($entity), 'manage'),
+            default => null,
+        };
+    }
+
+    public static function save(string $family, string $entity, int $wid, int $cid, int $uid, array $input, ?int $id, string $key, array $custom = [], array $registered = [], array $extra = [], int $revision = 0): int
+    {
+        $permission = self::permission($family, $entity, $id === null ? 'create' : 'update') ?? throw new RuntimeException('permission_denied');
+        self::guard($family, $entity, $wid, $cid, $uid, $permission);
+        if ($custom && $family !== 'master') {
+            throw new RuntimeException('custom_field_not_registered');
+        }
+
+        return match ($family) {
+            'master' => MasterDataDomain::saveForm($entity, $wid, $cid, $uid, $input, $id, $key, $custom, $registered),
+            'draft' => ShellDraftDomain::create($entity, $wid, $cid, $uid, $input, $key),
+            'workbench' => WorkbenchDomain::save($entity, $wid, $cid, $uid, $input, $id, $key, $extra),
+            'legacy_field' => WorkbenchDomain::saveLegacyField($wid, $cid, $uid, $input, $id, $key),
+            'suite' => self::saveSuite($entity, $wid, $cid, $uid, $input, $id, $key),
+            'enterprise' => self::saveEnterprise($entity, $wid, $cid, $uid, $input, $id, $key, $revision),
+        };
+    }
+
+    public static function delete(string $family, string $entity, int $wid, int $cid, int $uid, int $id, int $revision = 0): void
+    {
+        $permission = self::permission($family, $entity, 'delete') ?? throw new RuntimeException('permission_denied');
+        self::guard($family, $entity, $wid, $cid, $uid, $permission);
+        match ($family) {
+            'master' => MasterDataDomain::archiveForm($entity, $wid, $cid, $uid, $id),
+            'workbench' => WorkbenchDomain::delete($entity, $wid, $cid, $uid, $id),
+            'legacy_field' => WorkbenchDomain::archiveLegacyField($wid, $cid, $uid, $id),
+            'suite' => ErpSuiteDomain::archive($entity, $wid, $cid, $id),
+            'enterprise' => EnterpriseDomain::archive($entity, $wid, $cid, $uid, $id, $revision),
+        };
+    }
+
+    public static function action(string $action, string $entity, int $wid, int $cid, int $uid, int $id, array $input): array
+    {
+        [$module, $permission] = match ($action) {
+            'bom.approve' => ['production', 'production.manage'],
+            'crm.complete', 'crm.move' => ['crm', 'crm.manage'],
+            'workflow.step', 'workflow.activate', 'workflow.retire', 'workflow.open' => ['workflows', 'workflow.manage'],
+            'workflow.decide' => ['workflows', ($input['decision'] ?? '') === 'cancel' ? 'workflow.manage' : 'workflow.approve'],
+            'suite.review' => [ErpSuiteDomain::spec($entity)['module'], ErpSuiteDomain::spec($entity)['module'].'.approve'],
+            'suite.convert' => ['pos', 'pos.manage'],
+            'enterprise.transition' => ['enterprise_'.EnterpriseDomain::groupFor($entity), EnterpriseDomain::permission(EnterpriseDomain::groupFor($entity), in_array($input['target'] ?? '', ['approved', 'rejected'], true) ? 'approve' : 'manage')],
+            'enterprise.purchase' => ['enterprise_commerce', 'enterprise.commerce.manage'],
+            default => throw new RuntimeException('invalid_action'),
+        };
+        ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        self::assertModule($module, $wid);
+
+        switch ($action) {
+            case 'bom.approve':
+                ProductionDomain::approveBom($wid, $cid, $uid, $id);
+                break;
+            case 'crm.complete':
+                CrmDomain::completeActivity($wid, $cid, $uid, $id);
+                break;
+            case 'crm.move':
+                CrmDomain::moveOpportunity($wid, $cid, $id, (string) ($input['stage'] ?? ''));
+                break;
+            case 'workflow.step':
+                WorkflowDomain::addStep($wid, $cid, $id, [
+                    'title' => $input['title'] ?? '',
+                    'due_hours' => (int) ($input['due_hours'] ?? 72),
+                    'assignee_user_id' => (string) ($input['assignee_user_id'] ?? ''),
+                    'requires_note' => !empty($input['requires_note']),
+                ]);
+                break;
+            case 'workflow.activate':
+            case 'workflow.retire':
+                WorkflowDomain::setDefinitionStatus($wid, $cid, $id, $action === 'workflow.activate' ? 'active' : 'retired');
+                break;
+            case 'workflow.open':
+                $caseId = WorkflowDomain::createCase($wid, $cid, $uid, [
+                    'definition_id' => $id,
+                    'code' => $input['code'] ?? '',
+                    'title' => $input['title'] ?? '',
+                    'description' => $input['description'] ?? '',
+                ]);
+
+                return ['id' => $caseId];
+            case 'workflow.decide':
+                return WorkflowDomain::decide($wid, $cid, $uid, $id, (int) ($input['revision'] ?? 0), (string) ($input['decision'] ?? ''), (string) ($input['note'] ?? ''), bin2hex(random_bytes(16)));
+            case 'suite.review':
+                ErpSuiteDomain::review($entity, $wid, $cid, $id, (string) ($input['decision'] ?? ''));
+                break;
+            case 'suite.convert':
+                if (!Tenant::can('accounting.sales.manage')) {
+                    throw new RuntimeException('permission_denied');
+                }
+
+                return ErpSuiteDomain::convertCartToSalesDraft($wid, $cid, $id, $uid);
+            case 'enterprise.transition':
+                EnterpriseDomain::transition($entity, $wid, $cid, $uid, $id, (int) ($input['revision'] ?? 0), (string) ($input['target'] ?? ''), (string) ($input['note'] ?? ''));
+                break;
+            case 'enterprise.purchase':
+                return EnterpriseDomain::createPurchaseDraft($wid, $cid, $uid, $id);
+        }
+
+        return ['id' => $id];
+    }
+
+    private static function guard(string $family, string $entity, int $wid, int $cid, int $uid, string $permission): void
+    {
+        ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        self::assertModule(self::module($family, $entity), $wid);
+    }
+
+    private static function assertModule(string $module, int $wid): void
+    {
+        if (!ModuleRegistry::enabled($module, $wid)) {
+            $title = ModuleRegistry::definitions()[$module]['title'] ?? $module;
+            throw new RuntimeException('ماژول «'.$title.'» در این فضای کاری غیرفعال است.');
+        }
+    }
+
+    private static function saveSuite(string $entity, int $wid, int $cid, int $uid, array $input, ?int $id, string $key): int
+    {
+        $spec = ErpSuiteDomain::spec($entity);
+        if (!empty($spec['canonical'])) {
+            throw new RuntimeException('permission_denied');
+        }
+        $current = $id ? (ErpSuiteDomain::find($entity, $wid, $cid, $id) ?? throw new RuntimeException('record_not_in_scope')) : [];
+        $data = self::typed($spec['fields'], $input, $current);
+        if ($id) {
+            return ErpSuiteDomain::save($entity, $wid, $cid, $uid, $data, $id);
+        }
+
+        return ShellFormSupport::once($wid, $cid, $uid, 'suite.'.$entity, $key, $data, static fn () => ErpSuiteDomain::save($entity, $wid, $cid, $uid, $data));
+    }
+
+    private static function saveEnterprise(string $entity, int $wid, int $cid, int $uid, array $input, ?int $id, string $key, int $revision): int
+    {
+        $spec = EnterpriseDomain::spec($entity);
+        $current = $id ? (EnterpriseDomain::find($entity, $wid, $cid, $id) ?? throw new RuntimeException('record_not_in_scope')) : [];
+        $fields = ['code' => ['type' => 'text'], 'title' => ['type' => 'text']] + $spec['fields'];
+        $data = self::typed($fields, $input, $current);
+        if ($id) {
+            return EnterpriseDomain::save($entity, $wid, $cid, $uid, $data + ['id' => $id], $id, $revision);
+        }
+
+        return ShellFormSupport::once($wid, $cid, $uid, 'enterprise.'.$entity, $key, $data, static fn () => EnterpriseDomain::save($entity, $wid, $cid, $uid, $data));
+    }
+
+    private static function typed(array $fields, array $input, array $current): array
+    {
+        $out = [];
+        foreach ($fields as $name => $meta) {
+            $value = array_key_exists($name, $input) ? $input[$name] : ($current[$name] ?? null);
+            if (is_array($value) || is_object($value)) {
+                throw new RuntimeException('مقدار فیلد معتبر نیست.');
+            }
+            if ($meta['type'] === 'date') {
+                $value = ShellFormSupport::date($value, false, (string) ($meta['label'] ?? ''));
+            } elseif (in_array($meta['type'], ['money', 'qty', 'percent', 'int'], true) && $value !== null && $value !== '' && is_numeric($value)) {
+                $scale = ['money' => 2, 'qty' => 4, 'percent' => 3, 'int' => 0][$meta['type']];
+                $value = $scale === 0
+                    ? (string) (int) round((float) $value)
+                    : rtrim(rtrim(number_format((float) $value, $scale, '.', ''), '0'), '.');
+            }
+            $out[$name] = $value ?? '';
+        }
+
+        return $out;
+    }
+}

@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class CrmPartyContactPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class CrmPartyContactPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, CrmPartyContact::class, 'create');
     }
 
     public function update(User $user, CrmPartyContact $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CrmPartyContact::class, 'update');
     }
 
     public function delete(User $user, CrmPartyContact $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CrmPartyContact::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?CrmPartyContact $record = null): bool

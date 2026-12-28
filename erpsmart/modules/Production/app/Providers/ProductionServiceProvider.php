@@ -3,7 +3,6 @@
 namespace Modules\Production\Providers;
 
 use Closure;
-use Modules\Core\Menu\MenuItem;
 use Modules\Core\Support\ModuleServiceProvider;
 
 class ProductionServiceProvider extends ModuleServiceProvider
@@ -37,9 +36,7 @@ class ProductionServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [
-            MenuItem::make('تولید و ساخت', '/manufacturing')->icon('ChartSquareBar')->position(19),
-        ];
+        return [];
     }
 
     protected function scriptData(): Closure|array

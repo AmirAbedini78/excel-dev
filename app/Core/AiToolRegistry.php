@@ -619,6 +619,37 @@ final class AiToolRegistry
         };
     }
 
+    /**
+     * Draft-only entry for native shell forms. Reuses proposal validation and the draft creators.
+     * Never confirms, posts, reserves or moves stock or cash.
+     */
+    public static function createShellDraft(string $tool,int $wid,int $cid,int $userId,array $args): array
+    {
+        $permission=match($tool){
+            'create_sales_invoice_draft'=>'accounting.sales.manage',
+            'create_purchase_invoice_draft'=>'accounting.purchase.manage',
+            'create_voucher_draft'=>'accounting.vouchers.manage',
+            default=>throw new RuntimeException('shell_draft_not_allowed'),
+        };
+        if(Tenant::id()!==$wid||Tenant::actorId()!==$userId||!Tenant::can($permission))throw new RuntimeException('permission_denied');
+        unset($args['p2p_exception_reason']);
+        self::validateProposalArgs($wid,$cid,$tool,$args);
+        $pdo=pdo();$owns=!$pdo->inTransaction();if($owns)$pdo->beginTransaction();
+        try{
+            $out=match($tool){
+                'create_sales_invoice_draft'=>self::createSalesDraft($wid,$cid,$userId,$args+['notes'=>'']),
+                'create_purchase_invoice_draft'=>self::createPurchaseDraft($wid,$cid,$userId,$args+['notes'=>'']),
+                'create_voucher_draft'=>self::createVoucherDraft($wid,$cid,$userId,$args+['description'=>'']),
+            };
+            if($tool==='create_voucher_draft'){
+                $pdo->prepare("UPDATE acc_vouchers SET source_type='shell_form',auto_generated=0 WHERE id=? AND workspace_id=? AND company_id=? AND status='draft'")->execute([(int)$out['id'],$wid,$cid]);
+            }
+            Audit::log('shell.draft.create',(string)$out['entity'],(int)$out['id'],'ایجاد پیش‌نویس از فرم',null,$out,['company_id'=>$cid]);
+            if($owns)$pdo->commit();
+            return $out;
+        }catch(Throwable $e){if($owns&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
     private static function descriptor(string $name): ?array
     {
         foreach(self::descriptors() as $d)if($d['name']===$name)return$d;

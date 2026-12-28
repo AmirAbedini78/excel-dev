@@ -3,7 +3,6 @@
 namespace Modules\Workflow\Providers;
 
 use Closure;
-use Modules\Core\Menu\MenuItem;
 use Modules\Core\Support\ModuleServiceProvider;
 
 class WorkflowServiceProvider extends ModuleServiceProvider
@@ -27,9 +26,7 @@ class WorkflowServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [
-            MenuItem::make('استودیو فرآیند', '/workflow-studio')->icon('ChartSquareBar')->position(19),
-        ];
+        return [];
     }
 
     protected function scriptData(): Closure|array

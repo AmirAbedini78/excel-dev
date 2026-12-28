@@ -84,7 +84,7 @@
                   >
                     <Icon
                       v-if="item.icon"
-                      class="mr-4 size-6 shrink-0 text-neutral-300"
+                      class="me-4 size-6 shrink-0 text-neutral-300"
                       :icon="item.icon"
                     />
 
@@ -102,7 +102,7 @@
                       class="ml-auto size-4 text-neutral-300"
                       :icon="
                         isGroupCollapsed(item.id)
-                          ? 'ChevronRightSolid'
+                          ? collapsedChevron
                           : 'ChevronDownSolid'
                       "
                     />
@@ -111,7 +111,7 @@
                   <!-- Child Items -->
                   <div
                     v-show="!isGroupCollapsed(item.id)"
-                    class="ml-5 mt-0.5 space-y-0.5 border-l border-neutral-700 pl-1.5"
+                    class="ms-5 mt-0.5 space-y-0.5 border-s border-neutral-700 ps-1.5"
                   >
                     <ILink
                       v-for="child in item.children"
@@ -172,7 +172,7 @@
                 >
                   <Icon
                     v-if="item.icon"
-                    class="mr-4 size-6 shrink-0 text-neutral-300"
+                    class="me-4 size-6 shrink-0 text-neutral-300"
                     :icon="item.icon"
                   />
 
@@ -263,7 +263,7 @@
                     class="ml-auto size-4 text-neutral-300"
                     :icon="
                       isGroupCollapsed(item.id)
-                        ? 'ChevronRightSolid'
+                        ? collapsedChevron
                         : 'ChevronDownSolid'
                     "
                   />
@@ -272,7 +272,7 @@
                 <!-- Child Items -->
                 <div
                   v-show="!isGroupCollapsed(item.id)"
-                  class="ml-[18px] mt-0.5 space-y-1 border-l border-neutral-700 pl-1.5"
+                  class="ms-[18px] mt-0.5 space-y-1 border-s border-neutral-700 ps-1.5"
                 >
                   <ILink
                     v-for="child in item.children"
@@ -394,6 +394,7 @@ const logo = scriptConfig('logo_light')
 
 // Collapsible state management
 const collapsedGroups = ref(new Set())
+const collapsedChevron = document.documentElement.dir === 'rtl' ? 'ChevronLeftSolid' : 'ChevronRightSolid'
 
 // Check if a child item is currently active
 function isChildActive(child) {

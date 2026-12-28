@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class PayrollRunPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class PayrollRunPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, PayrollRun::class, 'create');
     }
 
     public function update(User $user, PayrollRun $record): bool
     {
-        return false;
+        return $this->sorWrite($user, PayrollRun::class, 'update');
     }
 
     public function delete(User $user, PayrollRun $record): bool
     {
-        return false;
+        return $this->sorWrite($user, PayrollRun::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?PayrollRun $record = null): bool

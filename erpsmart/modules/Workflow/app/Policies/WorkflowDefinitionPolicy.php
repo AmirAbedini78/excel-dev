@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class WorkflowDefinitionPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class WorkflowDefinitionPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, WorkflowDefinition::class, 'create');
     }
 
     public function update(User $user, WorkflowDefinition $record): bool
     {
-        return false;
+        return $this->sorWrite($user, WorkflowDefinition::class, 'update');
     }
 
     public function delete(User $user, WorkflowDefinition $record): bool
     {
-        return false;
+        return $this->sorWrite($user, WorkflowDefinition::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?WorkflowDefinition $record = null): bool

@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class ApPaymentPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class ApPaymentPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, ApPayment::class, 'create');
     }
 
     public function update(User $user, ApPayment $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ApPayment::class, 'update');
     }
 
     public function delete(User $user, ApPayment $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ApPayment::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?ApPayment $record = null): bool

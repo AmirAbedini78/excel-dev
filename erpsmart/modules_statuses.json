@@ -30,5 +30,6 @@
     "Production": true,
     "Trade": true,
     "Workflow": true,
-    "PartyCrm": true
+    "PartyCrm": true,
+    "Workbench": true
 }

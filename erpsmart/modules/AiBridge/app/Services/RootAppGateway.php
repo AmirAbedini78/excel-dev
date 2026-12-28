@@ -107,11 +107,13 @@ class RootAppGateway
             'workflows' => 'workflow.view',
             'production' => 'production.view',
             'trade' => 'trade.view',
+            'procurement' => 'procurement.view',
+            'operations' => 'operations.view',
         ][$kind] ?? throw new RuntimeException('unknown_surface');
 
         return $this->call($actor, static function (array $scope) use ($kind, $rootPermission): array {
             $permissions = (array) ($scope['permissions'] ?? []);
-            if (! in_array('ai.use', $permissions, true) || ! in_array($rootPermission, $permissions, true)) {
+            if (! in_array($rootPermission, $permissions, true)) {
                 throw new RuntimeException('permission_denied');
             }
 
@@ -149,8 +151,30 @@ class RootAppGateway
         throw new RuntimeException('confirm_is_not_a_transition');
     }
 
+    /**
+     * Run a domain-service callback inside the freshly resolved actor scope.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  callable(array<string, mixed>): array<string, mixed>  $fn
+     * @return array<string, mixed>
+     */
+    public function scoped(array $actor, callable $fn): array
+    {
+        return $this->call($actor, $fn);
+    }
+
+    public function kernel(): void
+    {
+        $this->bootKernel();
+    }
+
+    private static ?string $resolvedRoot = null;
+
     public function rootPath(): string
     {
+        if (self::$resolvedRoot !== null) {
+            return self::$resolvedRoot;
+        }
         $candidates = [
             (string) config('aibridge.root_path', ''),
             (string) env('EXCELDEV_ROOT', ''),
@@ -160,11 +184,11 @@ class RootAppGateway
         foreach ($candidates as $path) {
             $path = rtrim($path, '/\\');
             if ($path !== '' && is_file($path.'/app/Core/InProcessKernel.php')) {
-                return $path;
+                return self::$resolvedRoot = $path;
             }
         }
 
-        return '';
+        return self::$resolvedRoot = '';
     }
 
     /**
@@ -194,14 +218,19 @@ class RootAppGateway
 
     private function bootKernel(): void
     {
+        if (class_exists('InProcessKernel', false) && \InProcessKernel::booted()) {
+            return;
+        }
         $root = $this->rootPath();
-        $kernel = $root.'/app/Core/InProcessKernel.php';
-        if ($root === '' || ! is_file($kernel)) {
+        if ($root === '') {
             throw new RuntimeException('root_not_mounted');
         }
-        require_once $kernel;
-        if (! \InProcessKernel::booted()) {
+        require_once $root.'/app/Core/InProcessKernel.php';
+        $timezone = date_default_timezone_get();
+        try {
             \InProcessKernel::boot($root);
+        } finally {
+            date_default_timezone_set($timezone);
         }
     }
 }

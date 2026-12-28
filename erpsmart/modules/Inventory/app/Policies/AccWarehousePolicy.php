@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class AccWarehousePolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class AccWarehousePolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, AccWarehouse::class, 'create');
     }
 
     public function update(User $user, AccWarehouse $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AccWarehouse::class, 'update');
     }
 
     public function delete(User $user, AccWarehouse $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AccWarehouse::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?AccWarehouse $record = null): bool

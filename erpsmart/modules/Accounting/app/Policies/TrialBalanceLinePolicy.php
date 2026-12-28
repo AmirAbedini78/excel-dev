@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class TrialBalanceLinePolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class TrialBalanceLinePolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, TrialBalanceLine::class, 'create');
     }
 
     public function update(User $user, TrialBalanceLine $record): bool
     {
-        return false;
+        return $this->sorWrite($user, TrialBalanceLine::class, 'update');
     }
 
     public function delete(User $user, TrialBalanceLine $record): bool
     {
-        return false;
+        return $this->sorWrite($user, TrialBalanceLine::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?TrialBalanceLine $record = null): bool

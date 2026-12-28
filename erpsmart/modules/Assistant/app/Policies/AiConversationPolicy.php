@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class AiConversationPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class AiConversationPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, AiConversation::class, 'create');
     }
 
     public function update(User $user, AiConversation $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AiConversation::class, 'update');
     }
 
     public function delete(User $user, AiConversation $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AiConversation::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?AiConversation $record = null): bool

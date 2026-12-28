@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class ItemGroupPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class ItemGroupPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, ItemGroup::class, 'create');
     }
 
     public function update(User $user, ItemGroup $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ItemGroup::class, 'update');
     }
 
     public function delete(User $user, ItemGroup $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ItemGroup::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?ItemGroup $record = null): bool

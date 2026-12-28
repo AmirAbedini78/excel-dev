@@ -89,13 +89,8 @@ class ShellCompanyScope
             return null;
         }
 
-        try {
-            $gateway->context([
-                'erpsmart_user_id' => $userId,
-                'workspace_id' => (int) $match['workspace_id'],
-                'company_id' => (int) $match['company_id'],
-            ]);
-        } catch (Throwable) {
+        // bindings() already ran ShellActorMap::assertUsable for this row.
+        if ((int) ($match['excel_user_id'] ?? 0) < 1) {
             return null;
         }
 
@@ -199,6 +194,46 @@ class ShellCompanyScope
                     ->where($parentTable.'.workspace_id', $scope['workspace_id'])
                     ->where($parentTable.'.company_id', $scope['company_id']);
             });
+    }
+
+    /** The companies table itself: only the bound company is visible. */
+    public static function constrainCompanyRow(Builder $builder): void
+    {
+        $scope = self::current();
+        $table = $builder->getModel()->getTable();
+        if ($scope === null) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+        $builder->where($table.'.workspace_id', $scope['workspace_id'])->where($table.'.id', $scope['company_id']);
+    }
+
+    /** Workspace-level configuration tables. Still requires a mapped actor. */
+    public static function constrainWorkspace(Builder $builder): void
+    {
+        $scope = self::current();
+        $table = $builder->getModel()->getTable();
+        if ($scope === null) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+        $builder->where($table.'.workspace_id', $scope['workspace_id']);
+    }
+
+    public static function key(): string
+    {
+        $scope = self::current();
+
+        return $scope === null ? 'none' : $scope['erpsmart_user_id'].':'.$scope['workspace_id'].':'.$scope['company_id'];
+    }
+
+    public static function rootCan(string $permission): bool
+    {
+        $scope = self::current();
+
+        return $scope !== null && in_array($permission, (array) ($scope['permissions'] ?? []), true);
     }
 
     /**

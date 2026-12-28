@@ -3,7 +3,6 @@
 namespace Modules\Trade\Providers;
 
 use Closure;
-use Modules\Core\Menu\MenuItem;
 use Modules\Core\Support\ModuleServiceProvider;
 
 class TradeServiceProvider extends ModuleServiceProvider
@@ -27,9 +26,7 @@ class TradeServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [
-            MenuItem::make('بازرگانی و لجستیک', '/trading')->icon('ChartSquareBar')->position(19),
-        ];
+        return [];
     }
 
     protected function scriptData(): Closure|array

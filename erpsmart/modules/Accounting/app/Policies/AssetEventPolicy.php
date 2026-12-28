@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class AssetEventPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class AssetEventPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, AssetEvent::class, 'create');
     }
 
     public function update(User $user, AssetEvent $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AssetEvent::class, 'update');
     }
 
     public function delete(User $user, AssetEvent $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AssetEvent::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?AssetEvent $record = null): bool

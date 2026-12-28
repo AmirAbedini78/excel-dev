@@ -1,0 +1,229 @@
+<?php
+/**
+ * Permission-checked entry points for shell forms that create drafts or non-posting records.
+ * Delegates every write to the owning domain service. Posting stays behind proposal approve -> execute.
+ */
+final class ShellDraftDomain
+{
+    public const PERMISSIONS = [
+        'sales' => 'accounting.sales.manage',
+        'purchase' => 'accounting.purchase.manage',
+        'voucher' => 'accounting.vouchers.manage',
+        'ar_receipt' => 'accounting.treasury.manage',
+        'ap_payment' => 'accounting.treasury.manage',
+        'bom' => 'production.manage',
+        'plan' => 'production.manage',
+        'mf_order' => 'production.manage',
+        'trade_case' => 'trade.manage',
+        'workflow' => 'workflow.manage',
+        'crm_opportunity' => 'crm.manage',
+        'crm_activity' => 'crm.manage',
+        'crm_contact' => 'crm.manage',
+        'master_proposal' => 'accounting.master.manage',
+    ];
+
+    public static function create(string $kind, int $wid, int $cid, int $uid, array $input, string $key): int
+    {
+        $permission = self::PERMISSIONS[$kind] ?? throw new RuntimeException('shell_draft_not_allowed');
+        ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        if ($kind === 'master_proposal' && !Tenant::can('ai.use')) {
+            throw new RuntimeException('permission_denied');
+        }
+        $args = self::args($kind, $wid, $cid, $input);
+
+        return ShellFormSupport::once($wid, $cid, $uid, 'draft.'.$kind, $key, $args, function () use ($kind, $wid, $cid, $uid, $args, $key) {
+            $hex = hash('sha256', "$wid:$cid:$uid:$kind:$key");
+            $out = match ($kind) {
+                'sales' => AiToolRegistry::createShellDraft('create_sales_invoice_draft', $wid, $cid, $uid, $args),
+                'purchase' => AiToolRegistry::createShellDraft('create_purchase_invoice_draft', $wid, $cid, $uid, $args),
+                'voucher' => AiToolRegistry::createShellDraft('create_voucher_draft', $wid, $cid, $uid, $args),
+                'ar_receipt' => ArSettlementDomain::createDraftReceipt($wid, $cid, $uid, $args + ['idempotency_key' => $hex]),
+                'ap_payment' => ApSettlementDomain::createDraftPayment($wid, $cid, $uid, $args + ['idempotency_key' => $hex]),
+                'bom' => ProductionDomain::createBom($wid, $cid, $uid, $args),
+                'plan' => ProductionDomain::createPlan($wid, $cid, $uid, $args),
+                'mf_order' => ManufacturingExecutionDomain::createOrder($wid, $cid, $uid, $args),
+                'trade_case' => TradeDomain::createCase($wid, $cid, $uid, $args),
+                'workflow' => WorkflowDomain::createDefinition($wid, $cid, $uid, $args),
+                'crm_opportunity' => CrmDomain::createOpportunity($wid, $cid, $uid, $args),
+                'crm_activity' => CrmDomain::createActivity($wid, $cid, $uid, $args),
+                'crm_contact' => CrmDomain::createContact($wid, $cid, $uid, $args),
+                'master_proposal' => AiToolRegistry::storeProposal($wid, $cid, 0, 'propose_master_data_operation', $args, '', 'shell-'.$hex),
+            };
+
+            return is_array($out) ? (int) $out['id'] : (int) $out;
+        });
+    }
+
+    private static function args(string $kind, int $wid, int $cid, array $in): array
+    {
+        $S = ShellFormSupport::class;
+        $party = static fn (bool $req = true) => $S::ref('acc_parties', $in['party_id'] ?? 0, $wid, $cid, $req, 'طرف حساب');
+        $notes = static fn (string $k = 'notes', int $max = 2000) => $S::text($in[$k] ?? '', $max);
+
+        switch ($kind) {
+            case 'sales':
+            case 'purchase':
+                $args = [
+                    'party_id' => $party(),
+                    'document_date' => $S::date($in['document_date'] ?? '', true, 'تاریخ سند'),
+                    'notes' => $notes(),
+                    'lines' => self::lines($in['lines'] ?? [], static function (array $l) use ($S, $wid, $cid, $kind) {
+                        $line = [
+                            'item_id' => $S::ref('acc_items', $l['item_id'] ?? 0, $wid, $cid, true, 'کالا'),
+                            'quantity' => $S::number($l['quantity'] ?? 0, 0.0001, null, 'مقدار'),
+                            'unit_price' => $S::number($l['unit_price'] ?? 0, 0, null, 'قیمت واحد'),
+                            'discount_amount' => $S::number($l['discount_amount'] ?? 0, 0, null, 'تخفیف'),
+                            'description' => $S::text($l['description'] ?? '', 255),
+                        ];
+                        if ($kind === 'sales') {
+                            $line['tax_percent'] = $S::number($l['tax_percent'] ?? 0, 0, 100, 'درصد مالیات');
+                        }
+
+                        return $line;
+                    }),
+                ];
+                if ($kind === 'sales') {
+                    $args['due_date'] = $S::date($in['due_date'] ?? '', false, 'سررسید');
+                } else {
+                    $args['doc_type'] = $S::choice($in['doc_type'] ?? '', ['purchase_invoice_goods', 'purchase_invoice_service'], 'purchase_invoice_goods', 'نوع سند');
+                }
+
+                return $args;
+            case 'voucher':
+                return [
+                    'voucher_date' => $S::date($in['voucher_date'] ?? '', true, 'تاریخ سند'),
+                    'description' => $notes('description', 500),
+                    'lines' => self::lines($in['lines'] ?? [], static fn (array $l) => [
+                        'account_id' => $S::ref('acc_accounts', $l['account_id'] ?? 0, $wid, $cid, true, 'حساب'),
+                        'party_id' => $S::ref('acc_parties', $l['party_id'] ?? 0, $wid, $cid, false, 'طرف حساب'),
+                        'debit' => $S::number($l['debit'] ?? 0, 0, null, 'بدهکار'),
+                        'credit' => $S::number($l['credit'] ?? 0, 0, null, 'بستانکار'),
+                        'description' => $S::text($l['description'] ?? '', 255),
+                    ]),
+                ];
+            case 'ar_receipt':
+            case 'ap_payment':
+                $dateKey = $kind === 'ar_receipt' ? 'receipt_date' : 'payment_date';
+
+                return [
+                    'party_id' => $party(),
+                    'cash_account_id' => $S::ref('acc_cash_accounts', $in['cash_account_id'] ?? 0, $wid, $cid, true, 'حساب خزانه'),
+                    'payment_method' => $S::text($in['payment_method'] ?? 'bank_transfer', 30),
+                    $dateKey => $S::date($in[$dateKey] ?? '', true, 'تاریخ'),
+                    'amount' => number_format($S::number($in['amount'] ?? 0, 0.01, null, 'مبلغ'), 2, '.', ''),
+                    'description' => $notes('description', 500),
+                ];
+            case 'bom':
+                return [
+                    'code' => $S::text($in['code'] ?? '', 80, true, 'کد'),
+                    'output_item_id' => $S::ref('acc_items', $in['output_item_id'] ?? 0, $wid, $cid, true, 'محصول'),
+                    'output_qty' => $S::number($in['output_qty'] ?? 1, 0.0001, null, 'مقدار خروجی'),
+                    'notes' => $notes(),
+                    'lines' => self::lines($in['lines'] ?? [], static fn (array $l) => [
+                        'component_item_id' => $S::ref('acc_items', $l['component_item_id'] ?? 0, $wid, $cid, true, 'جزء'),
+                        'quantity_per' => $S::number($l['quantity_per'] ?? 0, 0.0001, null, 'مقدار مصرف'),
+                        'scrap_percent' => $S::number($l['scrap_percent'] ?? 0, 0, 100, 'درصد ضایعات'),
+                    ]),
+                ];
+            case 'plan':
+                return [
+                    'bom_id' => $S::ref('erp_production_boms', $in['bom_id'] ?? 0, $wid, $cid, true, 'فرمول ساخت'),
+                    'warehouse_id' => $S::ref('acc_warehouses', $in['warehouse_id'] ?? 0, $wid, $cid, true, 'انبار'),
+                    'planned_qty' => $S::number($in['planned_qty'] ?? 0, 0.0001, null, 'مقدار برنامه'),
+                    'target_date' => (string) $S::date($in['target_date'] ?? '', false, 'تاریخ هدف'),
+                    'notes' => $notes(),
+                ];
+            case 'mf_order':
+                return [
+                    'bom_id' => $S::ref('erp_production_boms', $in['bom_id'] ?? 0, $wid, $cid, true, 'فرمول ساخت'),
+                    'raw_warehouse_id' => $S::ref('acc_warehouses', $in['raw_warehouse_id'] ?? 0, $wid, $cid, true, 'انبار مواد'),
+                    'fg_warehouse_id' => $S::ref('acc_warehouses', $in['fg_warehouse_id'] ?? ($in['raw_warehouse_id'] ?? 0), $wid, $cid, true, 'انبار محصول'),
+                    'planned_qty' => (string) $S::number($in['planned_qty'] ?? 0, 0.0001, null, 'مقدار'),
+                    'order_no' => $S::text($in['order_no'] ?? '', 80),
+                    'notes' => $notes(),
+                ];
+            case 'trade_case':
+                return [
+                    'purchase_doc_id' => $S::ref('acc_purchase_docs', $in['purchase_doc_id'] ?? 0, $wid, $cid, true, 'سند خرید'),
+                    'incoterm' => $S::text($in['incoterm'] ?? '', 10, true, 'اینکوترمز'),
+                    'currency_code' => strtoupper($S::text($in['currency_code'] ?? 'IRR', 3, true, 'ارز')),
+                    'fx_rate_to_irr' => $S::number($in['fx_rate_to_irr'] ?? 0, 0, null, 'نرخ تبدیل'),
+                    'proforma_no' => $S::text($in['proforma_no'] ?? '', 120),
+                    'proforma_date' => (string) $S::date($in['proforma_date'] ?? ''),
+                    'origin_country' => $S::text($in['origin_country'] ?? '', 120),
+                    'destination_country' => $S::text($in['destination_country'] ?? '', 120),
+                    'notes' => $notes(),
+                ];
+            case 'workflow':
+                return [
+                    'code' => $S::text($in['code'] ?? '', 80, true, 'کد'),
+                    'title' => $S::text($in['title'] ?? '', 190, true, 'عنوان'),
+                    'category' => $S::text($in['category'] ?? '', 40) ?: 'other',
+                    'template' => $S::text($in['template_key'] ?? '', 60),
+                    'description' => $notes('description'),
+                ];
+            case 'crm_opportunity':
+                return [
+                    'party_id' => $party(),
+                    'title' => $S::text($in['title'] ?? '', 255, true, 'عنوان'),
+                    'stage' => $S::text($in['stage'] ?? '', 40) ?: 'qualification',
+                    'amount_irr' => $S::number($in['amount_irr'] ?? 0),
+                    'probability' => $S::number($in['probability'] ?? 50, 0, 100, 'احتمال'),
+                    'expected_close_date' => (string) $S::date($in['expected_close_date'] ?? ''),
+                    'notes' => $notes(),
+                ];
+            case 'crm_activity':
+                return [
+                    'party_id' => $party(),
+                    'activity_type' => $S::text($in['activity_type'] ?? '', 40) ?: 'task',
+                    'subject' => $S::text($in['subject'] ?? '', 255, true, 'موضوع'),
+                    'activity_date' => (string) $S::date($in['activity_date'] ?? ''),
+                    'due_date' => (string) $S::date($in['due_date'] ?? ''),
+                    'notes' => $notes(),
+                ];
+            case 'crm_contact':
+                return [
+                    'party_id' => $party(),
+                    'full_name' => $S::text($in['full_name'] ?? '', 190, true, 'نام'),
+                    'job_title' => $S::text($in['job_title'] ?? '', 120),
+                    'mobile' => $S::text($in['mobile'] ?? '', 40),
+                    'phone' => $S::text($in['phone'] ?? '', 40),
+                    'email' => $S::text($in['email'] ?? '', 190),
+                    'notes' => $notes('notes', 1000),
+                ];
+            case 'master_proposal':
+                $entity = $S::choice($in['entity'] ?? '', ['customer', 'supplier', 'product'], 'customer', 'موجودیت');
+                $data = ['name' => $S::text($in['name'] ?? '', 190, true, 'نام')];
+                $code = $S::text($in['code'] ?? '', 80, $entity === 'product', 'کد');
+                if ($code !== '') {
+                    $data['code'] = $code;
+                }
+                if ($entity !== 'product' && ($mobile = $S::text($in['mobile'] ?? '', 80)) !== '') {
+                    $data['mobile'] = $mobile;
+                }
+
+                return ['entity' => $entity, 'operation' => 'create', 'data' => $data, 'note' => $notes('note', 1000)];
+        }
+
+        throw new RuntimeException('shell_draft_not_allowed');
+    }
+
+    private static function lines($lines, callable $map): array
+    {
+        if (!is_array($lines) || !$lines) {
+            throw new RuntimeException('حداقل یک ردیف لازم است.');
+        }
+        if (count($lines) > 50) {
+            throw new RuntimeException('حداکثر ۵۰ ردیف مجاز است.');
+        }
+        $out = [];
+        foreach ($lines as $line) {
+            if (!is_array($line)) {
+                throw new RuntimeException('ردیف نامعتبر است.');
+            }
+            $out[] = $map($line);
+        }
+
+        return $out;
+    }
+}

@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class CompanyProfilePolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class CompanyProfilePolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, CompanyProfile::class, 'create');
     }
 
     public function update(User $user, CompanyProfile $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CompanyProfile::class, 'update');
     }
 
     public function delete(User $user, CompanyProfile $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CompanyProfile::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?CompanyProfile $record = null): bool

@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class TradeMilestonePolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class TradeMilestonePolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, TradeMilestone::class, 'create');
     }
 
     public function update(User $user, TradeMilestone $record): bool
     {
-        return false;
+        return $this->sorWrite($user, TradeMilestone::class, 'update');
     }
 
     public function delete(User $user, TradeMilestone $record): bool
     {
-        return false;
+        return $this->sorWrite($user, TradeMilestone::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?TradeMilestone $record = null): bool

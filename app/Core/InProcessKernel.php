@@ -31,7 +31,13 @@ final class InProcessKernel
             define('APP_ROOT', $root);
         }
         global $CONFIG;
-        $CONFIG = require APP_ROOT.'/app/config.php';
+        // A BOM in the local config file would otherwise be sent before the shell's HTTP headers.
+        ob_start();
+        try {
+            $CONFIG = require APP_ROOT.'/app/config.php';
+        } finally {
+            ob_end_clean();
+        }
         date_default_timezone_set($CONFIG['timezone'] ?? 'Asia/Tehran');
 
         require_once APP_ROOT.'/app/Core/SymbolGuard.php';
@@ -131,8 +137,16 @@ final class InProcessKernel
 
         require_once APP_ROOT.'/app/Core/ShellActorMap.php';
         require_once APP_ROOT.'/app/Core/ShellProposalWorkflow.php';
-        ShellActorMap::ensureSchema(pdo());
-        ShellProposalWorkflow::ensureSchema(pdo());
+        require_once APP_ROOT.'/app/Core/ShellFormSupport.php';
+        require_once APP_ROOT.'/app/Core/ShellDraftDomain.php';
+        require_once APP_ROOT.'/app/Core/WorkbenchDomain.php';
+        require_once APP_ROOT.'/app/Core/ShellFormDomain.php';
+        $ready = pdo()->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('shell_actor_bindings','shell_proposal_transitions','shell_form_writes')")->fetchColumn();
+        if ((int) $ready < 3) {
+            ShellActorMap::ensureSchema(pdo());
+            ShellProposalWorkflow::ensureSchema(pdo());
+            ShellFormSupport::ensureSchema(pdo());
+        }
 
         self::$booted = true;
     }
@@ -376,7 +390,7 @@ final class InProcessKernel
         if (self::$scope === null) {
             throw new RuntimeException('scope_required');
         }
-        Tenant::bindServiceContext((int) self::$scope['workspace_id'], (array) self::$scope['permissions']);
+        Tenant::bindServiceContext((int) self::$scope['workspace_id'], (array) self::$scope['permissions'], (int) (self::$scope['excel_user_id'] ?? 0));
     }
 
     private static function workspaceId(): int

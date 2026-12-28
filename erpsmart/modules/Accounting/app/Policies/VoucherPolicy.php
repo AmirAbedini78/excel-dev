@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class VoucherPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class VoucherPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, Voucher::class, 'create');
     }
 
     public function update(User $user, Voucher $record): bool
     {
-        return false;
+        return $this->sorWrite($user, Voucher::class, 'update');
     }
 
     public function delete(User $user, Voucher $record): bool
     {
-        return false;
+        return $this->sorWrite($user, Voucher::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?Voucher $record = null): bool

@@ -11,8 +11,8 @@
 | `acc_items` / Resource `items` | Billable `products` | جدا. کالای حسابداری محصول قابل‌صورتحساب CRM نیست. |
 | `acc_warehouses` / Resource `acc-warehouses` | Warehouse `warehouses` | جدا. موجودی از `InventoryDomain` خوانده می‌شود. |
 | `crm_opportunities` / Resource `crm-opportunities` | Deals `deals` | جدا. فرصت excel-dev به `acc_parties` وصل است و در Deals کپی نمی‌شود. |
-| `crm_party_contacts` / Resource `crm-party-contacts` | Contacts `contacts` | جدا. مخاطب طرف‌حساب excel-dev فقط خواندنی است. |
-| `crm_activities` / Resource `crm-activities` | Activities `activities` | جدا. فعالیت طرف‌حساب excel-dev فقط خواندنی است. |
+| `crm_party_contacts` / Resource `crm-party-contacts` | Contacts `contacts` | جدا. مخاطب طرف‌حساب excel-dev فقط از `CrmDomain` ساخته می‌شود. |
+| `crm_activities` / Resource `crm-activities` | Activities `activities` | جدا. فعالیت طرف‌حساب excel-dev فقط از `CrmDomain` ساخته و تکمیل می‌شود. |
 | `acc_company_profiles` / Resource `company-profiles` | Companies `companies` | جدا. پروفایل مالیاتی شرکت عملیاتی است؛ کلیدهای سامانه مؤدیان پنهان‌اند. |
 | دفترچه تلفن، نوت و لایبرری ریشه | Contacts, Notes, Documents | مالک ErpSmart است و ماژول تکراری ساخته نشد. |
 
@@ -27,38 +27,38 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 5. تصمیم این برش: مسیر ErpSmart برای SoR درست است اگر ALTER اتصال مدل را دنبال کند. `CustomFieldSchemaTarget` اتصال را از مدل می‌خواند، جداول `acc_` / `erp_` / `ai_` را روی `exceldev` مجاز می‌کند، و ALTER جداول CRM (`contacts`, `products`, `warehouses`, …) را روی `exceldev` رد می‌کند. جداول SoR روی اتصال CRM هم رد می‌شوند.
 6. اعتبارسنجی وجود ستون در `CustomFieldRequest` نیز همان اتصال مدل را می‌خواند.
 7. فیلد کسب‌وکاری از قبل در Resource fields همان دامنه است. ستون سفارشی فقط ویژگی اضافه است، نه UI تنظیمات موازی.
-8. Builder تعریف JSON نسخه‌دار است. CRUD عمومی Builder روی GL/موجودی/صندوق نوشته نمی‌شود. Policyهای SoR مقدار `create`/`update`/`delete` را false می‌گذارند و `SorModel` نوشتن Eloquent را 403 می‌کند. افزودن ستون سفارشی تغییر اسکیما است، نه ثبت سند.
+8. Builder تعریف JSON نسخه‌دار است. CRUD عمومی Builder روی GL/موجودی/صندوق نوشته نمی‌شود. `SorModel` نوشتن مستقیم Eloquent را 403 می‌کند و Policyهای SoR فقط مسیرهای دامنه مجاز را باز می‌کنند. افزودن ستون سفارشی تغییر اسکیما است، نه ثبت سند.
 9. تراز آزمایشی و وضعیت موجودی جدول فیزیکی جدا نیستند (`acc_accounts` / `acc_items`)؛ سفارشی‌سازی فیلد روی `chart-accounts` و `items` است تا ALTER تکراری رخ ندهد.
 
 الگوی Warehouse برای فهرست: `module.json` + `ModuleServiceProvider::$resources` + Resource/Table/Policy/Menu + Vue `MainLayout` + `ResourceTable`.
 
-صفحات فهرست SoR از `SorResourceIndex` (`MainLayout` + `ResourceTable`) استفاده می‌کنند. ایجاد/ویرایش اسکفولد خاموش است چون نوشتن دامنه فقط از پیشنهاد → تأیید → اجرا مجاز است.
+صفحات فهرست SoR از `SorResourceIndex` (`MainLayout` + `ResourceTable`) استفاده می‌کنند. فرم ایجاد/ویرایش با `SorFormSlideover` و فیلدهای ErpSmart باز می‌شود و ذخیره فقط از سرویس دامنه انجام می‌شود.
 
 ## Native surfaces
 
 | Module | Resource / page | Read path | Write path |
 |---|---|---|---|
-| MasterData | `/parties`, `/items`, `/item-groups`, `/acc-units`, `/cost-centers`, `/acc-projects` | Eloquent روی `exceldev`؛ طرف‌حساب/کالا با `MasterDataDomain` | فقط پیشنهاد → تأیید → اجرا |
-| Assistant | `/assistant`, `/ai-proposals` | کاتالوگ و چت؛ جدول پیشنهاد | `ShellProposalWorkflow`؛ اجرا فقط اطلاعات پایه |
-| Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | بسته |
-| Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی | بسته |
-| Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | بسته |
-| Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | بسته |
+| MasterData | `/parties`, `/items`, `/item-groups`, `/acc-units`, `/cost-centers`, `/acc-projects` | Eloquent روی `exceldev`؛ طرف‌حساب/کالا با `MasterDataDomain` | `MasterDataDomain::saveForm/archiveForm`؛ پیشنهاد → تأیید → اجرا هم فعال است |
+| Assistant | `/assistant`, `/ai-proposals` | کاتالوگ و چت؛ جدول پیشنهاد | ساخت پیشنهاد اطلاعات پایه؛ `ShellProposalWorkflow`؛ اجرا فقط اطلاعات پایه |
+| Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | فقط پیش‌نویس سند حسابداری |
+| Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی | فقط `acc-warehouses` از `MasterDataDomain`؛ بقیه بسته |
+| Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | پیش‌نویس فاکتور فروش و پیش‌نویس دریافت؛ حواله بسته |
+| Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | پیش‌نویس فاکتور خرید و پیش‌نویس پرداخت؛ بقیه بسته |
 | Treasury | `/cash-accounts`, `/acc-checks`, `/cash-transactions` | خزانه و گردش | بسته |
 | MasterData (افزوده) | `/fiscal-years`, `/company-profiles` | `acc_fiscal_years`، `acc_company_profiles` | بسته |
 | Accounting (افزوده) | `/employees`, `/payroll-runs`, `/payroll-lines`, `/fixed-assets`, `/asset-events`, `/period-closes`, `/tax-submissions` | `AccountingExtendedSchema`؛ payload مالیاتی و شناسه/شبای کارمند پنهان | بسته |
 | Accounting reports | `/costing-reports`, `/bi-reports` | `CostingAccountingDomain`، `BusinessIntelligenceDomain` | بسته |
-| Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain` | بسته |
-| Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | بسته |
-| Workflow | `/workflow-studio`, `/workflow-definitions`, `/workflow-steps`, `/workflow-cases`, `/workflow-events` | `WorkflowDomain` | بسته؛ چرخه جدا از پیشنهاد و انتشار Builder |
-| PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | بسته |
+| Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain` | ایجاد BOM، برنامه و دستور ساخت؛ تأیید BOM |
+| Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده بازرگانی |
+| Workflow | `/workflow-studio`, `/workflow-definitions`, `/workflow-steps`, `/workflow-cases`, `/workflow-events` | `WorkflowDomain` | تعریف، مرحله، فعال‌سازی، پرونده و تصمیم؛ چرخه جدا از پیشنهاد و انتشار Builder |
+| PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | ایجاد و اقدام‌های `CrmDomain` |
 | Purchasing (افزوده) | `/p2p-match`, `/vendor-bill-lines` | `PurchaseMatchingDomain::orders/preview/bills` | بسته |
 | Document lines | `/sales-lines`, `/sales-delivery-lines`, `/inventory-lines`, `/inventory-receipt-lines` | سطرها روی جزئیات سند والد با `?parent_id=` | بسته |
 | Assistant (افزوده) | `/ai-conversations`, `/ai-jobs`, `/ai-rag-sources` | فراداده `ai_*`؛ گفتگو و کار فقط برای کاربر نگاشت‌شده؛ متن prompt/نتیجه پنهان | بسته؛ چت فقط از `/assistant` و قرارداد `host_api/remote_worker/auto` |
 
 ### Domain report pages
 
-`GET /api/aibridge/surfaces/{p2p|costing|bi|workflows|production|trade}` از `DomainSurfaceReader` استفاده می‌کند. فقط ستون‌های مجاز برمی‌گردند و `DomainSurface.vue` آن‌ها را داخل `MainLayout` نشان می‌دهد. توابعی که هنگام خواندن می‌نویسند (`PurchaseMatchingDomain::companyPolicy`، `isGoodsMatchEnforced`، `CostingAccountingDomain::wipFgGlPolicy`) فراخوانی نمی‌شوند.
+`GET /api/aibridge/surfaces/{p2p|costing|bi|workflows|production|trade|procurement|operations}` از `DomainSurfaceReader` استفاده می‌کند. فقط ستون‌های مجاز برمی‌گردند و `DomainSurface.vue` آن‌ها را داخل `MainLayout` نشان می‌دهد. توابعی که هنگام خواندن می‌نویسند (`PurchaseMatchingDomain::companyPolicy`، `isGoodsMatchEnforced`، `CostingAccountingDomain::wipFgGlPolicy`) فراخوانی نمی‌شوند.
 
 مدل‌های جدید علاوه بر مجوز Spatie، مجوز نقش excel-dev کاربر نگاشت‌شده را هم لازم دارند (`SorModel::$rootPermission`). حقوق و کارکنان به `accounting.payroll.view` و دارایی ثابت به `accounting.assets.view` وابسته‌اند.
 
@@ -82,6 +82,92 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - داده نمونه فقط با فرمان صریح محلی `SHELL_LOCAL_FIXTURE=1 php tools/local_native_domain_fixture.php add|remove <erpsmart_user_id>` ساخته یا حذف می‌شود. این فرمان هنگام درخواست اجرا نمی‌شود و سند دفتر، حرکت موجودی یا گردش خزانه نمی‌نویسد.
 - `BusinessIntelligenceDomain::shipmentCommitmentImpact` خطای SQL حالت `ONLY_FULL_GROUP_BY` را با `GROUP BY` رفع کرد.
 
+## Native forms and actions
+
+`SorReadResource::create/update/delete` به `SorWriter` و سپس `ShellFormDomain` می‌رسد. هر نوشتن این‌ها را لازم دارد: کاربر احرازشده، مجوز Spatie، مجوز نقش excel-dev کاربر نگاشت‌شده، شرکت فعال و فعال بودن ماژول در `ModuleRegistry`. ایجاد با `idempotency_key` در `shell_form_writes` یک‌بار انجام می‌شود. `SorModel` همچنان نوشتن Eloquent را رد می‌کند.
+
+| Entity | Operations | Service |
+|---|---|---|
+| parties, items, item-groups, acc-units, cost-centers, acc-projects, acc-warehouses | create, edit, soft archive | `MasterDataDomain::saveForm/archiveForm` |
+| sales-docs, purchase-docs, vouchers | draft create | `AiToolRegistry::createShellDraft` |
+| ar-receipts, ap-payments | draft create | `ArSettlementDomain::createDraftReceipt`, `ApSettlementDomain::createDraftPayment` |
+| production-boms, production-plans | create; BOM approve | `ProductionDomain` |
+| mf-production-orders | create | `ManufacturingExecutionDomain::createOrder` |
+| trade-cases | create | `TradeDomain::createCase` |
+| workflow-definitions, workflow-cases | create, steps, activate, retire, open case, decide | `WorkflowDomain` |
+| crm-opportunities, crm-activities, crm-party-contacts | create, move stage, complete | `CrmDomain` |
+| ai-proposals | create master-data proposal | `AiToolRegistry::storeProposal` |
+| work-companies | edit | `WorkbenchDomain` |
+| daily-plans, monthly-plans | create, edit, delete | `WorkbenchDomain` |
+| legacy-fields | create, edit, archive | `WorkbenchDomain` |
+| suite-* | create, edit, archive, review, cart to sales draft | `ErpSuiteDomain` |
+| ext-* | create, edit, archive, status transitions | `EnterpriseDomain` |
+
+- مقدار فیلد سفارشی فقط روی فرم‌های اطلاعات پایه و فقط برای ستون‌های `cf_` ثبت‌شده از همان مسیر ذخیره می‌شود. فیلدهای چندگزینه‌ای روی فرم بسته می‌مانند.
+- کلیدهای خارجی با `SorSelect` و `SorRelations` نام رکورد را نشان می‌دهند و گزینه‌ها به همان شرکت محدودند.
+- خروجی گرفتن، فیلتر و کارت‌های داشبورد (`SorRecentCard`) از همان کوئری محدود به شرکت استفاده می‌کنند.
+- `TenantScope` فقط برای `SorModel` روی اتصال `exceldev` کنار می‌رود، چون این جداول `tenant_id` ندارند و `shellCompany` آن‌ها را محدود می‌کند.
+- ثبت قطعی، حرکت موجودی، گردش خزانه و دفتر کل از فرم‌ها انجام نمی‌شود. `SHELL_EXECUTE_TOOLS` گسترش نیافت.
+
+### Read-only resources
+
+- fiscal-years, company-profiles, chart-accounts, cash-accounts: سرویس نوشتن اعتبارسنجی‌شده و مستقل از صفحه ریشه ندارند.
+- inventory-docs, inventory-receipts, inventory-reservations, stock-movements, sales-deliveries, vendor-bills, cash-transactions, acc-checks, mf-material-issues, mf-fg-receipts, mf-qc-events, mf-scrap-events, mf-work-ops: اثر موجودی، خزانه یا اجرای تولید دارند.
+- employees, payroll-runs, fixed-assets, period-closes, tax-submissions, acc-boms, acc-production-orders: نوشتن آن‌ها داخل ماژول صفحه ریشه است یا اثر مالی دارد.
+- trial-balance-lines, inventory-positions: گزارش محاسبه‌شده‌اند.
+- portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
+- trade-shipments, trade-costs, trade-milestones و جدول‌های سطر: روی جزئیات والد نمایش داده می‌شوند.
+- ai-conversations, ai-jobs, ai-rag-sources: فراداده دستیار.
+- enterprise events و event_attendees: نام جدول با `erp_ext_events` تداخل دارد و در دسترس نیست.
+
+## Root page mapping
+
+| Root page | ErpSmart owner |
+|---|---|
+| dashboard / calendar | `/workbench/calendar` |
+| companies | `/work-companies` (فقط شرکت فعال) |
+| systems | `/portal-systems` (فقط خواندنی، بدون رمز) |
+| monthly, daily | `/monthly-plans`, `/daily-plans` |
+| custom_fields | `/legacy-fields`؛ ستون‌های `cf_` در `/settings/fields` |
+| choices | `/workbench/choices` |
+| kanban | `/workbench/kanban` |
+| notes | ErpSmart Notes روی رکوردها؛ `/excel/notes` به `/contacts` می‌رود |
+| industrial | Accounting و MasterData (`/employees`, `/payroll-runs`, `/fixed-assets`) |
+| procurement, trading_cockpit | `/procurement` |
+| inventory | گروه انبار |
+| p2p | `/p2p-match` |
+| production, manufacturing_cockpit | `/manufacturing` و گروه تولید |
+| workflows | `/workflow-studio`, `/workflow-definitions`, `/workflow-cases` |
+| trade | `/trading`, `/trade-cases` |
+| crm | PartyCrm |
+| ai | Assistant |
+| modules | `/workbench/modules` |
+| phonebook | ErpSmart Contacts |
+| shares | `/workbench/shares` |
+| performance | `/workbench/performance` |
+| library | ErpSmart Documents |
+| access | ErpSmart Users (`/settings/users`) |
+| platform | ErpSmart Saas (`/settings/saas`) |
+| settings | ErpSmart Core settings |
+| ErpSuiteDomain | `suite-*` از `/workbench/enterprise`؛ خلاصه در `/operations-center` |
+| EnterpriseDomain | `ext-*` از `/workbench/enterprise` |
+| BusinessProfileDomain | `/workbench/profile` |
+| V4Module | notes, library, access, platform طبق ردیف‌های بالا |
+| V5Module | notes, phonebook, shares, performance و ردیف‌های شرکت/روزانه/ماهانه طبق ردیف‌های بالا |
+
+داده‌های قدیمی notes، phonebook و library ریشه به ErpSmart منتقل نشده‌اند. مدیریت اعضای نقش excel-dev و ساخت workspace ریشه همچنان روی ریشه است.
+
+## Navigation
+
+`SorNavigation` منو را در گروه‌های میزکار، اطلاعات پایه، حسابداری، انبار، فروش، خرید، خزانه، تولید، بازرگانی، گردش کار، ماژول‌های سازمانی، دستیار و مدیریت هسته می‌چیند. جدول‌های سطر در منو نیستند و از جزئیات والد باز می‌شوند.
+
+## Verification of the form slice
+
+- `tests/php_sor_form_writes_test.php`: PASS. ایجاد و ویرایش، تکرار idempotent، پیش‌نویس فروش بدون اثر دفتر و خزانه، رد بدون مجوز Spatie و ریشه، و رد دسترسی بین شرکت‌ها.
+- `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS.
+- `npm run build` در `erpsmart`: موفق.
+- مرورگر: منوی گروه‌بندی‌شده، ایجاد و ویرایش طرف‌حساب و کالا با انتخاب واحد، پیش‌نویس فروش، پیشنهاد → تأیید → اجرا و مشاهده رکورد نتیجه، تقویم میزکار، `/settings/ai` و redirectهای `/excel` و `/operations/snapshot`.
+
 ## Sidecar
 
-منوی کناری به `/excel/*` اشاره نمی‌کند. `/excel/:section?` فقط سازگاری است و به مسیر بومی redirect می‌شود. `/operations/snapshot` و `/operations/capabilities` هنوز خلاصه ریشه را نشان می‌دهند. `/operations/master|trial|proposals` به صفحه بومی می‌روند. بخش‌های `/excel/production|manufacturing|trade|trading|workflows|p2p|industrial|crm|costing|bi|ai` نیز به صفحه بومی redirect می‌شوند. کار جدید صفحه `/excel` اضافه نمی‌کند. `/settings/ai` و کشوی چت MainLayout می‌مانند.
+`ExcelDesk`, `OperationsDesk` و `ShellProposalInbox` حذف شدند. `/excel/:section?` و `/operations/:section?` فقط redirect هستند. `/operations/snapshot` به `/assistant/snapshot` و `/operations/capabilities` به `/assistant/capabilities` می‌رود. `/settings/ai` اکنون متعلق به ماژول Assistant است. کشوی چت MainLayout می‌ماند.

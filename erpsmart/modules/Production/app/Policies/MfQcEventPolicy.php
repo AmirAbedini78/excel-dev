@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class MfQcEventPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class MfQcEventPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, MfQcEvent::class, 'create');
     }
 
     public function update(User $user, MfQcEvent $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfQcEvent::class, 'update');
     }
 
     public function delete(User $user, MfQcEvent $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfQcEvent::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?MfQcEvent $record = null): bool

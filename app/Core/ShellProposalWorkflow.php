@@ -250,7 +250,7 @@ final class ShellProposalWorkflow
     private static function bindScope(array $scope): void
     {
         if (class_exists('Tenant')) {
-            Tenant::bindServiceContext((int) $scope['workspace_id'], array_values((array) $scope['permissions']));
+            Tenant::bindServiceContext((int) $scope['workspace_id'], array_values((array) $scope['permissions']), (int) ($scope['excel_user_id'] ?? 0));
         }
     }
 
@@ -310,6 +310,7 @@ final class ShellProposalWorkflow
                 'mutation' => false,
             ],
             'trace' => $st->fetchAll() ?: [],
+            'result' => json_decode((string) ($row['result_json'] ?? ''), true) ?: null,
             'approved_by' => $row['approved_by'] ?? null,
             'approved_at' => $row['approved_at'] ?? null,
             'rejected_by' => $row['rejected_by'] ?? null,

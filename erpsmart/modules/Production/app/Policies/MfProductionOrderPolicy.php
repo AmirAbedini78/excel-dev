@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class MfProductionOrderPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class MfProductionOrderPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, MfProductionOrder::class, 'create');
     }
 
     public function update(User $user, MfProductionOrder $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfProductionOrder::class, 'update');
     }
 
     public function delete(User $user, MfProductionOrder $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfProductionOrder::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?MfProductionOrder $record = null): bool

@@ -3,22 +3,94 @@
 namespace Modules\AiBridge\Resources;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Modules\AiBridge\Actions\SorAction;
+use Modules\AiBridge\Cards\SorRecentCard;
+use Modules\AiBridge\Fields\SorSelect;
 use Modules\AiBridge\Support\ShellCompanyScope;
+use Modules\AiBridge\Support\SorForms;
 use Modules\AiBridge\Support\SorModel;
+use Modules\AiBridge\Support\SorModules;
+use Modules\AiBridge\Support\SorRelations;
+use Modules\AiBridge\Support\SorWriter;
+use Modules\Core\Contracts\Resources\Exportable;
+use Modules\Core\Criteria\ExportRequestCriteria;
+use Modules\Core\Criteria\RequestCriteria;
+use Modules\Core\Facades\Fields;
 use Modules\Core\Facades\Innoclapps;
+use Modules\Core\Fields\CustomFieldFactory;
+use Modules\Core\Fields\Date;
+use Modules\Core\Fields\Field;
+use Modules\Core\Fields\FieldsCollection;
 use Modules\Core\Fields\Numeric;
+use Modules\Core\Fields\Text;
+use Modules\Core\Filters\Date as DateFilter;
+use Modules\Core\Filters\Select as SelectFilter;
+use Modules\Core\Filters\Text as TextFilter;
 use Modules\Core\Http\Requests\ResourceRequest;
+use Modules\Core\Models\CustomField;
+use Modules\Core\Models\Model;
 use Modules\Core\Resource\Resource;
 use Modules\Core\Table\Column;
 use Modules\Core\Table\Table;
 
-abstract class SorReadResource extends Resource
+/**
+ * SoR-backed ErpSmart resource.
+ * Reads go through the company-scoped SorModel. Writes go only through ShellFormDomain.
+ */
+abstract class SorReadResource extends Resource implements Exportable
 {
     protected static string $permission = 'ai.use';
 
     /** When set, ?parent_id= on the table request filters line rows to that parent document. */
     protected static string $parentFilterColumn = '';
+
+    /** Extra relation columns shown for documents that previously omitted them. */
+    private const EXTRA_RELATIONS = [
+        'acc_cash_transactions' => ['cash_account_id' => 'صندوق/بانک', 'party_id' => 'طرف حساب'],
+        'acc_checks' => ['party_id' => 'طرف حساب', 'cash_account_id' => 'صندوق/بانک'],
+        'acc_inventory_docs' => ['source_warehouse_id' => 'انبار مبدأ', 'target_warehouse_id' => 'انبار مقصد'],
+        'acc_inventory_receipts' => ['supplier_id' => 'تأمین‌کننده', 'purchase_doc_id' => 'سند خرید'],
+        'erp_p2p_vendor_bills' => ['supplier_id' => 'تأمین‌کننده'],
+        'erp_workflow_cases' => ['definition_id' => 'فرآیند'],
+        'acc_trade_cases' => ['supplier_id' => 'تأمین‌کننده'],
+        'acc_sales_deliveries' => ['warehouse_id' => 'انبار'],
+        'acc_production_orders' => ['bom_id' => 'BOM'],
+        'acc_accounts' => ['parent_id' => 'حساب والد'],
+        'acc_cash_accounts' => ['gl_account_id' => 'حساب معین'],
+    ];
+
+    private const DASHBOARD = ['acc_sales_docs', 'acc_purchase_docs', 'acc_vouchers', 'ai_action_proposals', 'monthly_plans', 'crm_opportunities'];
+
+    public static function tableName(): string
+    {
+        return (new static::$model)->getTable();
+    }
+
+    public static function viewPermission(): string
+    {
+        return static::$permission;
+    }
+
+    public static function isChild(): bool
+    {
+        return static::$parentFilterColumn !== '';
+    }
+
+    /** Report-style resources that share a writable table stay read-only. */
+    protected static bool $reportOnly = false;
+
+    public static function form(): ?array
+    {
+        if (static::$reportOnly || (static::$parentFilterColumn !== '' && static::tableName() !== 'erp_pos_cart_lines')) {
+            return null;
+        }
+
+        return SorForms::for(static::tableName());
+    }
 
     public function table(Builder $query, ResourceRequest $request, string $identifier): Table
     {
@@ -40,20 +112,33 @@ abstract class SorReadResource extends Resource
         return $query;
     }
 
+    public function exportQuery(ResourceRequest $request, ?FieldsCollection $fields = null): Builder
+    {
+        $query = $this->newQueryWithAuthorizedRecordsCriteria();
+        if (! $this->authorized($request)) {
+            $query->whereRaw('1 = 0');
+        }
+        $this->constrainSorQuery($query);
+
+        if ($request->filters) {
+            $query->criteria($this->createFiltersCriteria($request));
+        } elseif ($query->getModel()->usesTimestamps() || $request->input('date_range_field')) {
+            $query->criteria(new ExportRequestCriteria($request->input('period'), $request->input('date_range_field')));
+        }
+        if ($request->missing(RequestCriteria::ORDER_KEY)) {
+            $this->applyDefaultOrder($query, $request);
+        }
+        return $this->applyWith($query, $fields ?? $this->fieldsForExport());
+    }
+
     /**
      * Line tables without company_id inherit company scope from the parent document.
      */
     protected function constrainSorQuery(Builder $query): void
     {
         $model = $query->getModel();
-        if ($model instanceof SorModel && $model::companyScopeMode() === 'parent') {
-            ShellCompanyScope::constrainViaParent(
-                $query,
-                $model::companyParentTable(),
-                $model::companyParentKey()
-            );
-        } elseif ($model instanceof SorModel && $model::companyScopeMode() === 'nullable') {
-            ShellCompanyScope::constrainNullableCompany($query);
+        if ($model instanceof SorModel) {
+            $model::applyCompanyScope($query);
         } else {
             ShellCompanyScope::constrain($query);
         }
@@ -77,7 +162,7 @@ abstract class SorReadResource extends Resource
 
     public function jsonResource(): string
     {
-        return \Modules\Core\Resource\JsonResource::class;
+        return SorJsonResource::class;
     }
 
     public function registerPermissions(): void
@@ -97,11 +182,417 @@ abstract class SorReadResource extends Resource
         });
     }
 
+    protected function registerMenuItems(): void
+    {
+        // SoR entries are grouped by SorNavigation.
+    }
+
     protected function authorized(ResourceRequest $request): bool
     {
         $user = $request->user();
 
         return (bool) ($user?->isSuperAdmin() || $user?->can(static::$permission));
+    }
+
+    protected function registerFields(): void
+    {
+        Fields::group($this->name(), function () {
+            $resourceFields = $this->fields(app(ResourceRequest::class)->setResource($this->name()));
+            $form = static::form();
+            $custom = $this->customFields()->map(function (CustomField $field) use ($form) {
+                $instance = CustomFieldFactory::createInstance($field)->disableInlineEdit();
+                if (($form[0] ?? null) !== 'master' || $instance->isMultiOptionable()) {
+                    $instance->excludeFromCreate()->excludeFromUpdate();
+                }
+
+                return $instance;
+            })->all();
+
+            return array_merge($this->decorateFields($resourceFields, $form), $custom);
+        });
+    }
+
+    protected function decorateFields(array $fields, ?array $form): array
+    {
+        $table = static::tableName();
+        $spec = $form ? SorForms::spec($form) : [];
+        $canCreate = $form && SorForms::permission($form, 'create') !== null;
+        $canUpdate = $form && SorForms::permission($form, 'update') !== null;
+        $draft = ($form[0] ?? null) === 'draft';
+
+        $byName = [];
+        foreach ($fields as $field) {
+            $byName[$field->attribute] = $field;
+        }
+
+        $out = [];
+        foreach ($fields as $field) {
+            $name = $field->attribute;
+            if (isset($spec[$name])) {
+                $replacement = SorForms::field($name, $spec[$name]);
+                if ($field->label && ! $draft) {
+                    $replacement->label($field->label);
+                }
+                $replacement->primary($field->isPrimary());
+                $replacement->tapIndexColumnCallbacks = array_merge($field->tapIndexColumnCallbacks, $replacement->tapIndexColumnCallbacks);
+                $replacement->indexColumnCallback = $field->indexColumnCallback;
+                if (! $field->showOnIndex) {
+                    $replacement->hideFromIndex();
+                }
+                $field = $replacement;
+            } elseif ($target = SorRelations::targetFor($table, $name)) {
+                $replacement = SorSelect::make($name, $field->label)->relation($target);
+                $replacement->primary($field->isPrimary());
+                $replacement->tapIndexColumnCallbacks = array_merge($field->tapIndexColumnCallbacks, $replacement->tapIndexColumnCallbacks);
+                if (! $field->showOnIndex) {
+                    $replacement->hideFromIndex();
+                }
+                $field = $replacement;
+            }
+            $out[] = $field;
+        }
+
+        $extra = [];
+        foreach ($spec as $name => $def) {
+            if (isset($byName[$name])) {
+                continue;
+            }
+            $field = SorForms::field($name, $def);
+            if ($draft) {
+                $field->excludeFromExport()->excludeFromSettings()->searchable(false);
+                $field->excludeFromIndexQuery = true;
+                if ($def[0] === 'ref' && ($form[1] ?? '') !== 'master_proposal') {
+                    $field->excludeFromIndex();
+                    $field->excludeFromIndexQuery = false;
+                } else {
+                    $field->onlyOnCreate();
+                }
+            } else {
+                $field->onlyOnForms();
+            }
+            $extra[] = $field;
+        }
+        foreach (self::EXTRA_RELATIONS[$table] ?? [] as $name => $label) {
+            if (! isset($byName[$name]) && ! isset($spec[$name]) && ($target = SorRelations::targetFor($table, $name))) {
+                $extra[] = SorSelect::make($name, $label)->relation($target);
+            }
+        }
+
+        // Keep timestamps at the end.
+        $tail = [];
+        $head = [];
+        foreach ($out as $field) {
+            if (in_array($field->attribute, ['created_at', 'updated_at'], true)) {
+                $tail[] = $field;
+            } else {
+                $head[] = $field;
+            }
+        }
+        $out = array_merge($head, $extra, $tail);
+
+        if (($form[0] ?? null) === 'workbench' && ($scope = ShellCompanyScope::current())) {
+            foreach (\WorkbenchDomain::legacyFields($scope['workspace_id'], $form[1]) as $legacy) {
+                $key = $legacy['field_key'];
+                $options = array_values(array_filter(array_map('trim', preg_split('/[,،\n]/u', (string) $legacy['options']))));
+                $kind = match ($legacy['field_type']) {
+                    'date' => 'date',
+                    'select' => $options ? 'choice' : 'text',
+                    default => 'text',
+                };
+                $field = SorForms::field('legacy_'.$key, [$kind, $legacy['label'], ['options' => array_combine($options, $options) ?: []]]);
+                $field->resolveUsing(function ($model) use ($key) {
+                    $data = json_decode((string) $model->getAttribute('extra_json'), true);
+
+                    return is_array($data) ? ($data[$key] ?? null) : null;
+                });
+                $field->onlyOnForms()->excludeFromExport()->excludeFromSettings()->searchable(false);
+                $field->excludeFromIndexQuery = true;
+                $out[] = $field;
+            }
+        }
+
+        foreach ($out as $field) {
+            $name = $field->attribute;
+            $writable = isset($spec[$name]) || str_starts_with($name, 'legacy_');
+            $field->disableInlineEdit();
+            if (! $writable || ! $canCreate) {
+                $field->excludeFromCreate();
+            }
+            if (! $writable || ! $canUpdate || (($form[0] ?? '') === 'legacy_field' && in_array($name, ['field_key', 'entity_key'], true))) {
+                $field->excludeFromUpdate();
+            }
+            if ($writable && ! empty($spec[$name][2]['required'])) {
+                $field->creationRules(['required']);
+            }
+        }
+
+        return $out;
+    }
+
+    public function create(Model $model, ResourceRequest $request): Model
+    {
+        $id = $this->persist($model, $request, null);
+        $model->setAttribute($model->getKeyName(), $id);
+        $model->exists = true;
+        $model->syncOriginal();
+
+        return $model;
+    }
+
+    public function update(Model $model, ResourceRequest $request): Model
+    {
+        $this->persist($model, $request, (int) $model->getKey());
+        $model->syncOriginal();
+
+        return $model;
+    }
+
+    public function delete(Model $model, ResourceRequest $request): bool
+    {
+        $form = $this->authorizeWrite('delete', $request);
+        $id = (int) $model->getKey();
+        $revision = (int) ($request->input('revision') ?: $model->getAttribute('revision'));
+        SorWriter::run(function (int $wid, int $cid, int $uid) use ($form, $id, $revision) {
+            \ShellFormDomain::delete($form[0], $form[1], $wid, $cid, $uid, $id, $revision);
+
+            return ['id' => $id];
+        });
+
+        return true;
+    }
+
+    public function forceDelete(Model $model, ResourceRequest $request): void
+    {
+        abort(403);
+    }
+
+    public function restore(Model $model, ResourceRequest $request): void
+    {
+        abort(403);
+    }
+
+    private function authorizeWrite(string $verb, ResourceRequest $request): array
+    {
+        $form = static::form();
+        if ($form === null || ! $this->authorized($request) || ! SorWriter::allowed($form, $verb, $request->user())) {
+            abort(403, 'دسترسی لازم برای این عملیات وجود ندارد.');
+        }
+
+        return $form;
+    }
+
+    private function persist(Model $model, ResourceRequest $request, ?int $id): int
+    {
+        $form = $this->authorizeWrite($id === null ? 'create' : 'update', $request);
+        $spec = SorForms::spec($form);
+        $input = [];
+        $custom = [];
+        $extra = [];
+        $registered = $this->customFields()->pluck('field_id')->all();
+
+        foreach (array_keys($request->all()) as $key) {
+            if (str_starts_with((string) $key, 'cf_') && ! in_array($key, $registered, true)) {
+                throw ValidationException::withMessages([$key => 'فیلد سفارشی ثبت نشده است.']);
+            }
+        }
+
+        $scratch = clone $model;
+        foreach ($request->toFields() as $field) {
+            $name = $field->attribute;
+            $value = $request->input($field->requestAttribute());
+            if ($field->isCustomField()) {
+                if ($field->isMultiOptionable()) {
+                    continue;
+                }
+                $scratch->setAttribute($name, null);
+                $field->fill($scratch, $name, $request, $field->requestAttribute());
+                $custom[$name] = $scratch->getAttributes()[$name] ?? null;
+            } elseif (isset($spec[$name])) {
+                if ($form[0] === 'enterprise' && $spec[$name][0] !== 'text' && in_array($spec[$name][0], ['number', 'int'], true)
+                    && empty($spec[$name][2]['required']) && (float) $value === 0.0
+                    && ($id === null || $model->getAttribute($name) === null)) {
+                    $value = null;
+                }
+                $input[$name] = $value;
+            } elseif (str_starts_with($name, 'legacy_')) {
+                $extra[substr($name, 7)] = $value;
+            }
+        }
+        if ($form[0] === 'draft' && SorForms::lineSpec($form[1])) {
+            $input['lines'] = (array) $request->input('lines', []);
+        }
+        $key = (string) $request->input('idempotency_key', '');
+        $revision = (int) ($request->input('revision') ?: $model->getAttribute('revision'));
+
+        $out = SorWriter::run(fn (int $wid, int $cid, int $uid) => [
+            'id' => \ShellFormDomain::save($form[0], $form[1], $wid, $cid, $uid, $input, $id, $key, $custom, $registered, $extra, $revision),
+        ]);
+
+        return (int) $out['id'];
+    }
+
+    public function actions(ResourceRequest $request): array
+    {
+        $table = static::tableName();
+        $form = static::form();
+        $A = SorAction::class;
+        $record = $request instanceof \Modules\Core\Http\Requests\ActionRequest ? null : $this->for;
+        $status = $record?->getAttribute('status');
+        $when = fn (string ...$states) => $record === null || in_array($status, $states, true);
+
+        $actions = [];
+        if ($table === 'erp_production_boms' && $when('draft')) {
+            $actions[] = $A::domain('sor-bom-approve', 'تأیید BOM', 'bom.approve', 'production.manage', 'production');
+        }
+        if ($table === 'crm_activities' && $when('planned')) {
+            $actions[] = $A::domain('sor-crm-complete', 'تکمیل فعالیت', 'crm.complete', 'crm.manage', 'crm');
+        }
+        if ($table === 'crm_opportunities') {
+            $actions[] = $A::domain('sor-crm-move', 'تغییر مرحله', 'crm.move', 'crm.manage', 'crm')
+                ->with(['stage' => ['choice', 'مرحله', ['required' => true, 'options' => SorForms::crmStages()]]]);
+        }
+        if ($table === 'erp_workflow_definitions') {
+            if ($when('draft')) {
+                $users = [];
+                if (($scope = ShellCompanyScope::current()) && SorForms::boot()) {
+                    $users = array_column(\WorkflowDomain::activeUsers($scope['workspace_id']), 'name', 'id');
+                }
+                $actions[] = $A::domain('sor-wf-step', 'افزودن مرحله', 'workflow.step', 'workflow.manage', 'workflows')->with(array_filter([
+                    'title' => ['text', 'عنوان مرحله', ['required' => true]],
+                    'due_hours' => ['int', 'مهلت (ساعت)', ['required' => true, 'default' => 72]],
+                    'assignee_user_id' => $users ? ['choice', 'مسئول', ['options' => $users]] : null,
+                    'requires_note' => ['choice', 'توضیح الزامی', ['options' => ['0' => 'خیر', '1' => 'بله'], 'default' => '0']],
+                ]));
+                $actions[] = $A::domain('sor-wf-activate', 'فعال‌سازی', 'workflow.activate', 'workflow.manage', 'workflows');
+            }
+            if ($when('active')) {
+                $actions[] = $A::domain('sor-wf-open', 'ایجاد پرونده', 'workflow.open', 'workflow.manage', 'workflows')->with([
+                    'code' => ['text', 'کد پرونده', ['required' => true, 'help' => 'حروف لاتین، عدد، خط تیره']],
+                    'title' => ['text', 'عنوان', ['required' => true]],
+                    'description' => ['textarea', 'توضیحات', []],
+                ])->then(fn ($o) => '/workflow-cases/'.$o['id']);
+                $actions[] = $A::domain('sor-wf-retire', 'بازنشسته‌سازی', 'workflow.retire', 'workflow.manage', 'workflows');
+            }
+        }
+        if ($table === 'erp_workflow_cases' && $when('open')) {
+            foreach (['approve' => ['تأیید مرحله', 'workflow.approve'], 'reject' => ['رد', 'workflow.approve'], 'cancel' => ['لغو پرونده', 'workflow.manage']] as $d => [$label, $perm]) {
+                $actions[] = $A::domain('sor-wf-'.$d, $label, 'workflow.decide', $perm, 'workflows')
+                    ->fixed(['decision' => $d])->with(['note' => ['textarea', 'توضیح', ['required' => $d === 'reject']]]);
+            }
+        }
+        if (($form[0] ?? null) === 'suite') {
+            $def = \ErpSuiteDomain::spec($form[1]);
+            if (! empty($def['approval']) && $when('pending')) {
+                foreach (['approved' => 'تأیید', 'rejected' => 'رد'] as $d => $label) {
+                    $actions[] = $A::domain('sor-suite-'.$d, $label, 'suite.review', $def['approval'], $def['module'], $form[1])->fixed(['decision' => $d]);
+                }
+            }
+            if ($form[1] === 'carts' && $when('draft')) {
+                $actions[] = $A::domain('sor-suite-convert', 'تبدیل به پیش‌فاکتور پیش‌نویس', 'suite.convert', 'pos.manage', 'pos', 'carts', 'accounting.sales.manage')
+                    ->then(fn ($o) => '/sales-docs/'.$o['id']);
+            }
+        }
+        if (($form[0] ?? null) === 'enterprise') {
+            $group = \EnterpriseDomain::groupFor($form[1]);
+            $targets = $record ? \EnterpriseDomain::nextStatusesFor($form[1], (string) $status) : ['draft', 'active', 'submitted', 'approved', 'rejected', 'closed', 'cancelled'];
+            foreach ($targets as $target) {
+                $verb = in_array($target, ['approved', 'rejected'], true) ? 'approve' : 'manage';
+                $actions[] = $A::domain('sor-ext-'.$target, 'تغییر وضعیت به '.SorForms::choiceLabel($target), 'enterprise.transition', \EnterpriseDomain::permission($group, $verb), 'enterprise_'.$group, $form[1])
+                    ->fixed(['target' => $target])->with(['note' => ['textarea', 'شرح', ['required' => $target === 'rejected']]]);
+            }
+            if ($form[1] === 'vendor_offers' && $when('approved', 'active')) {
+                $actions[] = $A::domain('sor-ext-purchase', 'ایجاد سفارش خرید پیش‌نویس', 'enterprise.purchase', 'enterprise.commerce.manage', 'enterprise_commerce', 'vendor_offers', 'accounting.purchase.manage')
+                    ->then(fn ($o) => '/purchase-docs/'.$o['id']);
+            }
+        }
+
+        return $actions;
+    }
+
+    public function resolveFilters(ResourceRequest $request)
+    {
+        $filters = parent::resolveFilters($request);
+        $existing = $filters->pluck('field')->all();
+        foreach ($this->fieldsForIndex() as $field) {
+            $name = $field->attribute;
+            if (in_array($name, $existing, true) || $field->isCustomField() || $field->excludeFromIndexQuery) {
+                continue;
+            }
+            if ($field instanceof SorSelect) {
+                if ($field->relationTable) {
+                    $filters->push(SelectFilter::make($name, $field->label)->options(fn () => SorRelations::options($field->relationTable, $field->relationFilter === '1=0' ? '1=0' : '1=1')));
+                } elseif ($field->choices) {
+                    $opts = [];
+                    foreach ($field->choices as $v => $l) {
+                        $opts[] = ['value' => (string) $v, 'label' => (string) $l];
+                    }
+                    $filters->push(SelectFilter::make($name, $field->label)->options($opts));
+                }
+            } elseif (in_array($name, ['status', 'workflow_status', 'stage', 'doc_type'], true) && $field instanceof Text) {
+                $filters->push(TextFilter::make($name, $field->label));
+            } elseif ($field instanceof Date && ! in_array($name, ['created_at', 'updated_at'], true)) {
+                $filters->push(DateFilter::make($name, $field->label));
+            }
+        }
+
+        return $filters;
+    }
+
+    public function cards(): array
+    {
+        $table = static::tableName();
+        if (! in_array($table, self::DASHBOARD, true)) {
+            return [];
+        }
+        $class = static::class;
+
+        return [
+            (new SorRecentCard($class))->onlyOnDashboard()->canSee(fn () => Auth::check()
+                && (Auth::user()->isSuperAdmin() || Auth::user()->can(static::$permission))
+                && ShellCompanyScope::current() !== null),
+        ];
+    }
+
+    public function capabilities(): array
+    {
+        $form = static::form();
+        $user = Auth::user();
+        $view = (bool) ($user && ($user->isSuperAdmin() || $user->can(static::$permission)));
+        $caps = ['create' => false, 'update' => false, 'delete' => false, 'export' => $view, 'family' => $form[0] ?? null];
+        if ($form && $view && SorForms::boot()) {
+            foreach (['create', 'update', 'delete'] as $verb) {
+                $caps[$verb] = SorWriter::allowed($form, $verb, $user);
+            }
+            $module = \ShellFormDomain::module($form[0], $form[1]);
+            if (! SorModules::enabled($module)) {
+                $caps['disabled_module'] = SorModules::title($module);
+            }
+            $caps['entity'] = $form[1];
+            $caps['has_lines'] = $form[0] === 'draft' && SorForms::lineSpec($form[1]) !== [];
+        }
+
+        return $caps;
+    }
+
+    public function jsonSerialize(): array
+    {
+        return [
+            'name' => $this->name(),
+            'singularName' => $this->singularName(),
+            'label' => $this->label(),
+            'singularLabel' => $this->singularLabel(),
+            'icon' => static::$icon,
+            'detailPage' => $this->getDetailPage(),
+            'globallySearchable' => static::$globallySearchable,
+            'fieldsCustomizable' => static::$fieldsCustomizable,
+            'acceptsUniqueCustomFields' => false,
+            'hasDetailView' => static::$hasDetailView,
+            // Per-company capabilities are resolved by /aibridge/sor/{resource}/capabilities.
+            'authorizedToCreate' => false,
+            'authorizedToImport' => false,
+            'authorizedToExport' => Gate::allows('export', static::$model),
+            'usesSoftDeletes' => false,
+        ];
     }
 
     /**

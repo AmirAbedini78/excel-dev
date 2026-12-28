@@ -1,7 +1,57 @@
 import AiCopilotDrawer from './components/AiCopilotDrawer.vue'
-import ExcelDesk from './components/ExcelDesk.vue'
-import OperationsDesk from './components/OperationsDesk.vue'
-import SettingsAiBridge from './components/SettingsAiBridge.vue'
+import DomainSurface from './components/DomainSurface.vue'
+import { routeView } from './routeView'
+
+const excelTargets = {
+  master: '/parties',
+  accounting: '/trial-balance-lines',
+  inventory: '/inventory-positions',
+  sales: '/sales-docs',
+  treasury: '/cash-accounts',
+  purchasing: '/purchase-docs',
+  procurement: '/procurement',
+  trading_cockpit: '/procurement',
+  production: '/manufacturing',
+  manufacturing: '/manufacturing',
+  manufacturing_cockpit: '/manufacturing',
+  trade: '/trading',
+  trading: '/trading',
+  workflows: '/workflow-studio',
+  p2p: '/p2p-match',
+  industrial: '/employees',
+  crm: '/crm-opportunities',
+  costing: '/costing-reports',
+  bi: '/bi-reports',
+  ai: '/assistant',
+  proposals: '/ai-proposals',
+  agent: '/assistant',
+  dashboard: '/workbench/calendar',
+  calendar: '/workbench/calendar',
+  companies: '/work-companies',
+  systems: '/portal-systems',
+  monthly: '/monthly-plans',
+  daily: '/daily-plans',
+  custom_fields: '/legacy-fields',
+  choices: '/workbench/choices',
+  kanban: '/workbench/kanban',
+  notes: '/contacts',
+  modules: '/workbench/modules',
+  phonebook: '/contacts',
+  shares: '/workbench/shares',
+  performance: '/workbench/performance',
+  library: '/documents',
+  access: '/settings/users',
+  platform: '/settings/saas',
+  settings: '/settings',
+}
+
+const operationsTargets = {
+  snapshot: '/assistant/snapshot',
+  capabilities: '/assistant/capabilities',
+  master: '/parties',
+  trial: '/trial-balance-lines',
+  proposals: '/ai-proposals',
+}
 
 if (window.Innoclapps) {
   Innoclapps.booting(function (app, router) {
@@ -10,28 +60,35 @@ if (window.Innoclapps) {
     router.addRoute({
       path: '/excel/:section?',
       name: 'excel-desk',
-      component: ExcelDesk,
-      meta: {
-        title: 'اکسل',
-      },
+      redirect: to => excelTargets[to.params.section] || '/assistant',
     })
 
     router.addRoute({
       path: '/operations/:section?',
       name: 'operations-desk',
-      component: OperationsDesk,
-      meta: {
-        title: 'عملیات',
-      },
+      redirect: to => operationsTargets[to.params.section] || '/assistant/snapshot',
     })
 
-    router.addRoute('settings', {
-      path: 'ai',
-      name: 'settings-aibridge',
-      component: SettingsAiBridge,
-      meta: {
-        title: 'اتصال مدل',
-      },
+    router.addRoute({
+      path: '/procurement',
+      name: 'procurement',
+      component: routeView(DomainSurface, {
+        kind: 'procurement',
+        title: 'میز خرید و بازرگانی',
+        description: 'نمای خرید، دریافت کالا و تطبیق فاکتورهای تأمین‌کننده.',
+      }),
+      meta: { title: 'میز خرید و بازرگانی' },
+    })
+
+    router.addRoute({
+      path: '/operations-center',
+      name: 'operations-center',
+      component: routeView(DomainSurface, {
+        kind: 'operations',
+        title: 'مرکز عملیات',
+        description: 'خلاصه وضعیت ماژول‌های عملیاتی شرکت.',
+      }),
+      meta: { title: 'مرکز عملیات' },
     })
   })
 }

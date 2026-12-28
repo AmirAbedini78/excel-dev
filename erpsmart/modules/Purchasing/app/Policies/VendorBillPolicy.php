@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class VendorBillPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class VendorBillPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, VendorBill::class, 'create');
     }
 
     public function update(User $user, VendorBill $record): bool
     {
-        return false;
+        return $this->sorWrite($user, VendorBill::class, 'update');
     }
 
     public function delete(User $user, VendorBill $record): bool
     {
-        return false;
+        return $this->sorWrite($user, VendorBill::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?VendorBill $record = null): bool

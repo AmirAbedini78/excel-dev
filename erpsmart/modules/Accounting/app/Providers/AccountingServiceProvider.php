@@ -5,7 +5,6 @@ namespace Modules\Accounting\Providers;
 use Closure;
 use Modules\Core\Support\ModuleServiceProvider;
 
-use Modules\Core\Menu\MenuItem;
 
 class AccountingServiceProvider extends ModuleServiceProvider
 {
@@ -25,10 +24,7 @@ class AccountingServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [
-            MenuItem::make('گزارش بهای تمام‌شده', '/costing-reports')->icon('ChartSquareBar')->position(19),
-            MenuItem::make('گزارش هوش تجاری', '/bi-reports')->icon('ChartSquareBar')->position(19),
-        ];
+        return [];
     }
 
     public function boot(): void

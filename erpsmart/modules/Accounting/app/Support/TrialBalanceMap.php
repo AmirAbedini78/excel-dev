@@ -11,15 +11,19 @@ class TrialBalanceMap
     /** @var array<int, array<string, mixed>>|null */
     private static ?array $rows = null;
 
+    private static string $key = '';
+
     /**
      * @return array<int, array<string, mixed>>
      */
     public static function rows(): array
     {
-        if (self::$rows !== null) {
+        $key = ShellCompanyScope::key();
+        if (self::$rows !== null && self::$key === $key) {
             return self::$rows;
         }
 
+        self::$key = $key;
         self::$rows = [];
         $actor = ShellCompanyScope::actor();
         if ($actor === null) {

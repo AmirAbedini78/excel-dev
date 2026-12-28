@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class SalesDeliveryPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class SalesDeliveryPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, SalesDelivery::class, 'create');
     }
 
     public function update(User $user, SalesDelivery $record): bool
     {
-        return false;
+        return $this->sorWrite($user, SalesDelivery::class, 'update');
     }
 
     public function delete(User $user, SalesDelivery $record): bool
     {
-        return false;
+        return $this->sorWrite($user, SalesDelivery::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?SalesDelivery $record = null): bool

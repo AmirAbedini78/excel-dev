@@ -52,6 +52,7 @@ import '@/Production/app.js'
 import '@/Trade/app.js'
 import '@/Workflow/app.js'
 import '@/PartyCrm/app.js'
+import '@/Workbench/app.js'
 
 import 'unfonts.css'
 import '../css/app.css'

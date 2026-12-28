@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class AccUnitPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class AccUnitPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, AccUnit::class, 'create');
     }
 
     public function update(User $user, AccUnit $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AccUnit::class, 'update');
     }
 
     public function delete(User $user, AccUnit $record): bool
     {
-        return false;
+        return $this->sorWrite($user, AccUnit::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?AccUnit $record = null): bool

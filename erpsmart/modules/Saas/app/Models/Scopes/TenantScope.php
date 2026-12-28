@@ -15,6 +15,11 @@ class TenantScope implements Scope
      */
     public function apply(Builder $builder, Model $model): void
     {
+        // excel-dev SoR tables are isolated by the shell company scope and have no tenant_id.
+        if ($model->getConnectionName() === 'exceldev' && $model instanceof \Modules\AiBridge\Support\SorModel) {
+            return;
+        }
+
         $tenant = app()->has('tenant') ? app('tenant') : null;
 
         if (! $this->hasTenantColumn($model->getTable())) {

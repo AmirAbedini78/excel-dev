@@ -1,0 +1,251 @@
+<?php
+
+namespace Modules\AiBridge\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Modules\AiBridge\Resources\SorReadResource;
+use Modules\AiBridge\Support\ShellCompanyScope;
+use Modules\AiBridge\Support\SorForms;
+use Modules\AiBridge\Support\SorModules;
+use Modules\AiBridge\Support\SorRelations;
+use Modules\AiBridge\Support\SorWriter;
+use Modules\Core\Facades\Innoclapps;
+use RuntimeException;
+
+class SorController extends Controller
+{
+    private const PAGES = [
+        'calendar' => 'dashboard.view',
+        'kanban' => 'kanban.view',
+        'choices' => 'choices.manage',
+        'shares' => 'shares.view',
+        'performance' => 'cache.manage',
+        'modules' => 'settings.manage',
+        'profile' => 'accounting.view',
+    ];
+
+    public function capabilities(string $resource): JsonResponse
+    {
+        $r = $this->resource($resource);
+
+        return response()->json(['ok' => true] + $r->capabilities());
+    }
+
+    public function lines(string $resource): JsonResponse
+    {
+        $r = $this->resource($resource);
+        $form = $r::form();
+        abort_unless($form && $form[0] === 'draft' && SorWriter::allowed($form, 'create'), 403);
+        $fields = [];
+        foreach (SorForms::lineSpec($form[1]) as $name => [$kind, $label, $opts]) {
+            $fields[] = [
+                'attribute' => $name,
+                'kind' => $kind,
+                'label' => $label,
+                'required' => ! empty($opts['required']),
+                'default' => $opts['default'] ?? null,
+                'options' => $kind === 'ref' ? SorRelations::options($opts['table'], $opts['filter'] ?? null) : [],
+            ];
+        }
+
+        return response()->json(['ok' => true, 'fields' => $fields, 'minimum' => $form[1] === 'voucher' ? 2 : 1]);
+    }
+
+    public function page(string $page, Request $request): JsonResponse
+    {
+        if ($page === 'enterprise') {
+            abort_if(ShellCompanyScope::current() === null, 403, 'شرکت فعال انتخاب نشده است.');
+            abort_unless(SorForms::boot(), 503);
+
+            return response()->json(['ok' => true, 'groups' => $this->enterpriseGroups(), 'can' => false]);
+        }
+        $this->guard(self::PAGES[$page]);
+        $data = SorWriter::run(function (int $wid, int $cid, int $uid) use ($page, $request) {
+            \ShellFormSupport::assertScope($wid, $cid, $uid, self::PAGES[$page]);
+
+            return match ($page) {
+                'calendar' => \WorkbenchDomain::calendar($wid, $cid, (int) $request->query('year', 0), (int) $request->query('month', 0)),
+                'kanban' => ['columns' => \WorkbenchDomain::kanban($wid, $cid), 'statuses' => \WorkbenchDomain::kanbanStatuses()],
+                'choices' => ['sets' => \WorkbenchDomain::choiceSets($wid)],
+                'shares' => $this->shares($wid, $cid),
+                'performance' => $this->performance($wid),
+                'modules' => ['modules' => array_values(\ModuleRegistry::shellStates($wid)), 'can_toggle' => \ModuleRegistry::shellPlatformAdmin()],
+                'profile' => [
+                    'profile' => \BusinessProfileDomain::getCompanyProfile($wid, $cid),
+                    'profiles' => array_map(fn ($p) => $p['label_fa'], \BusinessProfileDomain::listProfiles()),
+                ],
+            };
+        });
+        if ($page === 'calendar') {
+            $visible = ['daily' => SorWriter::can('daily.view'), 'monthly' => SorWriter::can('monthly.view')];
+            foreach ($data['days'] as &$day) {
+                $day['events'] = array_values(array_filter($day['events'], fn ($e) => $visible[$e['source']] ?? false));
+            }
+            unset($day);
+        }
+        $data['can'] = match ($page) {
+            'kanban' => SorWriter::can('kanban.update'),
+            'shares' => SorWriter::can('shares.manage'),
+            'profile' => SorWriter::can('accounting.settings.manage'),
+            'modules' => ! empty($data['can_toggle']) && $request->user()->isSuperAdmin(),
+            default => true,
+        };
+
+        return response()->json(['ok' => true] + $data);
+    }
+
+    public function act(string $page, string $action, Request $request): JsonResponse
+    {
+        $permission = [
+            'kanban' => 'kanban.update',
+            'choices' => 'choices.manage',
+            'shares' => 'shares.manage',
+            'performance' => 'cache.manage',
+            'modules' => 'settings.manage',
+            'profile' => 'accounting.settings.manage',
+        ][$page];
+        $this->guard($permission);
+        if ($page === 'modules') {
+            abort_unless($request->user()->isSuperAdmin(), 403);
+        }
+        $in = $request->all();
+        SorWriter::run(function (int $wid, int $cid, int $uid) use ($page, $action, $permission, $in) {
+            \ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+            $id = (int) ($in['id'] ?? 0);
+            switch ("$page.$action") {
+                case 'kanban.move':
+                    \WorkbenchDomain::moveKanban($wid, $cid, $uid, $id, (string) ($in['status'] ?? ''));
+                    break;
+                case 'choices.add':
+                case 'choices.restore':
+                case 'choices.toggle':
+                case 'choices.up':
+                case 'choices.down':
+                    \WorkbenchDomain::manageChoice($wid, $cid, $uid, $action, $in);
+                    break;
+                case 'shares.code':
+                    \Sharing::workspaceCode($wid);
+                    break;
+                case 'shares.create':
+                    \Sharing::create((string) ($in['code'] ?? ''), [$cid], ! empty($in['daily']), ! empty($in['monthly']), ! empty($in['phonebook']), (int) ($in['target'] ?? 0));
+                    break;
+                case 'shares.revoke':
+                    $st = pdo()->prepare('SELECT 1 FROM workspace_company_shares WHERE id=? AND source_workspace_id=? AND company_id=?');
+                    $st->execute([$id, $wid, $cid]);
+                    if (! $st->fetchColumn()) {
+                        throw new RuntimeException('record_not_in_scope');
+                    }
+                    \Sharing::revoke($id);
+                    break;
+                case 'shares.reject':
+                    \Sharing::revokeIncoming($id);
+                    break;
+                case 'performance.clear':
+                    \RuntimeCache::clearWorkspace($wid);
+                    break;
+                case 'performance.warm':
+                    \RuntimeCache::warmWorkspace($wid);
+                    break;
+                case 'modules.toggle':
+                    \ModuleRegistry::setEnabled((string) ($in['key'] ?? ''), ! empty($in['enabled']), true);
+                    break;
+                case 'profile.save':
+                    \BusinessProfileDomain::setCompanyProfile($wid, $cid, $uid, (string) ($in['profile_code'] ?? ''), (string) ($in['display_currency'] ?? 'IRR'));
+                    break;
+                default:
+                    throw new RuntimeException('invalid_action');
+            }
+
+            return [];
+        });
+
+        return response()->json(['ok' => true]);
+    }
+
+    private function shares(int $wid, int $cid): array
+    {
+        $st = pdo()->prepare('SELECT share_code FROM workspaces WHERE id=?');
+        $st->execute([$wid]);
+        $out = [];
+        foreach (\Sharing::outgoing() as $s) {
+            if ((int) $s['company_id'] === $cid) {
+                $out[] = ['id' => (int) $s['id'], 'target' => $s['target_workspace_name'], 'daily' => (bool) $s['share_daily'], 'monthly' => (bool) $s['share_monthly'], 'phonebook' => (bool) $s['share_phonebook']];
+            }
+        }
+        $in = [];
+        foreach (\Sharing::incomingData() as $d) {
+            $s = $d['share'];
+            $in[] = [
+                'id' => (int) $s['id'], 'source' => $s['source_workspace_name'], 'company' => $s['company_name'],
+                'daily' => array_map(fn ($r) => ['date' => $r['plan_date'], 'title' => $r['work_description'], 'status' => $r['status']], array_slice($d['daily'], 0, 30)),
+                'monthly' => array_map(fn ($r) => ['date' => $r['legal_deadline'], 'title' => $r['work_type'], 'status' => $r['status']], array_slice($d['monthly'], 0, 30)),
+                'phonebook' => count($d['phonebook']),
+            ];
+        }
+
+        return [
+            'code' => (string) $st->fetchColumn(),
+            'targets' => array_map(fn ($t) => ['id' => (int) $t['id'], 'name' => $t['name']], \Sharing::availableTargets()),
+            'outgoing' => $out,
+            'incoming' => $in,
+        ];
+    }
+
+    private function performance(int $wid): array
+    {
+        $s = \RuntimeCache::stats($wid);
+
+        return [
+            'backend' => $s['backend'], 'entries' => $s['entries'], 'bytes' => $s['bytes'], 'expired' => $s['expired'],
+            'schema' => $s['schema']['version'] ?? null, 'opcache' => $s['opcache'], 'php' => $s['php'],
+        ];
+    }
+
+    private function enterpriseGroups(): array
+    {
+        $groups = [];
+        $states = SorModules::states();
+        $add = function (string $module, string $title, string $name, string $label, string $permission) use (&$groups, $states) {
+            if (! SorWriter::can($permission)) {
+                return;
+            }
+            $groups[$module] ??= ['key' => $module, 'title' => $title, 'enabled' => (bool) ($states[$module]['enabled'] ?? false), 'items' => []];
+            $groups[$module]['items'][] = ['path' => '/'.$name, 'label' => $label];
+        };
+        foreach (Innoclapps::registeredResources() as $r) {
+            if (! $r instanceof SorReadResource) {
+                continue;
+            }
+            $form = $r::form();
+            if ($r::isChild()) {
+                continue;
+            }
+            if (($form[0] ?? null) === 'suite') {
+                $m = \ErpSuiteDomain::spec($form[1])['module'];
+                $add($m, $states[$m]['title'] ?? $m, $r::name(), $r::label(), $r::viewPermission());
+            } elseif (($form[0] ?? null) === 'enterprise') {
+                $g = \EnterpriseDomain::groupFor($form[1]);
+                $add('enterprise_'.$g, \EnterpriseDomain::groups()[$g]['title'], $r::name(), $r::label(), $r::viewPermission());
+            }
+        }
+
+        return array_values($groups);
+    }
+
+    private function guard(string $permission): void
+    {
+        abort_if(ShellCompanyScope::current() === null, 403, 'شرکت فعال انتخاب نشده است.');
+        abort_unless(SorWriter::can($permission), 403, 'دسترسی لازم برای این بخش وجود ندارد.');
+    }
+
+    private function resource(string $name): SorReadResource
+    {
+        $r = Innoclapps::resourceByName($name);
+        abort_unless($r instanceof SorReadResource, 404);
+        $this->authorize('viewAny', $r::$model);
+
+        return $r;
+    }
+}

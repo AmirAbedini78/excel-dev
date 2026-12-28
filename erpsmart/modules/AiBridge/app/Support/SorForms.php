@@ -1,0 +1,379 @@
+<?php
+
+namespace Modules\AiBridge\Support;
+
+use Modules\AiBridge\Fields\SorSelect;
+use Modules\AiBridge\Services\RootAppGateway;
+use Modules\Core\Fields\Date;
+use Modules\Core\Fields\Field;
+use Modules\Core\Fields\Numeric;
+use Modules\Core\Fields\Text;
+use Modules\Core\Fields\Textarea;
+use Throwable;
+
+/**
+ * Maps SoR tables onto ShellFormDomain write families and builds ErpSmart form fields.
+ */
+class SorForms
+{
+    /** table => [family, entity] */
+    public const TABLES = [
+        'acc_parties' => ['master', 'parties'],
+        'acc_items' => ['master', 'items'],
+        'acc_item_groups' => ['master', 'item_groups'],
+        'acc_units' => ['master', 'units'],
+        'acc_cost_centers' => ['master', 'cost_centers'],
+        'acc_projects' => ['master', 'projects'],
+        'acc_warehouses' => ['master', 'warehouses'],
+        'acc_sales_docs' => ['draft', 'sales'],
+        'acc_purchase_docs' => ['draft', 'purchase'],
+        'acc_vouchers' => ['draft', 'voucher'],
+        'erp_ar_receipts' => ['draft', 'ar_receipt'],
+        'erp_ap_payments' => ['draft', 'ap_payment'],
+        'erp_production_boms' => ['draft', 'bom'],
+        'erp_production_plans' => ['draft', 'plan'],
+        'erp_mf_production_orders' => ['draft', 'mf_order'],
+        'acc_trade_cases' => ['draft', 'trade_case'],
+        'erp_workflow_definitions' => ['draft', 'workflow'],
+        'crm_opportunities' => ['draft', 'crm_opportunity'],
+        'crm_activities' => ['draft', 'crm_activity'],
+        'crm_party_contacts' => ['draft', 'crm_contact'],
+        'ai_action_proposals' => ['draft', 'master_proposal'],
+        'companies' => ['workbench', 'companies'],
+        'daily_plans' => ['workbench', 'daily_plans'],
+        'monthly_plans' => ['workbench', 'monthly_plans'],
+        'custom_fields' => ['legacy_field', 'custom_fields'],
+    ];
+
+    public static function boot(): bool
+    {
+        try {
+            app(RootAppGateway::class)->kernel();
+
+            return class_exists('ShellFormDomain');
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    public static function for(string $table): ?array
+    {
+        if (isset(self::TABLES[$table])) {
+            return self::TABLES[$table];
+        }
+        if (! str_starts_with($table, 'erp_') || ! self::boot()) {
+            return null;
+        }
+        foreach (\ErpSuiteDomain::entities() as $key => $def) {
+            if ($def['table'] === $table && empty($def['canonical'])) {
+                return ['suite', $key];
+            }
+        }
+        foreach (\EnterpriseDomain::records() as $key => $def) {
+            if ($def['table'] === $table && ! in_array($key, \ShellFormDomain::UNAVAILABLE_ENTERPRISE, true)) {
+                return ['enterprise', $key];
+            }
+        }
+
+        return null;
+    }
+
+    public static function permission(array $form, string $verb): ?string
+    {
+        return self::boot() ? \ShellFormDomain::permission($form[0], $form[1], $verb) : null;
+    }
+
+    public static function moduleEnabled(array $form): bool
+    {
+        $module = \ShellFormDomain::module($form[0], $form[1]);
+
+        return SorModules::enabled($module);
+    }
+
+    public static function spec(array $form): array
+    {
+        if (! self::boot()) {
+            return [];
+        }
+        [$family, $entity] = $form;
+
+        $spec = match ($family) {
+            'master' => \MasterDataDomain::formSpec($entity)['fields'],
+            'draft' => self::draftSpec($entity),
+            'workbench' => self::workbenchSpec($entity),
+            'legacy_field' => \WorkbenchDomain::legacyFieldSpec(),
+            'suite' => self::domainSpec(\ErpSuiteDomain::spec($entity)['fields'], false),
+            'enterprise' => [
+                'code' => ['text', 'کد', ['required' => true, 'max' => 70]],
+                'title' => ['text', 'عنوان', ['required' => true, 'max' => 190]],
+            ] + self::domainSpec(\EnterpriseDomain::spec($entity)['fields'], true),
+            default => [],
+        };
+        if (in_array($family, ['master', 'legacy_field'], true)) {
+            foreach ($spec as $name => $def) {
+                if ($def[0] === 'choice') {
+                    $spec[$name][2]['preselect'] = true;
+                }
+            }
+        }
+
+        return $spec;
+    }
+
+    public static function field(string $name, array $spec): Field
+    {
+        [$kind, $label, $opts] = $spec;
+        $field = match ($kind) {
+            'textarea' => Textarea::make($name, $label),
+            'number', 'int' => Numeric::make($name, $label)->precision($kind === 'int' ? 0 : 4),
+            'date' => Date::make($name, $label),
+            'choice' => SorSelect::make($name, $label)->choices($opts['options']),
+            'ref' => SorSelect::make($name, $label)->relation($opts['table'], $opts['filter'] ?? null),
+            default => Text::make($name, $label),
+        };
+        if (! empty($opts['required'])) {
+            $field->required();
+        }
+        if (isset($opts['default'])) {
+            $field->withDefaultValue($opts['default']);
+        } elseif ($kind === 'choice' && (! empty($opts['required']) || ! empty($opts['preselect']))) {
+            $field->withDefaultValue((string) array_key_first($opts['options']));
+        }
+        if (! empty($opts['help'])) {
+            $field->help($opts['help']);
+        }
+
+        return $field->disableInlineEdit();
+    }
+
+    private static function workbenchSpec(string $entity): array
+    {
+        $fields = \WorkbenchDomain::spec($entity)['fields'];
+        $scope = ShellCompanyScope::current();
+        if (! $scope) {
+            return $fields;
+        }
+        $sets = [];
+        foreach (\WorkbenchDomain::choiceSets($scope['workspace_id']) as $set) {
+            $values = array_column(array_filter($set['values'], fn ($v) => $v['active']), 'value');
+            $sets[$set['key']] = $values ?: $set['defaults'];
+        }
+        foreach ($fields as $name => [$kind, $label, $opts]) {
+            $values = $sets[$opts['choices'] ?? ''] ?? [];
+            if ($values) {
+                $fields[$name] = ['choice', $label, $opts + ['options' => array_combine($values, $values), 'keep' => true]];
+            }
+        }
+
+        return $fields;
+    }
+
+    private static function domainSpec(array $fields, bool $enterprise): array
+    {
+        $suiteRefs = [
+            'employees' => 'erp_employees', 'projects' => 'acc_projects', 'tasks' => 'erp_project_tasks',
+            'registers' => 'erp_pos_registers', 'carts' => 'erp_pos_carts', 'warehouses' => 'acc_warehouses',
+            'parties' => 'acc_parties', 'items' => 'acc_items',
+        ];
+        $out = [];
+        foreach ($fields as $name => $meta) {
+            $opts = ['required' => ! empty($meta['required'])];
+            $kind = match ($meta['type']) {
+                'memo' => 'textarea',
+                'date' => 'date',
+                'money', 'qty', 'percent', 'hours', 'quantity', 'estimate' => 'number',
+                'int', 'months' => 'int',
+                'choice', 'select' => 'choice',
+                'ref' => 'ref',
+                default => 'text',
+            };
+            if ($meta['type'] === 'code') {
+                $opts['help'] = 'حروف لاتین، عدد، خط تیره';
+            }
+            if ($kind === 'choice') {
+                $opts['options'] = $meta['choices'];
+            }
+            if ($kind === 'ref') {
+                if ($enterprise) {
+                    [$table, , $state, $permission] = \EnterpriseDomain::refDef($meta['ref']);
+                    $opts['table'] = $table;
+                    $opts['filter'] = ShellCompanyScope::rootCan($permission)
+                        ? ($state === 'active' ? 'active=1' : ($state === 'available' ? '1=1' : 'is_archived=0'))
+                        : '1=0';
+                } else {
+                    $opts['table'] = $suiteRefs[$meta['ref']];
+                }
+            }
+            $out[$name] = [$kind, $meta['label'], $opts];
+        }
+
+        return $out;
+    }
+
+    public static function choiceLabel(string $value): string
+    {
+        return [
+            'active' => 'فعال', 'inactive' => 'غیرفعال', 'draft' => 'پیش‌نویس', 'open' => 'باز',
+            'closed' => 'بسته', 'done' => 'انجام‌شده', 'completed' => 'تکمیل‌شده', 'cancelled' => 'لغوشده',
+            'pending' => 'در انتظار', 'approved' => 'تأییدشده', 'rejected' => 'ردشده', 'planned' => 'برنامه‌ریزی‌شده',
+            'in_progress' => 'در حال انجام', 'low' => 'کم', 'medium' => 'متوسط', 'normal' => 'عادی',
+            'high' => 'زیاد', 'urgent' => 'فوری', 'present' => 'حاضر', 'absent' => 'غایب', 'remote' => 'دورکاری',
+            'annual' => 'استحقاقی', 'sick' => 'استعلاجی', 'unpaid' => 'بدون حقوق', 'resolved' => 'حل‌شده',
+            'todo' => 'برای انجام', 'blocked' => 'مسدود', 'on_hold' => 'متوقف', 'submitted' => 'ارسال‌شده',
+            'retired' => 'بازنشسته', 'disposed' => 'واگذارشده', 'maintenance' => 'تعمیرات', 'converted' => 'تبدیل‌شده',
+        ][$value] ?? $value;
+    }
+
+    public static function lineSpec(string $kind): array
+    {
+        return match ($kind) {
+            'sales', 'purchase' => array_filter([
+                'item_id' => ['ref', 'کالا', ['table' => 'acc_items', 'required' => true]],
+                'quantity' => ['number', 'مقدار', ['required' => true, 'default' => 1]],
+                'unit_price' => ['number', 'فی', ['default' => 0]],
+                'discount_amount' => ['number', 'تخفیف', ['default' => 0]],
+                'tax_percent' => $kind === 'sales' ? ['number', 'درصد مالیات', ['default' => 0]] : null,
+            ]),
+            'voucher' => [
+                'account_id' => ['ref', 'حساب', ['table' => 'acc_accounts', 'required' => true]],
+                'party_id' => ['ref', 'طرف حساب', ['table' => 'acc_parties']],
+                'debit' => ['number', 'بدهکار', ['default' => 0]],
+                'credit' => ['number', 'بستانکار', ['default' => 0]],
+                'description' => ['text', 'شرح ردیف', []],
+            ],
+            'bom' => [
+                'component_item_id' => ['ref', 'جزء', ['table' => 'acc_items', 'required' => true]],
+                'quantity_per' => ['number', 'مصرف', ['required' => true, 'default' => 1]],
+                'scrap_percent' => ['number', 'درصد ضایعات', ['default' => 0]],
+            ],
+            default => [],
+        };
+    }
+
+    private static function draftSpec(string $kind): array
+    {
+        $today = ['required' => true, 'default' => now()->toDateString()];
+        $party = fn (string $label, ?string $type = null) => ['ref', $label, array_filter([
+            'table' => 'acc_parties', 'required' => true,
+            'filter' => $type ? "active=1 AND party_type IN ('$type','both')" : null,
+        ])];
+        $notes = ['textarea', 'توضیحات', []];
+        $cash = ['ref', 'صندوق/بانک', ['table' => 'acc_cash_accounts', 'required' => true]];
+        $bom = ['ref', 'BOM تأییدشده', ['table' => 'erp_production_boms', 'filter' => "status='approved'", 'required' => true]];
+        $wh = fn (string $label) => ['ref', $label, ['table' => 'acc_warehouses', 'required' => true]];
+        $amount = ['number', 'مبلغ', ['required' => true]];
+
+        return match ($kind) {
+            'sales' => [
+                'party_id' => $party('مشتری', 'customer'),
+                'document_date' => ['date', 'تاریخ', $today],
+                'due_date' => ['date', 'سررسید', []],
+                'notes' => $notes,
+            ],
+            'purchase' => [
+                'party_id' => $party('تأمین‌کننده', 'supplier'),
+                'document_date' => ['date', 'تاریخ', $today],
+                'doc_type' => ['choice', 'نوع سند', ['required' => true, 'options' => ['purchase_invoice_goods' => 'فاکتور خرید کالا', 'purchase_invoice_service' => 'فاکتور خرید خدمات']]],
+                'notes' => $notes,
+            ],
+            'voucher' => [
+                'voucher_date' => ['date', 'تاریخ', $today],
+                'description' => ['textarea', 'شرح', []],
+            ],
+            'ar_receipt' => [
+                'party_id' => $party('مشتری', 'customer'),
+                'cash_account_id' => $cash,
+                'payment_method' => ['choice', 'روش پرداخت', ['required' => true, 'options' => ['cash' => 'نقد', 'bank_transfer' => 'انتقال بانکی', 'pos' => 'کارتخوان']]],
+                'receipt_date' => ['date', 'تاریخ', $today],
+                'amount' => $amount,
+                'description' => ['text', 'شرح', []],
+            ],
+            'ap_payment' => [
+                'party_id' => $party('تأمین‌کننده', 'supplier'),
+                'cash_account_id' => $cash,
+                'payment_method' => ['choice', 'روش پرداخت', ['required' => true, 'options' => ['cash' => 'نقد', 'bank_transfer' => 'انتقال بانکی']]],
+                'payment_date' => ['date', 'تاریخ', $today],
+                'amount' => $amount,
+                'description' => ['text', 'شرح', []],
+            ],
+            'bom' => [
+                'code' => ['text', 'کد BOM', ['required' => true, 'help' => 'حروف لاتین، عدد، خط تیره']],
+                'output_item_id' => ['ref', 'محصول', ['table' => 'acc_items', 'required' => true]],
+                'output_qty' => ['number', 'مقدار خروجی', ['required' => true, 'default' => 1]],
+                'notes' => $notes,
+            ],
+            'plan' => [
+                'bom_id' => $bom,
+                'warehouse_id' => $wh('انبار'),
+                'planned_qty' => ['number', 'مقدار برنامه', ['required' => true, 'default' => 1]],
+                'target_date' => ['date', 'تاریخ هدف', []],
+                'notes' => $notes,
+            ],
+            'mf_order' => [
+                'bom_id' => $bom,
+                'raw_warehouse_id' => $wh('انبار مواد'),
+                'fg_warehouse_id' => $wh('انبار محصول'),
+                'planned_qty' => ['number', 'مقدار برنامه', ['required' => true, 'default' => 1]],
+                'order_no' => ['text', 'شماره سفارش', ['help' => 'خالی = خودکار']],
+                'notes' => $notes,
+            ],
+            'trade_case' => [
+                'purchase_doc_id' => ['ref', 'سند خرید', ['table' => 'acc_purchase_docs', 'required' => true, 'filter' => "doc_type IN ('purchase_order_goods','purchase_invoice_goods') AND workflow_status<>'void'"]],
+                'incoterm' => ['choice', 'اینکوترمز', ['required' => true, 'options' => array_combine($i = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP'], $i)]],
+                'currency_code' => ['text', 'ارز', ['required' => true, 'default' => 'IRR']],
+                'fx_rate_to_irr' => ['number', 'نرخ تبدیل به ریال', ['help' => 'برای ارز غیرریالی الزامی است']],
+                'proforma_no' => ['text', 'شماره پیش‌فاکتور', []],
+                'proforma_date' => ['date', 'تاریخ پیش‌فاکتور', []],
+                'origin_country' => ['text', 'کشور مبدأ', []],
+                'destination_country' => ['text', 'کشور مقصد', []],
+                'notes' => $notes,
+            ],
+            'workflow' => [
+                'code' => ['text', 'کد', ['required' => true, 'help' => 'حروف لاتین، عدد، خط تیره']],
+                'title' => ['text', 'عنوان', ['required' => true]],
+                'category' => ['text', 'دسته', ['default' => 'other', 'help' => 'حروف کوچک لاتین']],
+                'template_key' => ['choice', 'قالب', ['options' => array_map(fn ($t) => $t[0], \WorkflowDomain::templates())]],
+                'description' => ['textarea', 'توضیحات', []],
+            ],
+            'crm_opportunity' => [
+                'party_id' => $party('طرف حساب'),
+                'title' => ['text', 'عنوان', ['required' => true]],
+                'stage' => ['choice', 'مرحله', ['required' => true, 'options' => self::crmStages()]],
+                'amount_irr' => ['number', 'مبلغ (ریال)', ['default' => 0]],
+                'probability' => ['int', 'احتمال (%)', ['default' => 10]],
+                'expected_close_date' => ['date', 'تاریخ پیش‌بینی', []],
+                'notes' => $notes,
+            ],
+            'crm_activity' => [
+                'party_id' => $party('طرف حساب'),
+                'activity_type' => ['choice', 'نوع', ['required' => true, 'options' => ['call' => 'تماس', 'meeting' => 'جلسه', 'email' => 'ایمیل', 'message' => 'پیام', 'task' => 'وظیفه', 'note' => 'یادداشت']]],
+                'subject' => ['text', 'موضوع', ['required' => true]],
+                'activity_date' => ['date', 'تاریخ', $today],
+                'due_date' => ['date', 'سررسید', []],
+                'notes' => $notes,
+            ],
+            'crm_contact' => [
+                'party_id' => $party('طرف حساب'),
+                'full_name' => ['text', 'نام', ['required' => true]],
+                'job_title' => ['text', 'سمت', []],
+                'mobile' => ['text', 'موبایل', []],
+                'phone' => ['text', 'تلفن', []],
+                'email' => ['text', 'ایمیل', []],
+                'notes' => $notes,
+            ],
+            'master_proposal' => [
+                'entity' => ['choice', 'نوع', ['required' => true, 'options' => ['customer' => 'مشتری', 'supplier' => 'تأمین‌کننده', 'product' => 'کالا']]],
+                'name' => ['text', 'نام', ['required' => true]],
+                'code' => ['text', 'کد', ['help' => 'برای کالا الزامی است']],
+                'mobile' => ['text', 'موبایل', []],
+                'note' => ['textarea', 'یادداشت', []],
+            ],
+            default => [],
+        };
+    }
+
+    public static function crmStages(): array
+    {
+        return ['qualification' => 'ارزیابی', 'proposal' => 'پیشنهاد', 'negotiation' => 'مذاکره', 'won' => 'موفق', 'lost' => 'ناموفق'];
+    }
+}

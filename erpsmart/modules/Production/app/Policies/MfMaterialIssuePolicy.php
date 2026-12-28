@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class MfMaterialIssuePolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class MfMaterialIssuePolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, MfMaterialIssue::class, 'create');
     }
 
     public function update(User $user, MfMaterialIssue $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfMaterialIssue::class, 'update');
     }
 
     public function delete(User $user, MfMaterialIssue $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfMaterialIssue::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?MfMaterialIssue $record = null): bool

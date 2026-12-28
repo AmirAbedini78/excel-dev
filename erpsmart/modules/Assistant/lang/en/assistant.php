@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'settings_title' => 'Artificial intelligence',
     'aiproposal' => ['plural' => 'صندوق پیشنهاد', 'singular' => 'پیشنهاد'],
     'aiconversation' => ['plural' => 'گفتگوهای دستیار', 'singular' => 'گفتگوی دستیار'],
     'aijob' => ['plural' => 'کارهای دستیار', 'singular' => 'کار دستیار'],

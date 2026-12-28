@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class PartyPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class PartyPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, Party::class, 'create');
     }
 
     public function update(User $user, Party $record): bool
     {
-        return false;
+        return $this->sorWrite($user, Party::class, 'update');
     }
 
     public function delete(User $user, Party $record): bool
     {
-        return false;
+        return $this->sorWrite($user, Party::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?Party $record = null): bool

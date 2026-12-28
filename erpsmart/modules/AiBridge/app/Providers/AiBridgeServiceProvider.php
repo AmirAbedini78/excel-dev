@@ -3,14 +3,14 @@
 namespace Modules\AiBridge\Providers;
 
 use Closure;
+use Modules\AiBridge\Support\SorNavigation;
+use Modules\AiBridge\Support\SorPermissions;
 use Modules\Core\Facades\Innoclapps;
-use Modules\Core\Facades\SettingsMenu;
-use Modules\Core\Settings\SettingsMenuItem;
 use Modules\Core\Support\ModuleServiceProvider;
 
 /**
- * ErpSmart shell module for excel-dev AI bridge (read-only vertical slice).
- * Mutations / proposal execution remain on excel-dev SoR.
+ * ErpSmart shell adapter for the excel-dev SoR.
+ * Writes go through excel-dev domain services.
  */
 class AiBridgeServiceProvider extends ModuleServiceProvider
 {
@@ -34,7 +34,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
                     'ai.use' => 'استفاده از دستیار و صندوق پیشنهاد',
                     'ai.actions.approve' => 'تأیید و رد پیشنهاد',
                     'accounting.master.view' => 'مشاهده اطلاعات پایه',
-                    'accounting.master.manage' => 'اجرای پیشنهاد اطلاعات پایه',
+                    'accounting.master.manage' => 'مدیریت اطلاعات پایه و اجرای پیشنهاد آن',
                     'accounting.view' => 'مشاهده حسابداری و خزانه',
                     'accounting.reports.view' => 'مشاهده گزارش‌های حسابداری',
                     'inventory.view' => 'مشاهده انبار و موجودی',
@@ -44,7 +44,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
                     'trade.view' => 'مشاهده بازرگانی و لجستیک',
                     'workflow.view' => 'مشاهده استودیو فرآیند',
                     'crm.view' => 'مشاهده فرصت‌های طرف‌حساب',
-                ];
+                ] + SorPermissions::all();
 
                 foreach ($permissions as $name => $label) {
                     $manager->view($name, ['as' => $label, 'permissions' => [$name => $label]]);
@@ -55,19 +55,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [];
-    }
-
-    protected function registerSettingsMenuItems(): void
-    {
-        SettingsMenu::register(function () {
-            return [
-                SettingsMenuItem::make('aibridge', __('aibridge::aibridge.settings_title'))
-                    ->path('/settings/ai')
-                    ->icon('Sparkles')
-                    ->order(55),
-            ];
-        });
+        return SorNavigation::items();
     }
 
     protected function scriptData(): Closure|array

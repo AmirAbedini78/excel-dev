@@ -297,6 +297,163 @@ final class MasterDataDomain
         }
     }
 
+    /**
+     * Interactive form entities. Mirrors AccountingIndustrialModule::saveMaster rules.
+     * Field spec: [kind, label, options]
+     */
+    public static function formEntities(): array
+    {
+        $code = static fn (bool $required, int $len = 80) => ['text', 'کد', ['max' => $len, 'required' => $required]];
+        $name = static fn (string $label, int $len = 190) => ['text', $label, ['max' => $len, 'required' => true]];
+        $text = static fn (string $label, int $len) => ['text', $label, ['max' => $len]];
+        $money = static fn (string $label) => ['number', $label, []];
+
+        return [
+            'parties' => ['table' => 'acc_parties', 'fields' => [
+                'code' => $code(false),
+                'name' => $name('نام طرف حساب'),
+                'party_type' => ['choice', 'نوع', ['options' => ['both' => 'هر دو', 'customer' => 'مشتری', 'supplier' => 'تأمین‌کننده']]],
+                'national_id' => $text('شناسه ملی', 40),
+                'economic_code' => $text('کد اقتصادی', 80),
+                'registration_no' => $text('شماره ثبت', 80),
+                'mobile' => $text('موبایل', 80),
+                'phone' => $text('تلفن', 80),
+                'email' => $text('ایمیل', 190),
+                'credit_limit' => $money('سقف اعتبار'),
+                'address' => ['textarea', 'آدرس', ['max' => 1000]],
+            ]],
+            'items' => ['table' => 'acc_items', 'fields' => [
+                'code' => $code(true, 100),
+                'name' => $name('نام کالا/خدمت', 255),
+                'item_type' => ['choice', 'نوع', ['options' => ['material' => 'مواد اولیه', 'product' => 'محصول', 'goods' => 'کالا', 'service' => 'خدمت', 'wip' => 'در جریان ساخت']]],
+                'group_id' => ['ref', 'گروه کالا', ['table' => 'acc_item_groups']],
+                'base_unit_id' => ['ref', 'واحد اصلی', ['table' => 'acc_units']],
+                'taxpayer_goods_id' => $text('شناسه مودیان', 80),
+                'barcode' => $text('بارکد', 120),
+                'purchase_price_1' => $money('قیمت خرید ۱'),
+                'purchase_price_2' => $money('قیمت خرید ۲'),
+                'purchase_price_3' => $money('قیمت خرید ۳'),
+                'min_stock' => $money('حداقل موجودی'),
+                'max_stock' => $money('حداکثر موجودی'),
+            ]],
+            'item_groups' => ['table' => 'acc_item_groups', 'fields' => [
+                'code' => $code(false),
+                'name' => $name('نام گروه'),
+                'parent_id' => ['ref', 'گروه والد', ['table' => 'acc_item_groups']],
+            ]],
+            'units' => ['table' => 'acc_units', 'fields' => [
+                'code' => $code(false, 50),
+                'name' => $name('نام واحد', 100),
+                'decimal_places' => ['int', 'تعداد اعشار', ['max' => 6, 'default' => 3]],
+            ]],
+            'cost_centers' => ['table' => 'acc_cost_centers', 'fields' => [
+                'code' => $code(true),
+                'name' => $name('نام مرکز هزینه'),
+                'parent_id' => ['ref', 'مرکز هزینه والد', ['table' => 'acc_cost_centers']],
+            ]],
+            'projects' => ['table' => 'acc_projects', 'fields' => [
+                'code' => $code(true),
+                'name' => $name('نام پروژه'),
+                'start_date' => ['date', 'شروع', []],
+                'end_date' => ['date', 'پایان', []],
+            ]],
+            'warehouses' => ['table' => 'acc_warehouses', 'fields' => [
+                'code' => $code(true),
+                'name' => $name('نام انبار'),
+                'warehouse_type' => ['choice', 'نوع', ['options' => ['general' => 'عمومی', 'raw' => 'مواد اولیه', 'wip' => 'در جریان ساخت', 'finished' => 'محصول نهایی', 'scrap' => 'ضایعات']]],
+                'address' => ['textarea', 'آدرس', ['max' => 1000]],
+            ]],
+        ];
+    }
+
+    public static function formSpec(string $entity): array
+    {
+        $all = self::formEntities();
+        if (!isset($all[$entity])) {
+            throw new RuntimeException('موجودیت اطلاعات پایه پشتیبانی نمی‌شود.');
+        }
+
+        return $all[$entity];
+    }
+
+    /**
+     * Create or update one master-data row for the mapped actor.
+     *
+     * @param  array<string, mixed>  $input
+     * @param  array<string, mixed>  $custom  cf_ column => value
+     * @param  list<string>  $registeredCustom
+     */
+    public static function saveForm(string $entity, int $wid, int $cid, int $uid, array $input, ?int $id = null, string $idempotencyKey = '', array $custom = [], array $registeredCustom = []): int
+    {
+        $spec = self::formSpec($entity);
+        ShellFormSupport::assertScope($wid, $cid, $uid, 'accounting.master.manage');
+        $table = $spec['table'];
+        $data = ShellFormSupport::normalize($spec['fields'], $input, $wid, $cid, $id === null);
+        $data += ShellFormSupport::customColumns($table, $custom, $registeredCustom);
+
+        if ($id === null) {
+            self::assertFormRules($entity, $data, null);
+
+            return ShellFormSupport::once($wid, $cid, $uid, 'master.'.$entity, $idempotencyKey, $data, function () use ($table, $data, $wid, $cid, $entity) {
+                return ShellFormSupport::transaction(function () use ($table, $data, $wid, $cid, $entity) {
+                    $newId = ShellFormSupport::insert($table, ['workspace_id' => $wid, 'company_id' => $cid] + $data + ['active' => 1]);
+                    Audit::log('shell.master.create', $table, $newId, 'ایجاد اطلاعات پایه', null, $data, ['entity' => $entity, 'company_id' => $cid]);
+
+                    return $newId;
+                });
+            });
+        }
+
+        return ShellFormSupport::transaction(function (PDO $db) use ($table, $data, $wid, $cid, $id, $entity) {
+            $st = $db->prepare("SELECT * FROM `$table` WHERE id=? AND workspace_id=? AND company_id=? FOR UPDATE");
+            $st->execute([$id, $wid, $cid]);
+            $current = $st->fetch();
+            if (!$current || (int) $current['active'] !== 1) {
+                throw new RuntimeException('record_not_in_scope');
+            }
+            self::assertFormRules($entity, $data + $current, $id);
+            $changed = array_filter($data, function ($v, $k) use ($current) {
+                $old = $current[$k] ?? null;
+                if ((is_int($v) || is_float($v)) && is_numeric($old)) {
+                    return (float) $old !== (float) $v;
+                }
+
+                return (string) ($old ?? '') !== (string) ($v ?? '');
+            }, ARRAY_FILTER_USE_BOTH);
+            if ($changed) {
+                ShellFormSupport::update($table, $changed, 'id=? AND workspace_id=? AND company_id=?', [$id, $wid, $cid]);
+                Audit::log('shell.master.update', $table, $id, 'ویرایش اطلاعات پایه', array_intersect_key($current, $changed), $changed, ['entity' => $entity, 'company_id' => $cid]);
+            }
+
+            return $id;
+        });
+    }
+
+    public static function archiveForm(string $entity, int $wid, int $cid, int $uid, int $id): void
+    {
+        $table = self::formSpec($entity)['table'];
+        ShellFormSupport::assertScope($wid, $cid, $uid, 'accounting.master.manage');
+        $st = pdo()->prepare("UPDATE `$table` SET active=0,updated_at=NOW() WHERE id=? AND workspace_id=? AND company_id=? AND active=1");
+        $st->execute([$id, $wid, $cid]);
+        if ($st->rowCount() !== 1) {
+            throw new RuntimeException('record_not_in_scope');
+        }
+        Audit::log('shell.master.archive', $table, $id, 'بایگانی نرم اطلاعات پایه', null, ['active' => 0], ['entity' => $entity, 'company_id' => $cid]);
+    }
+
+    private static function assertFormRules(string $entity, array $row, ?int $id): void
+    {
+        if ($id !== null && (int) ($row['parent_id'] ?? 0) === $id) {
+            throw new RuntimeException('رکورد نمی‌تواند والد خودش باشد.');
+        }
+        if ($entity === 'projects' && !empty($row['start_date']) && !empty($row['end_date']) && $row['end_date'] < $row['start_date']) {
+            throw new RuntimeException('تاریخ پایان نمی‌تواند پیش از شروع باشد.');
+        }
+        if ($entity === 'items' && (float) ($row['max_stock'] ?? 0) > 0 && (float) $row['max_stock'] < (float) ($row['min_stock'] ?? 0)) {
+            throw new RuntimeException('حداکثر موجودی کمتر از حداقل موجودی است.');
+        }
+    }
+
     public static function executeProposal(int $wid, int $cid, int $userId, array $args): array
     {
         self::validateStoredProposal($wid, $cid, $args);

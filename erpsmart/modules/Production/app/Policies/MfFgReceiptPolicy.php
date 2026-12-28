@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class MfFgReceiptPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class MfFgReceiptPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, MfFgReceipt::class, 'create');
     }
 
     public function update(User $user, MfFgReceipt $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfFgReceipt::class, 'update');
     }
 
     public function delete(User $user, MfFgReceipt $record): bool
     {
-        return false;
+        return $this->sorWrite($user, MfFgReceipt::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?MfFgReceipt $record = null): bool

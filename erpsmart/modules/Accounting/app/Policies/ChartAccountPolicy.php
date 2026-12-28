@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class ChartAccountPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class ChartAccountPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, ChartAccount::class, 'create');
     }
 
     public function update(User $user, ChartAccount $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ChartAccount::class, 'update');
     }
 
     public function delete(User $user, ChartAccount $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ChartAccount::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?ChartAccount $record = null): bool

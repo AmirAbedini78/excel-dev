@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\AiBridge\Http\Controllers\AiBridgeController;
+use Modules\AiBridge\Http\Controllers\SorController;
 
 /*
 | AiBridge API. Reads and proposal transitions require an explicit actor binding.
@@ -37,11 +38,19 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/operations/trial-balance', [AiBridgeController::class, 'operationsTrialBalance'])->name('aibridge.api.operations_trial_balance');
     Route::get('/operations/read', [AiBridgeController::class, 'operationsRead'])->name('aibridge.api.operations_read');
     Route::get('/surfaces/{kind}', [AiBridgeController::class, 'domainSurface'])
-        ->where('kind', 'p2p|costing|bi|workflows|production|trade')
+        ->where('kind', 'p2p|costing|bi|workflows|production|trade|procurement|operations')
         ->name('aibridge.api.domain_surface');
     Route::post('/operations/proposals/{id}/confirm', [AiBridgeController::class, 'confirmProposal'])
         ->whereNumber('id')
         ->name('aibridge.api.operations_confirm');
+    Route::get('/sor/{resource}/capabilities', [SorController::class, 'capabilities'])->name('aibridge.api.sor_capabilities');
+    Route::get('/sor/{resource}/lines', [SorController::class, 'lines'])->name('aibridge.api.sor_lines');
+    Route::get('/workbench/{page}', [SorController::class, 'page'])
+        ->where('page', 'calendar|kanban|choices|shares|performance|modules|profile|enterprise')
+        ->name('aibridge.api.workbench');
+    Route::post('/workbench/{page}/{action}', [SorController::class, 'act'])
+        ->where('page', 'kanban|choices|shares|performance|modules|profile')
+        ->name('aibridge.api.workbench_act');
     Route::post('/builder/ensure-definition', [AiBridgeController::class, 'ensureBuilderDefinition'])
         ->name('aibridge.api.ensure_builder_definition');
 });

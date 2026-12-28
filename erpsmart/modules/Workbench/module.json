@@ -1,0 +1,12 @@
+{
+    "name": "Workbench",
+    "alias": "workbench",
+    "version": "1.0.0",
+    "description": "excel-dev workbench, ERP suite and enterprise records.",
+    "keywords": [],
+    "priority": 50,
+    "providers": [
+        "Modules\\Workbench\\Providers\\WorkbenchServiceProvider"
+    ],
+    "files": []
+}

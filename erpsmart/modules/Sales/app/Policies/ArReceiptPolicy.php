@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class ArReceiptPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class ArReceiptPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, ArReceipt::class, 'create');
     }
 
     public function update(User $user, ArReceipt $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ArReceipt::class, 'update');
     }
 
     public function delete(User $user, ArReceipt $record): bool
     {
-        return false;
+        return $this->sorWrite($user, ArReceipt::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?ArReceipt $record = null): bool

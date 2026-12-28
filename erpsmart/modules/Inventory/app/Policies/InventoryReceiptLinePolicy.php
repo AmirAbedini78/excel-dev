@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class InventoryReceiptLinePolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class InventoryReceiptLinePolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, InventoryReceiptLine::class, 'create');
     }
 
     public function update(User $user, InventoryReceiptLine $record): bool
     {
-        return false;
+        return $this->sorWrite($user, InventoryReceiptLine::class, 'update');
     }
 
     public function delete(User $user, InventoryReceiptLine $record): bool
     {
-        return false;
+        return $this->sorWrite($user, InventoryReceiptLine::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?InventoryReceiptLine $record = null): bool

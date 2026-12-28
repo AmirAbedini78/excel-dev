@@ -52,28 +52,29 @@ abstract class SorModel extends Model implements ResourceableContract
         return static::$companyParentKey;
     }
 
+    /** Optional fixed visibility filter such as is_archived=0. */
+    protected static array $visibleWhere = [];
+
+    public static function applyCompanyScope(Builder $builder): void
+    {
+        match (static::$companyScope) {
+            'parent' => ShellCompanyScope::constrainViaParent($builder, static::$companyParentTable, static::$companyParentKey),
+            'nullable' => ShellCompanyScope::constrainNullableCompany($builder),
+            'company' => ShellCompanyScope::constrainCompanyRow($builder),
+            'workspace' => ShellCompanyScope::constrainWorkspace($builder),
+            default => ShellCompanyScope::constrain($builder),
+        };
+        foreach (static::$visibleWhere as $column => $value) {
+            $builder->where($builder->getModel()->getTable().'.'.$column, $value);
+        }
+    }
+
     protected static function booted(): void
     {
         static::addGlobalScope('shellCompany', function (Builder $builder) {
             ShellCompanyScope::constrainRootAccess($builder, static::$rootPermission, static::$ownerColumn);
 
-            if (static::$companyScope === 'parent') {
-                ShellCompanyScope::constrainViaParent(
-                    $builder,
-                    static::$companyParentTable,
-                    static::$companyParentKey
-                );
-
-                return;
-            }
-
-            if (static::$companyScope === 'nullable') {
-                ShellCompanyScope::constrainNullableCompany($builder);
-
-                return;
-            }
-
-            ShellCompanyScope::constrain($builder);
+            static::applyCompanyScope($builder);
         });
 
         $denyWrite = static function (): void {

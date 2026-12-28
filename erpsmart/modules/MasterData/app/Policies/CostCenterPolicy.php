@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class CostCenterPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class CostCenterPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, CostCenter::class, 'create');
     }
 
     public function update(User $user, CostCenter $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CostCenter::class, 'update');
     }
 
     public function delete(User $user, CostCenter $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CostCenter::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?CostCenter $record = null): bool

@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/workbench",
+    "description": "excel-dev workbench, ERP suite and enterprise records.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Workbench\\": "app/"
+        }
+    }
+}

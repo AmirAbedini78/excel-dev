@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class FiscalYearPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class FiscalYearPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, FiscalYear::class, 'create');
     }
 
     public function update(User $user, FiscalYear $record): bool
     {
-        return false;
+        return $this->sorWrite($user, FiscalYear::class, 'update');
     }
 
     public function delete(User $user, FiscalYear $record): bool
     {
-        return false;
+        return $this->sorWrite($user, FiscalYear::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?FiscalYear $record = null): bool

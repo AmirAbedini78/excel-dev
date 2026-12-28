@@ -3,6 +3,8 @@
 namespace Modules\AiBridge\Resources;
 
 use Illuminate\Pagination\LengthAwarePaginator;
+use Modules\AiBridge\Fields\SorSelect;
+use Modules\AiBridge\Support\SorRelations;
 use Modules\Core\Table\Table;
 
 class SorReadTable extends Table
@@ -10,6 +12,19 @@ class SorReadTable extends Table
     public bool $withViews = true;
 
     public bool $withActionsColumn = false;
+
+    protected function transformResult(LengthAwarePaginator $result): LengthAwarePaginator
+    {
+        $rows = $result->getCollection();
+        foreach ($this->getQueryableUserColumns() as $column) {
+            $field = $column->field;
+            if ($field instanceof SorSelect && $field->relationTable) {
+                SorRelations::preload($field->relationTable, $rows->map(fn ($m) => $m->getAttribute($field->attribute))->all());
+            }
+        }
+
+        return parent::transformResult($result);
+    }
 
     protected function tapResult(LengthAwarePaginator $response): void
     {

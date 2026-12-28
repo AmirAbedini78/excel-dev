@@ -5,7 +5,6 @@ namespace Modules\Purchasing\Providers;
 use Closure;
 use Modules\Core\Support\ModuleServiceProvider;
 
-use Modules\Core\Menu\MenuItem;
 
 class PurchasingServiceProvider extends ModuleServiceProvider
 {
@@ -19,9 +18,7 @@ class PurchasingServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [
-            MenuItem::make('تطبیق سه‌طرفه', '/p2p-match')->icon('ChartSquareBar')->position(19),
-        ];
+        return [];
     }
 
     public function boot(): void

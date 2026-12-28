@@ -26,6 +26,8 @@ class DomainSurfaceReader
             'workflows' => self::workflows($wid, $cid, $uid),
             'production' => self::production($wid, $cid),
             'trade' => self::trade($wid, $cid),
+            'procurement' => self::procurement($wid, $cid),
+            'operations' => self::operations($wid, $cid),
             default => throw new RuntimeException('unknown_surface'),
         };
     }
@@ -157,7 +159,7 @@ class DomainSurfaceReader
                     'due_at' => 'سررسید', 'status' => 'وضعیت',
                 ]),
             ],
-            ['ایجاد، تصمیم و بستن پرونده فرآیند در این پوسته غیرفعال است.']
+            ['ایجاد فرآیند، افزودن مرحله و تصمیم پرونده از صفحه جزئیات تعریف یا پرونده فرآیند انجام می‌شود.']
         );
     }
 
@@ -205,6 +207,59 @@ class DomainSurfaceReader
                 ]),
             ],
             ['ثبت دفترکل ارزی، گمرکی و مالیات واردات در این نسخه فعال نیست.']
+        );
+    }
+
+    private static function procurement(int $wid, int $cid): array
+    {
+        $pipeline = \InventoryDomain::purchasePipeline($wid, $cid, ['open_only' => true, 'limit' => 200]);
+        $risk = \InventoryDomain::replenishmentRisk($wid, $cid, ['limit' => 50]);
+        $orders = \TradingCockpitDomain::searchDomestic($wid, $cid)['rows'];
+
+        return self::payload(
+            ['سطرهای باز خرید' => $pipeline['open_line_count'], 'ورودی مورد انتظار' => $pipeline['total_open_quantity'], 'کالاهای دارای کمبود' => $risk['shortage_count']],
+            [
+                self::section('pipeline', 'ورودی مورد انتظار خرید', $pipeline['rows'], [
+                    'document_no' => 'سند', 'document_date' => 'تاریخ', 'supplier_name' => 'تأمین‌کننده', 'item_name' => 'کالا',
+                    'ordered_qty' => 'سفارش', 'accepted_qty' => 'پذیرفته', 'expected_inbound' => 'در راه', 'planned_warehouse_name' => 'انبار',
+                ]),
+                self::section('risk', 'پیشنهاد تأمین', $risk['rows'], [
+                    'code' => 'کد', 'name' => 'کالا', 'available' => 'قابل دسترس', 'expected_inbound' => 'در راه',
+                    'min_stock' => 'حداقل', 'suggested_replenishment' => 'پیشنهاد تأمین',
+                ]),
+                self::section('orders', 'چرخه سفارش‌های خرید داخلی', $orders, [
+                    'document_no' => 'سفارش', 'document_date' => 'تاریخ', 'supplier_name' => 'تأمین‌کننده',
+                    'po_net_total_irr' => 'مبلغ', 'accepted_qty' => 'پذیرفته', 'bill_count' => 'صورتحساب‌ها', 'workflow_status' => 'وضعیت',
+                ]),
+            ],
+            ['رسید انبار و ثبت پرداخت از این صفحه انجام نمی‌شود.']
+        );
+    }
+
+    private static function operations(int $wid, int $cid): array
+    {
+        $d = \ErpSuiteDomain::dashboard($wid, $cid);
+        $sections = [];
+        $map = [
+            'tasks' => ['projects.view', 'وظایف پروژه', ['title' => 'عنوان', 'due_date' => 'سررسید', 'priority' => 'اولویت', 'status' => 'وضعیت']],
+            'tickets' => ['service.view', 'تیکت‌های خدمات', ['subject' => 'موضوع', 'due_date' => 'مهلت', 'priority' => 'اولویت', 'status' => 'وضعیت']],
+            'leave' => ['hr.view', 'درخواست‌های مرخصی', ['leave_type' => 'نوع', 'starts_on' => 'از', 'ends_on' => 'تا', 'status' => 'وضعیت']],
+            'expenses' => ['expenses.view', 'درخواست‌های هزینه', ['category' => 'نوع', 'claim_date' => 'تاریخ', 'amount' => 'مبلغ', 'status' => 'وضعیت']],
+        ];
+        foreach ($map as $entity => [$permission, $title, $columns]) {
+            if (\Tenant::can($permission) && SorWriter::can($permission)) {
+                $sections[] = self::section($entity, $title, \ErpSuiteDomain::listRecords($entity, $wid, $cid, 20), $columns);
+            }
+        }
+
+        return self::payload(
+            [
+                'کارکنان فعال' => $d['employees'], 'وظایف معوق' => $d['overdue_tasks'], 'تیکت باز' => $d['open_tickets'],
+                'مرخصی در انتظار' => $d['leave_pending'], 'هزینه در انتظار' => $d['expenses_pending'],
+                'سبد پیش‌نویس' => $d['draft_carts'], 'دارایی فعال' => $d['assets'],
+            ],
+            $sections,
+            ['این رکوردها عملیاتی‌اند و سند مالی یا انبار ایجاد نمی‌کنند.']
         );
     }
 

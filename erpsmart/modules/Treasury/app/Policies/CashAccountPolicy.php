@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class CashAccountPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class CashAccountPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, CashAccount::class, 'create');
     }
 
     public function update(User $user, CashAccount $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CashAccount::class, 'update');
     }
 
     public function delete(User $user, CashAccount $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CashAccount::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?CashAccount $record = null): bool

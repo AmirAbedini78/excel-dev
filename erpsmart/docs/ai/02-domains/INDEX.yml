@@ -124,4 +124,8 @@ modules:
     title: PartyCrm
     doc: docs/ai/02-domains/entity-lifecycle.md
     aliases: ["crm-opportunities", "فرصت طرف‌حساب"]
+  workbench:
+    title: Workbench
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["daily-plans", "monthly-plans", "kanban", "enterprise", "میزکار"]
 

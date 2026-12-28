@@ -71,6 +71,11 @@ class MasterDataDomainRead
         return is_array($row) ? $row : null;
     }
 
+    public static function forget(): void
+    {
+        request()->attributes->remove('shell.master.memo');
+    }
+
     private static function call(string $method, ?int $id = null): mixed
     {
         $scope = ShellCompanyScope::domainScope();
@@ -78,17 +83,24 @@ class MasterDataDomainRead
             return $id === null ? [] : null;
         }
 
+        $memo = request()->attributes->get('shell.master.memo', []);
+        $key = ShellCompanyScope::key().':'.$method.':'.(int) $id;
+        if (array_key_exists($key, $memo)) {
+            return $memo[$key];
+        }
+        $memo[$key] = self::fetch($scope, $method, $id);
+        request()->attributes->set('shell.master.memo', $memo);
+
+        return $memo[$key];
+    }
+
+    private static function fetch(array $scope, string $method, ?int $id): mixed
+    {
         $gateway = app(RootAppGateway::class);
-        $root = $gateway->rootPath();
-        $kernel = $root.'/app/Core/InProcessKernel.php';
-        if ($root === '' || ! is_file($kernel)) {
+        if (! $gateway->available()) {
             return $id === null ? [] : null;
         }
-
-        require_once $kernel;
-        if (! \InProcessKernel::booted()) {
-            \InProcessKernel::boot($root);
-        }
+        $gateway->kernel();
 
         try {
             \InProcessKernel::useScope([
@@ -96,7 +108,7 @@ class MasterDataDomainRead
                 'company_id' => $scope['company_id'],
                 'excel_user_id' => $scope['excel_user_id'],
                 'erpsmart_user_id' => $scope['erpsmart_user_id'],
-                'permissions' => $scope['permissions'] ?? ['accounting.master.view', 'ai.use'],
+                'permissions' => $scope['permissions'] ?? [],
             ]);
 
             if (! class_exists('MasterDataDomain')) {

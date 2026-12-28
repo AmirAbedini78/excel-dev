@@ -164,9 +164,17 @@ final class ModuleRegistry
         $cacheKey=$wid.':'.$key;
         if(array_key_exists($cacheKey,self::$cache))$enabled=(bool)self::$cache[$cacheKey];
         else{
-            self::seedWorkspace($wid);
-            $st=pdo()->prepare("SELECT enabled FROM workspace_modules WHERE workspace_id=? AND module_key=? LIMIT 1");$st->execute([$wid,$key]);
-            $raw=$st->fetchColumn();$enabled=$raw===false?!empty($defs[$key]['default_enabled']):(bool)$raw;
+            if(Tenant::inServiceContext()){
+                // Shell reads never seed workspace_modules; mirror the seeded outcome instead.
+                $st=pdo()->prepare("SELECT enabled,updated_by FROM workspace_modules WHERE workspace_id=? AND module_key=? LIMIT 1");$st->execute([$wid,$key]);
+                $row=$st->fetch();
+                $enabled=$row?(bool)$row['enabled']:!empty($defs[$key]['default_enabled']);
+                if($row&&$row['updated_by']===null&&!empty($defs[$key]['implemented'])&&!empty($defs[$key]['default_enabled']))$enabled=true;
+            }else{
+                self::seedWorkspace($wid);
+                $st=pdo()->prepare("SELECT enabled FROM workspace_modules WHERE workspace_id=? AND module_key=? LIMIT 1");$st->execute([$wid,$key]);
+                $raw=$st->fetchColumn();$enabled=$raw===false?!empty($defs[$key]['default_enabled']):(bool)$raw;
+            }
             self::$cache[$cacheKey]=$enabled;
         }
         if(!$enabled)return false;
@@ -196,9 +204,39 @@ final class ModuleRegistry
         return $out;
     }
 
-    public static function setEnabled(string $key,bool $enabled): void
+    /** Read-only effective states for the shell; never seeds. */
+    public static function shellStates(int $wid): array
     {
-        if(!Tenant::isPlatformAdmin())throw new RuntimeException('مدیریت ماژول‌ها فقط برای مدیر کل پلتفرم مجاز است.');
+        $rows=[];
+        $st=pdo()->prepare("SELECT module_key,enabled,updated_by FROM workspace_modules WHERE workspace_id=?");$st->execute([$wid]);
+        foreach($st->fetchAll()?:[] as $r)$rows[$r['module_key']]=$r;
+        $defs=self::definitions();$raw=[];
+        foreach($defs as $key=>$def){
+            $r=$rows[$key]??null;
+            $raw[$key]=$r?(bool)$r['enabled']:!empty($def['default_enabled']);
+            if($r&&$r['updated_by']===null&&!empty($def['implemented'])&&!empty($def['default_enabled']))$raw[$key]=true;
+        }
+        $eff=function(string $k,array $seen=[]) use(&$eff,$raw,$defs): bool {
+            if(empty($raw[$k])||isset($seen[$k]))return false;$seen[$k]=true;
+            foreach((array)($defs[$k]['depends']??[]) as $d)if(!$eff((string)$d,$seen))return false;
+            return true;
+        };
+        $out=[];
+        foreach($defs as $key=>$def)$out[$key]=['key'=>$key,'title'=>$def['title'],'description'=>$def['description'],'stage'=>$def['stage'],'implemented'=>(bool)$def['implemented'],'locked'=>(bool)$def['locked'],'depends'=>$def['depends'],'enabled_raw'=>$raw[$key],'enabled'=>$eff($key)];
+        return $out;
+    }
+
+    public static function shellPlatformAdmin(): bool
+    {
+        if(!Tenant::inServiceContext()||Tenant::actorId()<1)return false;
+        $st=pdo()->prepare("SELECT is_platform_admin FROM users WHERE id=? AND status='active' LIMIT 1");
+        $st->execute([Tenant::actorId()]);
+        return (int)$st->fetchColumn()===1;
+    }
+
+    public static function setEnabled(string $key,bool $enabled,bool $fromShell=false): void
+    {
+        if(!($fromShell?self::shellPlatformAdmin():Tenant::isPlatformAdmin()))throw new RuntimeException('مدیریت ماژول‌ها فقط برای مدیر کل پلتفرم مجاز است.');
         $defs=self::definitions();if(!isset($defs[$key]))throw new RuntimeException('ماژول نامعتبر است.');$def=$defs[$key];
         if(!empty($def['locked'])&&!$enabled)throw new RuntimeException('این ماژول زیرساختی قابل غیرفعال‌سازی نیست.');
         if($enabled&&!($def['implemented']??false))throw new RuntimeException('این ماژول هنوز وارد نسخه Pilot نشده است.');
@@ -210,7 +248,7 @@ final class ModuleRegistry
             }
         }
         pdo()->prepare("UPDATE workspace_modules SET enabled=?,updated_by=?,updated_at=NOW() WHERE workspace_id=? AND module_key=?")
-            ->execute([$enabled?1:0,(int)(\ExcelDev\Auth::user()['id']??0),$wid,$key]);
+            ->execute([$enabled?1:0,Tenant::actorId(),$wid,$key]);
         self::$cache=[];
         Audit::log('module.toggle','workspace_modules',0,($enabled?'فعال‌سازی ':'غیرفعال‌سازی ').$def['title'],null,['module_key'=>$key,'enabled'=>$enabled]);
     }

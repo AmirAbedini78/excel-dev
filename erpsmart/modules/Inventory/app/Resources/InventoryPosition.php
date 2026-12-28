@@ -32,6 +32,8 @@ class InventoryPosition extends SorReadResource implements Tableable, WithResour
 
     protected static string $permission = 'inventory.view';
 
+    protected static bool $reportOnly = true;
+
     public function menu(): array
     {
         return [

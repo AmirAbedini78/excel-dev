@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class InventoryPositionPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class InventoryPositionPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, InventoryPosition::class, 'create');
     }
 
     public function update(User $user, InventoryPosition $record): bool
     {
-        return false;
+        return $this->sorWrite($user, InventoryPosition::class, 'update');
     }
 
     public function delete(User $user, InventoryPosition $record): bool
     {
-        return false;
+        return $this->sorWrite($user, InventoryPosition::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?InventoryPosition $record = null): bool

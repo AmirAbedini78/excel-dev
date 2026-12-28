@@ -8,7 +8,7 @@ use Modules\Users\Models\User;
 
 class CrmOpportunityPolicy
 {
-    use HandlesAuthorization;
+    use HandlesAuthorization, \Modules\AiBridge\Support\SorPolicy;
 
     public function viewAny(User $user): bool
     {
@@ -22,17 +22,17 @@ class CrmOpportunityPolicy
 
     public function create(User $user): bool
     {
-        return false;
+        return $this->sorWrite($user, CrmOpportunity::class, 'create');
     }
 
     public function update(User $user, CrmOpportunity $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CrmOpportunity::class, 'update');
     }
 
     public function delete(User $user, CrmOpportunity $record): bool
     {
-        return false;
+        return $this->sorWrite($user, CrmOpportunity::class, 'delete');
     }
 
     public function bulkDelete(User $user, ?CrmOpportunity $record = null): bool
