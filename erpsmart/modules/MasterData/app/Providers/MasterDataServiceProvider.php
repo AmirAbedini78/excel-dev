@@ -10,6 +10,10 @@ class MasterDataServiceProvider extends ModuleServiceProvider
     protected array $resources = [
         \Modules\MasterData\Resources\Party::class,
         \Modules\MasterData\Resources\Item::class,
+        \Modules\MasterData\Resources\ItemGroup::class,
+        \Modules\MasterData\Resources\AccUnit::class,
+        \Modules\MasterData\Resources\CostCenter::class,
+        \Modules\MasterData\Resources\AccProject::class,
     ];
 
     public function boot(): void

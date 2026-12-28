@@ -3,6 +3,7 @@
 namespace Modules\MasterData\Resources;
 
 use Modules\AiBridge\Resources\SorReadResource;
+use Modules\Core\Contracts\Resources\AcceptsCustomFields;
 use Modules\Core\Contracts\Resources\Tableable;
 use Modules\Core\Contracts\Resources\WithResourceRoutes;
 use Modules\Core\Fields\Boolean;
@@ -18,7 +19,7 @@ use Modules\Core\Menu\MenuItem;
 use Modules\Core\Table\Column;
 use Modules\MasterData\Models\Party as PartyModel;
 
-class Party extends SorReadResource implements Tableable, WithResourceRoutes
+class Party extends SorReadResource implements AcceptsCustomFields, Tableable, WithResourceRoutes
 {
     public static string $model = PartyModel::class;
 
@@ -28,7 +29,7 @@ class Party extends SorReadResource implements Tableable, WithResourceRoutes
 
     public static ?string $icon = 'Users';
 
-    public static bool $fieldsCustomizable = false;
+    public static bool $fieldsCustomizable = true;
 
     protected static string $permission = 'accounting.master.view';
 

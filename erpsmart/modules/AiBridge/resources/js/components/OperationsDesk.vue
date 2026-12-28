@@ -135,6 +135,11 @@ const trialRows = ref([])
 const trialMeta = ref(null)
 
 const section = computed(() => route.params.section || 'snapshot')
+const nativeBySection = {
+  master: '/parties',
+  trial: '/trial-balance-lines',
+  proposals: '/ai-proposals',
+}
 const companyName = computed(() => snapshot.value?.company?.name || 'شرکت')
 const counts = computed(() => snapshot.value?.counts || {})
 const totals = computed(() => snapshot.value?.totals || {})
@@ -215,6 +220,10 @@ async function search() {
 }
 
 async function loadSection() {
+  if (nativeBySection[section.value]) {
+    window.location.replace(nativeBySection[section.value])
+    return
+  }
   rows.value = []
   trialRows.value = []
   trialMeta.value = null

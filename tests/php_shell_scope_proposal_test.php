@@ -61,8 +61,10 @@ try {
     }
 }
 
+$fixtureHost = getenv('SHELL_FIXTURE_HOST') ?: '127.0.0.1';
+$fixturePort = getenv('SHELL_FIXTURE_PORT') ?: '3319';
 $pdo = new PDO(
-    'mysql:host=127.0.0.1;port=3319;dbname=excel_fixture;charset=utf8mb4',
+    'mysql:host='.$fixtureHost.';port='.$fixturePort.';dbname=excel_fixture;charset=utf8mb4',
     'root',
     'fixture_only',
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]

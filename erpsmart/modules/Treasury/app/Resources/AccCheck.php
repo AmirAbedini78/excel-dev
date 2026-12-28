@@ -3,6 +3,7 @@
 namespace Modules\Treasury\Resources;
 
 use Modules\AiBridge\Resources\SorReadResource;
+use Modules\Core\Contracts\Resources\AcceptsCustomFields;
 use Modules\Core\Contracts\Resources\Tableable;
 use Modules\Core\Contracts\Resources\WithResourceRoutes;
 use Modules\Core\Fields\Boolean;
@@ -18,7 +19,7 @@ use Modules\Core\Menu\MenuItem;
 use Modules\Core\Table\Column;
 use Modules\Treasury\Models\AccCheck as AccCheckModel;
 
-class AccCheck extends SorReadResource implements Tableable, WithResourceRoutes
+class AccCheck extends SorReadResource implements AcceptsCustomFields, Tableable, WithResourceRoutes
 {
     public static string $model = AccCheckModel::class;
 
@@ -28,7 +29,7 @@ class AccCheck extends SorReadResource implements Tableable, WithResourceRoutes
 
     public static ?string $icon = 'CreditCard';
 
-    public static bool $fieldsCustomizable = false;
+    public static bool $fieldsCustomizable = true;
 
     protected static string $permission = 'accounting.view';
 

@@ -124,9 +124,15 @@ class CustomFieldRequest extends FormRequest
             UniqueRule::make(CustomField::class, 'custom_field')->where('resource_name', $this->resource_name),
             function (string $attribute, mixed $value, Closure $fail) {
                 $resource = Innoclapps::resourceByName($this->resource_name);
+                $model = app($resource::$model);
+                \Modules\Core\Fields\CustomFieldSchemaTarget::assertAllowed($model);
 
-                // First we will check if database column exists
-                if (Schema::hasColumn(app($resource::$model)->getTable(), $value)) {
+                $hasColumn = \Modules\Core\Fields\CustomFieldSchemaTarget::usesDefaultConnection($model)
+                    ? Schema::hasColumn($model->getTable(), $value)
+                    : Schema::connection(\Modules\Core\Fields\CustomFieldSchemaTarget::connectionName($model))
+                        ->hasColumn($model->getTable(), $value);
+
+                if ($hasColumn) {
                     return $fail('core::fields.validation.exist')->translate();
                 }
 

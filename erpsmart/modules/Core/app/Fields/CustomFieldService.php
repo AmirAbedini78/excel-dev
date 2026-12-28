@@ -174,22 +174,50 @@ class CustomFieldService
     }
 
     /**
+     * Schema builder for a non-default resource connection, or null to use the Schema facade.
+     */
+    protected function schemaFor(CustomField $field): mixed
+    {
+        $model = $field->resource()->newModel();
+        CustomFieldSchemaTarget::assertAllowed($model);
+
+        if (CustomFieldSchemaTarget::usesDefaultConnection($model)) {
+            return null;
+        }
+
+        return Schema::connection(CustomFieldSchemaTarget::connectionName($model));
+    }
+
+    /**
      * Create the custom field in database.
      */
     protected function createColumn(CustomField $field): void
     {
         $fromField = Fields::customFieldable()[$field->field_type];
+        $schema = $this->schemaFor($field);
+        $callback = function (Blueprint $table) use ($fromField, $field) {
+            $fromField['className']::createValueColumn($table, $field->field_id);
 
-        Schema::whenTableDoesntHaveColumn(
+            if ($field->is_unique === true && $fromField['uniqueable']) {
+                $table->unique($field->field_id, $field->uniqueIndexName());
+            }
+        };
+
+        if ($schema === null) {
+            Schema::whenTableDoesntHaveColumn(
+                $field->resource()->newModel()->getTable(),
+                $field->field_id,
+                $callback
+            );
+
+            return;
+        }
+
+        $schema->whenTableDoesntHaveColumn(
             $field->resource()->newModel()->getTable(),
             $field->field_id,
-            function (Blueprint $table) use ($fromField, $field) {
-                $fromField['className']::createValueColumn($table, $field->field_id);
-
-                if ($field->is_unique === true && $fromField['uniqueable']) {
-                    $table->unique($field->field_id, $field->uniqueIndexName());
-                }
-            });
+            $callback
+        );
     }
 
     /**
@@ -198,21 +226,28 @@ class CustomFieldService
     protected function dropColumn(CustomField $field): void
     {
         $modelTable = $field->resource()->newModel()->getTable();
+        $schema = $this->schemaFor($field);
+        $callback = function (Blueprint $table) use ($field, $modelTable, $schema) {
+            if ($field->isOptionable()) {
+                $foreignKeys = $schema === null
+                    ? Schema::getForeignKeysForColumn($modelTable, $field->field_id)
+                    : $schema->getForeignKeysForColumn($modelTable, $field->field_id);
 
-        Schema::whenTableHasColumn(
-            $modelTable,
-            $field->field_id,
-            function (Blueprint $table) use ($field, $modelTable) {
-                if ($field->isOptionable()) {
-                    $foreignKeys = Schema::getForeignKeysForColumn($modelTable, $field->field_id);
-
-                    foreach ($foreignKeys as $index) {
-                        $table->dropForeign($index['name']);
-                    }
+                foreach ($foreignKeys as $index) {
+                    $table->dropForeign($index['name']);
                 }
+            }
 
-                $table->dropColumn($field->field_id);
-            });
+            $table->dropColumn($field->field_id);
+        };
+
+        if ($schema === null) {
+            Schema::whenTableHasColumn($modelTable, $field->field_id, $callback);
+
+            return;
+        }
+
+        $schema->whenTableHasColumn($modelTable, $field->field_id, $callback);
     }
 
     /**
@@ -220,9 +255,19 @@ class CustomFieldService
      */
     protected function dropUniqueIndex(CustomField $field): void
     {
-        Schema::table($field->resource()->newModel()->getTable(), function (Blueprint $table) use ($field) {
+        $callback = function (Blueprint $table) use ($field) {
             $table->dropUnique($field->uniqueIndexName());
-        });
+        };
+        $schema = $this->schemaFor($field);
+        $table = $field->resource()->newModel()->getTable();
+
+        if ($schema === null) {
+            Schema::table($table, $callback);
+
+            return;
+        }
+
+        $schema->table($table, $callback);
     }
 
     /**

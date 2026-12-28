@@ -25,5 +25,6 @@
     "Accounting": true,
     "Inventory": true,
     "Sales": true,
-    "Treasury": true
+    "Treasury": true,
+    "Purchasing": true
 }

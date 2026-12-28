@@ -47,6 +47,7 @@ import '@/Accounting/app.js'
 import '@/Inventory/app.js'
 import '@/Sales/app.js'
 import '@/Treasury/app.js'
+import '@/Purchasing/app.js'
 
 import 'unfonts.css'
 import '../css/app.css'

@@ -11,7 +11,7 @@
       />
     </div>
 
-    <div v-show="scopeReady && !tableEmpty">
+    <div v-if="scopeReady && (!tableLoaded || !tableEmpty)">
       <ResourceTable
         :key="tableKey"
         :resource-name="resourceName"
@@ -24,7 +24,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { useTable } from '@/Core/composables/useTable'
 
@@ -38,7 +38,7 @@ const props = defineProps({
 
 const { reloadTable } = useTable(props.resourceName)
 
-const tableEmpty = ref(true)
+const tableEmpty = ref(false)
 const tableLoaded = ref(false)
 const scopeReady = ref(false)
 const tableKey = ref(0)
@@ -50,13 +50,17 @@ function handleTableLoaded(e) {
   tableLoaded.value = true
 }
 
-function onScopeReady(ready) {
+async function onScopeReady(ready) {
   scopeReady.value = Boolean(ready)
   tableLoaded.value = false
-  tableEmpty.value = true
-  tableKey.value += 1
-  if (scopeReady.value) {
-    reloadTable()
+  tableEmpty.value = false
+  if (!scopeReady.value) {
+    tableEmpty.value = true
+    return
   }
+
+  tableKey.value += 1
+  await nextTick()
+  reloadTable()
 }
 </script>

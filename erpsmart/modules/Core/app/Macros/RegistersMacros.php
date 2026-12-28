@@ -137,14 +137,14 @@ trait RegistersMacros
     protected function registerSchemaBuilderMacros(): void
     {
         SchemaBuilder::macro('getIndexesForColumn', function (string $table, string $column) {
-            return collect(Schema::getIndexes($table))
+            return collect($this->getIndexes($table))
                 ->filter(fn (array $index) => in_array($column, $index['columns']))
                 ->values()
                 ->all();
         });
 
         SchemaBuilder::macro('getForeignKeysForColumn', function (string $table, string $column) {
-            return collect(Schema::getForeignKeys($table))
+            return collect($this->getForeignKeys($table))
                 ->filter(fn (array $index) => in_array($column, $index['columns']))
                 ->values()
                 ->all();

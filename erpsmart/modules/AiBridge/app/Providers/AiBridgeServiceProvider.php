@@ -39,6 +39,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
                     'accounting.reports.view' => 'مشاهده گزارش‌های حسابداری',
                     'inventory.view' => 'مشاهده انبار و موجودی',
                     'sales.view' => 'مشاهده فروش',
+                    'purchasing.view' => 'مشاهده خرید و تطبیق سه‌طرفه',
                 ];
 
                 foreach ($permissions as $name => $label) {

@@ -105,6 +105,30 @@ class ShellCompanyScope
     }
 
     /**
+     * Line tables that have workspace_id but no company_id inherit company scope from the parent document.
+     */
+    public static function constrainViaParent(Builder $builder, string $parentTable, string $parentKey): void
+    {
+        $scope = self::current();
+        $table = $builder->getModel()->getTable();
+
+        if ($scope === null) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $builder->where($table.'.workspace_id', $scope['workspace_id'])
+            ->whereExists(function ($query) use ($parentTable, $parentKey, $table, $scope) {
+                $query->selectRaw('1')
+                    ->from($parentTable)
+                    ->whereColumn($parentTable.'.id', $table.'.'.$parentKey)
+                    ->where($parentTable.'.workspace_id', $scope['workspace_id'])
+                    ->where($parentTable.'.company_id', $scope['company_id']);
+            });
+    }
+
+    /**
      * @return array{erpsmart_user_id:int,workspace_id:int,company_id:int}|null
      */
     public static function actor(): ?array

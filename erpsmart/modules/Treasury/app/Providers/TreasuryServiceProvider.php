@@ -10,6 +10,7 @@ class TreasuryServiceProvider extends ModuleServiceProvider
     protected array $resources = [
         \Modules\Treasury\Resources\CashAccount::class,
         \Modules\Treasury\Resources\AccCheck::class,
+        \Modules\Treasury\Resources\CashTransaction::class,
     ];
 
     public function boot(): void

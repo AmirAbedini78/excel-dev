@@ -5,6 +5,7 @@ namespace Modules\AiBridge\Resources;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\AiBridge\Support\ShellCompanyScope;
+use Modules\AiBridge\Support\SorModel;
 use Modules\Core\Facades\Innoclapps;
 use Modules\Core\Fields\Numeric;
 use Modules\Core\Http\Requests\ResourceRequest;
@@ -22,7 +23,7 @@ abstract class SorReadResource extends Resource
             $query->whereRaw('1 = 0');
         }
 
-        ShellCompanyScope::constrain($query);
+        $this->constrainSorQuery($query);
 
         return SorReadTable::make($query, $request, $identifier)
             ->orderBy(static::$orderBy === 'id' ? 'id' : static::$orderBy, static::$orderByDir);
@@ -31,9 +32,28 @@ abstract class SorReadResource extends Resource
     public function displayQuery(): Builder
     {
         $query = parent::displayQuery();
-        ShellCompanyScope::constrain($query);
+        $this->constrainSorQuery($query);
 
         return $query;
+    }
+
+    /**
+     * Line tables without company_id inherit company scope from the parent document.
+     */
+    protected function constrainSorQuery(Builder $query): void
+    {
+        $model = $query->getModel();
+        if ($model instanceof SorModel && $model::companyScopeMode() === 'parent') {
+            ShellCompanyScope::constrainViaParent(
+                $query,
+                $model::companyParentTable(),
+                $model::companyParentKey()
+            );
+
+            return;
+        }
+
+        ShellCompanyScope::constrain($query);
     }
 
     public function jsonResource(): string

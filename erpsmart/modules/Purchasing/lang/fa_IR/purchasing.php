@@ -1,0 +1,30 @@
+<?php
+
+return [
+    'purchasedoc' => ['plural' => 'اسناد خرید', 'singular' => 'سند خرید'],
+    'purchaseline' => ['plural' => 'سطرهای خرید', 'singular' => 'سطر خرید'],
+    'vendorbill' => ['plural' => 'صورتحساب تأمین‌کننده', 'singular' => 'صورتحساب تأمین‌کننده'],
+    'appayment' => ['plural' => 'پرداخت‌های بدهی', 'singular' => 'پرداخت بدهی'],
+    'fields' => [
+        'amount' => 'مبلغ',
+        'description' => 'شرح',
+        'doc_type' => 'نوع',
+        'document_date' => 'تاریخ',
+        'document_no' => 'شماره',
+        'invoice_date' => 'تاریخ',
+        'item_id' => 'کالا',
+        'line_no' => 'ردیف',
+        'line_total' => 'مبلغ',
+        'net_total' => 'مبلغ',
+        'payment_date' => 'تاریخ',
+        'payment_method' => 'روش',
+        'payment_no' => 'شماره',
+        'purchase_doc_id' => 'سند',
+        'purchase_order_id' => 'سفارش',
+        'quantity' => 'مقدار',
+        'status' => 'وضعیت',
+        'supplier_invoice_no' => 'شماره تأمین‌کننده',
+        'total_amount' => 'مبلغ',
+        'workflow_status' => 'وضعیت',
+    ],
+];

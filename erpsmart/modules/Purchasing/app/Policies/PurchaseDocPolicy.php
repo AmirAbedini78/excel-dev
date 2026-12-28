@@ -1,0 +1,51 @@
+<?php
+
+namespace Modules\Purchasing\Policies;
+
+use Illuminate\Auth\Access\HandlesAuthorization;
+use Modules\Purchasing\Models\PurchaseDoc;
+use Modules\Users\Models\User;
+
+class PurchaseDocPolicy
+{
+    use HandlesAuthorization;
+
+    public function viewAny(User $user): bool
+    {
+        return $this->allowed($user);
+    }
+
+    public function view(User $user, PurchaseDoc $record): bool
+    {
+        return $this->allowed($user);
+    }
+
+    public function create(User $user): bool
+    {
+        return false;
+    }
+
+    public function update(User $user, PurchaseDoc $record): bool
+    {
+        return false;
+    }
+
+    public function delete(User $user, PurchaseDoc $record): bool
+    {
+        return false;
+    }
+
+    public function bulkDelete(User $user, ?PurchaseDoc $record = null): bool
+    {
+        return false;
+    }
+
+    protected function allowed(User $user): bool
+    {
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $user->can('purchasing.view');
+    }
+}

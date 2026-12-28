@@ -9,6 +9,9 @@ class AccountingServiceProvider extends ModuleServiceProvider
 {
     protected array $resources = [
         \Modules\Accounting\Resources\TrialBalanceLine::class,
+        \Modules\Accounting\Resources\ChartAccount::class,
+        \Modules\Accounting\Resources\Voucher::class,
+        \Modules\Accounting\Resources\VoucherLine::class,
     ];
 
     public function boot(): void

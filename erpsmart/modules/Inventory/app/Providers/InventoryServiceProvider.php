@@ -10,6 +10,10 @@ class InventoryServiceProvider extends ModuleServiceProvider
     protected array $resources = [
         \Modules\Inventory\Resources\AccWarehouse::class,
         \Modules\Inventory\Resources\InventoryPosition::class,
+        \Modules\Inventory\Resources\InventoryDoc::class,
+        \Modules\Inventory\Resources\StockMovement::class,
+        \Modules\Inventory\Resources\InventoryReceipt::class,
+        \Modules\Inventory\Resources\InventoryReservation::class,
     ];
 
     public function boot(): void

@@ -9,6 +9,8 @@ class SalesServiceProvider extends ModuleServiceProvider
 {
     protected array $resources = [
         \Modules\Sales\Resources\SalesDoc::class,
+        \Modules\Sales\Resources\SalesDelivery::class,
+        \Modules\Sales\Resources\ArReceipt::class,
     ];
 
     public function boot(): void

@@ -3,6 +3,7 @@
 namespace Modules\Inventory\Resources;
 
 use Modules\AiBridge\Resources\SorReadResource;
+use Modules\Core\Contracts\Resources\AcceptsCustomFields;
 use Modules\Core\Contracts\Resources\Tableable;
 use Modules\Core\Contracts\Resources\WithResourceRoutes;
 use Modules\Core\Fields\Boolean;
@@ -18,7 +19,7 @@ use Modules\Core\Menu\MenuItem;
 use Modules\Core\Table\Column;
 use Modules\Inventory\Models\AccWarehouse as AccWarehouseModel;
 
-class AccWarehouse extends SorReadResource implements Tableable, WithResourceRoutes
+class AccWarehouse extends SorReadResource implements AcceptsCustomFields, Tableable, WithResourceRoutes
 {
     public static string $model = AccWarehouseModel::class;
 
@@ -28,7 +29,7 @@ class AccWarehouse extends SorReadResource implements Tableable, WithResourceRou
 
     public static ?string $icon = 'ArchiveBox';
 
-    public static bool $fieldsCustomizable = false;
+    public static bool $fieldsCustomizable = true;
 
     protected static string $permission = 'inventory.view';
 

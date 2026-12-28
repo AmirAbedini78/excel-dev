@@ -59,13 +59,24 @@ const scopeReady = ref(false)
 const componentReady = computed(() => Boolean(resource.value && resource.value.id))
 const safeResource = computed(() => resource.value || {})
 
-const detailRows = computed(() =>
-  props.fields.map(field => ({
+const detailRows = computed(() => {
+  const rows = props.fields.map(field => ({
     key: field.key,
     label: field.label,
     value: safeResource.value[field.key] ?? '—',
   }))
-)
+  const known = new Set(props.fields.map(field => field.key))
+  Object.keys(safeResource.value || {}).forEach(key => {
+    if (key.startsWith('cf_') && !known.has(key)) {
+      rows.push({
+        key,
+        label: key,
+        value: safeResource.value[key] ?? '—',
+      })
+    }
+  })
+  return rows
+})
 
 function goBack() {
   router.push({ name: props.indexRoute })

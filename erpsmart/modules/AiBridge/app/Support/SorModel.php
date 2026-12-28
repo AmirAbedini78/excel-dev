@@ -20,9 +20,43 @@ abstract class SorModel extends Model implements ResourceableContract
 
     protected $guarded = [];
 
+    /**
+     * self: table has company_id. parent: line table scoped through parent document.
+     */
+    protected static string $companyScope = 'self';
+
+    protected static string $companyParentTable = '';
+
+    protected static string $companyParentKey = '';
+
+    public static function companyScopeMode(): string
+    {
+        return static::$companyScope;
+    }
+
+    public static function companyParentTable(): string
+    {
+        return static::$companyParentTable;
+    }
+
+    public static function companyParentKey(): string
+    {
+        return static::$companyParentKey;
+    }
+
     protected static function booted(): void
     {
         static::addGlobalScope('shellCompany', function (Builder $builder) {
+            if (static::$companyScope === 'parent') {
+                ShellCompanyScope::constrainViaParent(
+                    $builder,
+                    static::$companyParentTable,
+                    static::$companyParentKey
+                );
+
+                return;
+            }
+
             ShellCompanyScope::constrain($builder);
         });
 
