@@ -24,7 +24,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, ref } from 'vue'
 
 import { useTable } from '@/Core/composables/useTable'
 
@@ -50,7 +50,7 @@ function handleTableLoaded(e) {
   tableLoaded.value = true
 }
 
-async function onScopeReady(ready) {
+function onScopeReady(ready) {
   scopeReady.value = Boolean(ready)
   tableLoaded.value = false
   tableEmpty.value = false
@@ -59,8 +59,7 @@ async function onScopeReady(ready) {
     return
   }
 
+  // Remounting loads the table for the newly persisted company scope.
   tableKey.value += 1
-  await nextTick()
-  reloadTable()
 }
 </script>

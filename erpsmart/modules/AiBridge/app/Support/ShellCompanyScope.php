@@ -28,6 +28,31 @@ class ShellCompanyScope
             return null;
         }
 
+        // Memoize for this HTTP request only; SoR queries resolve scope several times.
+        $request = request();
+        $key = self::memoKey($userId);
+        $memo = $request->attributes->get('shell.scope.memo');
+        if (is_array($memo) && $memo['key'] === $key) {
+            return $memo['scope'];
+        }
+
+        $scope = self::resolve($userId);
+        $request->attributes->set('shell.scope.memo', ['key' => self::memoKey($userId), 'scope' => $scope]);
+
+        return $scope;
+    }
+
+    private static function memoKey(int $userId): string
+    {
+        return $userId.':'.(int) Session::get(self::SESSION_WORKSPACE, 0).':'.(int) Session::get(self::SESSION_COMPANY, 0);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function resolve(int $userId): ?array
+    {
+
         $gateway = app(RootAppGateway::class);
         if (! $gateway->available()) {
             return null;
@@ -87,6 +112,32 @@ class ShellCompanyScope
     {
         Session::put(self::SESSION_WORKSPACE, $workspaceId);
         Session::put(self::SESSION_COMPANY, $companyId);
+        request()->attributes->remove('shell.scope.memo');
+    }
+
+    /**
+     * Root-side authorization for SoR reads: the mapped excel-dev role must hold the permission,
+     * and user-owned rows (AI conversations/jobs) stay with the mapped excel-dev user.
+     */
+    public static function constrainRootAccess(Builder $builder, string $permission, string $ownerColumn): void
+    {
+        if ($permission === '' && $ownerColumn === '') {
+            return;
+        }
+
+        $scope = self::current();
+        $table = $builder->getModel()->getTable();
+        if ($scope === null
+            || ($permission !== '' && ! in_array($permission, (array) ($scope['permissions'] ?? []), true))
+            || ($ownerColumn !== '' && (int) ($scope['excel_user_id'] ?? 0) < 1)) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+
+        if ($ownerColumn !== '') {
+            $builder->where($table.'.'.$ownerColumn, (int) $scope['excel_user_id']);
+        }
     }
 
     public static function constrain(Builder $builder): void
@@ -102,6 +153,28 @@ class ShellCompanyScope
 
         $builder->where($table.'.workspace_id', $scope['workspace_id'])
             ->where($table.'.company_id', $scope['company_id']);
+    }
+
+    /**
+     * AI tables may store company_id NULL for workspace-level rows.
+     * Unmapped actor still yields an empty query. No first-company fallback.
+     */
+    public static function constrainNullableCompany(Builder $builder): void
+    {
+        $scope = self::current();
+        $table = $builder->getModel()->getTable();
+
+        if ($scope === null) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+
+        $builder->where($table.'.workspace_id', $scope['workspace_id'])
+            ->where(function (Builder $inner) use ($table, $scope) {
+                $inner->where($table.'.company_id', $scope['company_id'])
+                    ->orWhereNull($table.'.company_id');
+            });
     }
 
     /**

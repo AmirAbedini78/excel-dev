@@ -10,6 +10,9 @@ class AssistantServiceProvider extends ModuleServiceProvider
 {
     protected array $resources = [
         \Modules\Assistant\Resources\AiProposal::class,
+        \Modules\Assistant\Resources\AiConversation::class,
+        \Modules\Assistant\Resources\AiJob::class,
+        \Modules\Assistant\Resources\AiRagSource::class,
     ];
 
     public function boot(): void

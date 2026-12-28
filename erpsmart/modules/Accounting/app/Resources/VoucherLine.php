@@ -30,6 +30,8 @@ class VoucherLine extends SorReadResource implements AcceptsCustomFields, Tablea
 
     protected static string $permission = 'accounting.reports.view';
 
+    protected static string $parentFilterColumn = 'voucher_id';
+
     public function menu(): array
     {
         return [

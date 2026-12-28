@@ -4,6 +4,9 @@
     index-route="purchasing-purchase-doc-index"
     title-fallback="سند خرید"
     :fields="fields"
+    related-name="purchase-lines"
+    related-title="سطرهای خرید"
+    :related-columns="relatedColumns"
   />
 </template>
 
@@ -16,5 +19,12 @@ const fields = [
   { key: 'document_date', label: 'تاریخ' },
   { key: 'net_total', label: 'مبلغ' },
   { key: 'workflow_status', label: 'وضعیت' }
+]
+const relatedColumns = [
+  { key: 'line_no', label: 'ردیف' },
+  { key: 'item_id', label: 'کالا' },
+  { key: 'description', label: 'شرح' },
+  { key: 'quantity', label: 'مقدار' },
+  { key: 'line_total', label: 'مبلغ' }
 ]
 </script>

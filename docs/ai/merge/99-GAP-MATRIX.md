@@ -13,11 +13,14 @@ Updated as work proceeds. Status: `OPEN` | `IN_PROGRESS` | `DONE` | `DEFERRED` |
 | G-RTL | Full Persian RTL | ErpSmart | UI shell | PARTIAL | foundation + wide-table/insight CSS polish; visual rebuild QA still open — RTL-STATUS.md |
 | G-AIBRIDGE | Copilot/tools in ErpSmart module | excel-dev Ai* | native Assistant + Resource pages | PARTIAL | منوی `/excel` برداشته شد؛ صفحات بومی ResourceTable فعال‌اند. مسیر `/excel` فقط برای عقب‌نشینی می‌ماند |
 | G-DOMAINMAP | Builder-first domain map | both | docs/ai/merge/13 | DONE | mapping + allowlist + draft definition fixture |
-| G-FIN | Financial domains re-home | excel-dev | Builder modules | DEFERRED | keep PHP SoR; no invent |
-| G-MF | Manufacturing RC1 | excel-dev | module | DEFERRED | preserve acceptance |
+| G-FIN | Financial domains re-home | excel-dev | native Accounting module | PARTIAL | Read-only payroll, fixed assets, period close, tax submissions, costing and BI pages; PHP SoR and posting stay on root; no invented rates |
+| G-MF | Manufacturing RC1 | excel-dev | Production module | PARTIAL | Read-only `/manufacturing` and BOM/order/issue/FG/QC/scrap lists; execution stays on ManufacturingExecutionDomain |
 | G-WMS | Warehouse RC1 | excel-dev | Warehouse module | OPEN | ErpSmart has Warehouse entity; stock truth still excel-dev |
-| G-TR | Trading / Iran-first | excel-dev | modules | DEFERRED | |
-| G-P2P | P2P / 3WM | excel-dev | modules | DEFERRED | |
+| G-TR | Trading / Iran-first | excel-dev | Trade module | PARTIAL | Read-only `/trading`, cases, shipments, costs, milestones; FX/customs GL remains future |
+| G-P2P | P2P / 3WM | excel-dev | Purchasing module | PARTIAL | Read-only `/p2p-match` line match status; approve/submit stay on root |
+| G-WF | Workflow studio | excel-dev | Workflow module | PARTIAL | Read-only `/workflow-studio`; separate from proposal approve/execute and Builder publish |
+| G-CRM | excel-dev party CRM | excel-dev | PartyCrm module | PARTIAL | Read-only opportunities, party contacts, activities; not cloned into Deals/Contacts |
+| G-SUITE | ErpSuite / Enterprise / V4-V5 root pages | excel-dev | native modules | OPEN | hr, projects, pos, service, assets, expenses, operations, enterprise_* and V4/V5 pages remain root-only |
 | G-MCP | MCP facade | excel-dev | off by default | DONE | remain disabled |
 | G-DEPLOY | Staging excel2 | cron PHP | main | OPEN | checklist `15-STAGING-READINESS.md`; no `STAGING_DEPLOY_VERIFIED` |
 | G-FA-LANG | fa_IR translations completeness | ErpSmart | lang | OPEN | login currently cs-CZ default; fa_IR selectable |

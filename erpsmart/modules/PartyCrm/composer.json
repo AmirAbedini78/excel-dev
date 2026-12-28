@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/partycrm",
+    "description": "excel-dev party CRM opportunities. Distinct from ErpSmart Deals and Contacts.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\PartyCrm\\": "app/"
+        }
+    }
+}

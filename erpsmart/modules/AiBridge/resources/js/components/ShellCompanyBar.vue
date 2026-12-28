@@ -33,7 +33,7 @@ import { useShellScope } from '../composables/useShellScope'
 const emit = defineEmits(['ready'])
 
 const loading = ref(true)
-const { bindings, workspaceId, companyId, scopeError, loadScope, choose } = useShellScope()
+const { bindings, workspaceId, companyId, scopeError, persisted, loadScope, choose } = useShellScope()
 
 const usable = computed(() => bindings.value.filter(row => row.usable))
 const selected = computed(() =>
@@ -46,11 +46,18 @@ async function persist() {
     return
   }
 
-  await Innoclapps.request().put('/aibridge/scope', {
+  const key = `${workspaceId.value}:${companyId.value}`
+  if (persisted.value !== key) {
+    await Innoclapps.request().put('/aibridge/scope', {
+      workspace_id: Number(workspaceId.value),
+      company_id: Number(companyId.value),
+    })
+    persisted.value = key
+  }
+  emit('ready', true, {
     workspace_id: Number(workspaceId.value),
     company_id: Number(companyId.value),
   })
-  emit('ready', true)
 }
 
 async function boot() {

@@ -5,6 +5,7 @@ export function useShellScope() {
   const workspaceId = ref('')
   const companyId = ref('')
   const scopeError = ref('')
+  const persisted = ref('')
 
   const usable = () => bindings.value.filter((row) => row.usable)
 
@@ -12,6 +13,7 @@ export function useShellScope() {
     scopeError.value = ''
     const { data } = await Innoclapps.request('/aibridge/scope')
     bindings.value = Array.isArray(data.bindings) ? data.bindings : []
+    persisted.value = data.workspace_id && data.company_id ? `${data.workspace_id}:${data.company_id}` : ''
     const rows = usable()
     const still = rows.find((row) => String(row.workspace_id) === String(workspaceId.value) && String(row.company_id) === String(companyId.value))
     if (still) {
@@ -44,5 +46,5 @@ export function useShellScope() {
     companyId.value = company || ''
   }
 
-  return { bindings, workspaceId, companyId, scopeError, loadScope, scopeParams, choose, usable }
+  return { bindings, workspaceId, companyId, scopeError, persisted, loadScope, scopeParams, choose, usable }
 }

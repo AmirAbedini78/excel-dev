@@ -104,4 +104,24 @@ modules:
     title: Treasury
     doc: docs/ai/02-domains/entity-lifecycle.md
     aliases: ["cash-accounts", "acc-checks", "خزانه", "چک"]
+  purchasing:
+    title: Purchasing
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["purchase-docs", "خرید", "p2p", "تطبیق"]
+  production:
+    title: Production
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["manufacturing", "تولید", "bom", "فرمول ساخت"]
+  trade:
+    title: Trade
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["trade-cases", "بازرگانی", "محموله"]
+  workflow:
+    title: Workflow
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["workflow-studio", "فرآیند"]
+  partycrm:
+    title: PartyCrm
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["crm-opportunities", "فرصت طرف‌حساب"]
 

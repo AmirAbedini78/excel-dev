@@ -1,0 +1,12 @@
+{
+    "name": "Production",
+    "alias": "production",
+    "version": "1.0.0",
+    "description": "Read-only manufacturing BOMs, plans, and production orders from excel-dev. No stock mutation.",
+    "keywords": [],
+    "priority": 47,
+    "providers": [
+        "Modules\\Production\\Providers\\ProductionServiceProvider"
+    ],
+    "files": []
+}

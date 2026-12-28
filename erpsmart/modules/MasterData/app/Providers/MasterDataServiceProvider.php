@@ -14,6 +14,8 @@ class MasterDataServiceProvider extends ModuleServiceProvider
         \Modules\MasterData\Resources\AccUnit::class,
         \Modules\MasterData\Resources\CostCenter::class,
         \Modules\MasterData\Resources\AccProject::class,
+        \Modules\MasterData\Resources\FiscalYear::class,
+        \Modules\MasterData\Resources\CompanyProfile::class,
     ];
 
     public function boot(): void

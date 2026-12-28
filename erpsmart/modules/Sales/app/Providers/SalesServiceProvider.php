@@ -11,6 +11,8 @@ class SalesServiceProvider extends ModuleServiceProvider
         \Modules\Sales\Resources\SalesDoc::class,
         \Modules\Sales\Resources\SalesDelivery::class,
         \Modules\Sales\Resources\ArReceipt::class,
+        \Modules\Sales\Resources\SalesLine::class,
+        \Modules\Sales\Resources\SalesDeliveryLine::class,
     ];
 
     public function boot(): void

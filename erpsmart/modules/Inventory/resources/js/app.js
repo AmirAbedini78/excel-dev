@@ -10,6 +10,10 @@ import InventoryReceiptIndex from './views/InventoryReceiptIndex.vue'
 import InventoryReceiptView from './views/InventoryReceiptView.vue'
 import InventoryReservationIndex from './views/InventoryReservationIndex.vue'
 import InventoryReservationView from './views/InventoryReservationView.vue'
+import InventoryLineIndex from './views/InventoryLineIndex.vue'
+import InventoryLineView from './views/InventoryLineView.vue'
+import InventoryReceiptLineIndex from './views/InventoryReceiptLineIndex.vue'
+import InventoryReceiptLineView from './views/InventoryReceiptLineView.vue'
 import routes from './routes'
 
 if (window.Innoclapps) {

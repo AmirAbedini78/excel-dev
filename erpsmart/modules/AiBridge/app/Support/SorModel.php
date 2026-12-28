@@ -21,13 +21,21 @@ abstract class SorModel extends Model implements ResourceableContract
     protected $guarded = [];
 
     /**
-     * self: table has company_id. parent: line table scoped through parent document.
+     * self: table has company_id.
+     * parent: line table scoped through parent document.
+     * nullable: company_id may be null; still require mapped company, show workspace-level rows too.
      */
     protected static string $companyScope = 'self';
 
     protected static string $companyParentTable = '';
 
     protected static string $companyParentKey = '';
+
+    /** excel-dev workspace permission the mapped actor must hold. */
+    protected static string $rootPermission = '';
+
+    /** Column holding the excel-dev user id for user-owned rows. */
+    protected static string $ownerColumn = '';
 
     public static function companyScopeMode(): string
     {
@@ -47,12 +55,20 @@ abstract class SorModel extends Model implements ResourceableContract
     protected static function booted(): void
     {
         static::addGlobalScope('shellCompany', function (Builder $builder) {
+            ShellCompanyScope::constrainRootAccess($builder, static::$rootPermission, static::$ownerColumn);
+
             if (static::$companyScope === 'parent') {
                 ShellCompanyScope::constrainViaParent(
                     $builder,
                     static::$companyParentTable,
                     static::$companyParentKey
                 );
+
+                return;
+            }
+
+            if (static::$companyScope === 'nullable') {
+                ShellCompanyScope::constrainNullableCompany($builder);
 
                 return;
             }

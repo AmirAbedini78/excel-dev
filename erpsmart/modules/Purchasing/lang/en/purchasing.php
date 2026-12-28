@@ -4,9 +4,11 @@ return [
     'purchasedoc' => ['plural' => 'اسناد خرید', 'singular' => 'سند خرید'],
     'purchaseline' => ['plural' => 'سطرهای خرید', 'singular' => 'سطر خرید'],
     'vendorbill' => ['plural' => 'صورتحساب تأمین‌کننده', 'singular' => 'صورتحساب تأمین‌کننده'],
+    'vendorbillline' => ['plural' => 'سطرهای صورتحساب تأمین‌کننده', 'singular' => 'سطر صورتحساب تأمین‌کننده'],
     'appayment' => ['plural' => 'پرداخت‌های بدهی', 'singular' => 'پرداخت بدهی'],
     'fields' => [
         'amount' => 'مبلغ',
+        'bill_id' => 'صورتحساب',
         'description' => 'شرح',
         'doc_type' => 'نوع',
         'document_date' => 'تاریخ',

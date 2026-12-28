@@ -17,6 +17,9 @@ abstract class SorReadResource extends Resource
 {
     protected static string $permission = 'ai.use';
 
+    /** When set, ?parent_id= on the table request filters line rows to that parent document. */
+    protected static string $parentFilterColumn = '';
+
     public function table(Builder $query, ResourceRequest $request, string $identifier): Table
     {
         if (! $this->authorized($request)) {
@@ -49,11 +52,27 @@ abstract class SorReadResource extends Resource
                 $model::companyParentTable(),
                 $model::companyParentKey()
             );
+        } elseif ($model instanceof SorModel && $model::companyScopeMode() === 'nullable') {
+            ShellCompanyScope::constrainNullableCompany($query);
+        } else {
+            ShellCompanyScope::constrain($query);
+        }
 
+        $this->constrainParentFilter($query);
+    }
+
+    /**
+     * Detail pages pass parent_id so line tables stay on the open document.
+     */
+    protected function constrainParentFilter(\Illuminate\Database\Eloquent\Builder $query): void
+    {
+        $column = static::$parentFilterColumn;
+        $id = (int) request()->query('parent_id', 0);
+        if ($column === '' || $id < 1 || ! preg_match('/^[a-z][a-z0-9_]*$/', $column)) {
             return;
         }
 
-        ShellCompanyScope::constrain($query);
+        $query->where($query->getModel()->getTable().'.'.$column, $id);
     }
 
     public function jsonResource(): string

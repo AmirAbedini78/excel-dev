@@ -10,6 +10,10 @@ import CostCenterIndex from './views/CostCenterIndex.vue'
 import CostCenterView from './views/CostCenterView.vue'
 import AccProjectIndex from './views/AccProjectIndex.vue'
 import AccProjectView from './views/AccProjectView.vue'
+import FiscalYearIndex from './views/FiscalYearIndex.vue'
+import FiscalYearView from './views/FiscalYearView.vue'
+import CompanyProfileIndex from './views/CompanyProfileIndex.vue'
+import CompanyProfileView from './views/CompanyProfileView.vue'
 import routes from './routes'
 
 if (window.Innoclapps) {

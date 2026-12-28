@@ -26,5 +26,9 @@
     "Inventory": true,
     "Sales": true,
     "Treasury": true,
-    "Purchasing": true
+    "Purchasing": true,
+    "Production": true,
+    "Trade": true,
+    "Workflow": true,
+    "PartyCrm": true
 }

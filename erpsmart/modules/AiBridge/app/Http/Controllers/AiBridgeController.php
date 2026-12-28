@@ -297,6 +297,31 @@ class AiBridgeController extends Controller
         }
     }
 
+    public function domainSurface(string $kind, Request $request, RootAppGateway $root): JsonResponse
+    {
+        $allowed = [
+            'p2p' => 'purchasing.view',
+            'costing' => 'accounting.reports.view',
+            'bi' => 'accounting.reports.view',
+            'workflows' => 'workflow.view',
+            'production' => 'production.view',
+            'trade' => 'trade.view',
+        ];
+        if (! isset($allowed[$kind])) {
+            return response()->json(['ok' => false, 'error' => 'unknown_surface', 'mutation' => false], 404);
+        }
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+        try {
+            $actor = $this->actor($request, 'ai.use', $allowed[$kind]);
+
+            return response()->json($root->domainSurface($kind, $actor));
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
     public function operationsRead(Request $request, RootAppGateway $root): JsonResponse
     {
         $validated = $request->validate([

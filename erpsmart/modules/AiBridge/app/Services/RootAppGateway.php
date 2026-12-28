@@ -93,6 +93,53 @@ class RootAppGateway
     }
 
     /**
+     * Read-only domain surfaces. Never posts GL, stock, or cash.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function domainSurface(string $kind, array $actor): array
+    {
+        $rootPermission = [
+            'p2p' => 'accounting.purchase.view',
+            'costing' => 'accounting.reports.view',
+            'bi' => 'accounting.reports.view',
+            'workflows' => 'workflow.view',
+            'production' => 'production.view',
+            'trade' => 'trade.view',
+        ][$kind] ?? throw new RuntimeException('unknown_surface');
+
+        return $this->call($actor, static function (array $scope) use ($kind, $rootPermission): array {
+            $permissions = (array) ($scope['permissions'] ?? []);
+            if (! in_array('ai.use', $permissions, true) || ! in_array($rootPermission, $permissions, true)) {
+                throw new RuntimeException('permission_denied');
+            }
+
+            $wid = (int) $scope['workspace_id'];
+            $cid = (int) $scope['company_id'];
+            $uid = (int) ($scope['excel_user_id'] ?? 0);
+            try {
+                $result = \Modules\AiBridge\Support\DomainSurfaceReader::read($kind, $wid, $cid, $uid);
+            } catch (\Throwable $e) {
+                report($e);
+                $result = [
+                    'sections' => [],
+                    'unavailable' => true,
+                    'reason' => 'جدول یا دامنه این سطح در هسته در دسترس نیست.',
+                ];
+            }
+
+            return [
+                'ok' => true,
+                'mutation' => false,
+                'posting' => 'blocked',
+                'kind' => $kind,
+                'result' => $result,
+            ];
+        });
+    }
+
+    /**
      * The old confirm label persisted nothing. It is not approve and not execute.
      *
      * @return array<string, mixed>

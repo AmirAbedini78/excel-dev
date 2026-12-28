@@ -10,6 +10,10 @@ import CostCenterIndex from './views/CostCenterIndex.vue'
 import CostCenterView from './views/CostCenterView.vue'
 import AccProjectIndex from './views/AccProjectIndex.vue'
 import AccProjectView from './views/AccProjectView.vue'
+import FiscalYearIndex from './views/FiscalYearIndex.vue'
+import FiscalYearView from './views/FiscalYearView.vue'
+import CompanyProfileIndex from './views/CompanyProfileIndex.vue'
+import CompanyProfileView from './views/CompanyProfileView.vue'
 
 export default [
   {
@@ -83,5 +87,29 @@ export default [
     name: 'masterdata-acc-project-view',
     component: AccProjectView,
     meta: { title: 'پروژه' },
+  },
+  {
+    path: '/fiscal-years',
+    name: 'masterdata-fiscal-year-index',
+    component: FiscalYearIndex,
+    meta: { title: 'سال‌های مالی' },
+  },
+  {
+    path: '/fiscal-years/:id',
+    name: 'masterdata-fiscal-year-view',
+    component: FiscalYearView,
+    meta: { title: 'سال مالی' },
+  },
+  {
+    path: '/company-profiles',
+    name: 'masterdata-company-profile-index',
+    component: CompanyProfileIndex,
+    meta: { title: 'پروفایل شرکت' },
+  },
+  {
+    path: '/company-profiles/:id',
+    name: 'masterdata-company-profile-view',
+    component: CompanyProfileView,
+    meta: { title: 'پروفایل شرکت' },
   },
 ]

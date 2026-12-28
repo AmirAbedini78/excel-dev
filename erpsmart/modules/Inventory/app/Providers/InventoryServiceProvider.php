@@ -14,6 +14,8 @@ class InventoryServiceProvider extends ModuleServiceProvider
         \Modules\Inventory\Resources\StockMovement::class,
         \Modules\Inventory\Resources\InventoryReceipt::class,
         \Modules\Inventory\Resources\InventoryReservation::class,
+        \Modules\Inventory\Resources\InventoryLine::class,
+        \Modules\Inventory\Resources\InventoryReceiptLine::class,
     ];
 
     public function boot(): void

@@ -40,6 +40,10 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
                     'inventory.view' => 'مشاهده انبار و موجودی',
                     'sales.view' => 'مشاهده فروش',
                     'purchasing.view' => 'مشاهده خرید و تطبیق سه‌طرفه',
+                    'production.view' => 'مشاهده تولید و ساخت',
+                    'trade.view' => 'مشاهده بازرگانی و لجستیک',
+                    'workflow.view' => 'مشاهده استودیو فرآیند',
+                    'crm.view' => 'مشاهده فرصت‌های طرف‌حساب',
                 ];
 
                 foreach ($permissions as $name => $label) {

@@ -30,6 +30,8 @@ class PurchaseLine extends SorReadResource implements AcceptsCustomFields, Table
 
     protected static string $permission = 'purchasing.view';
 
+    protected static string $parentFilterColumn = 'purchase_doc_id';
+
     public function menu(): array
     {
         return [

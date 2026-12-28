@@ -4,6 +4,9 @@
     index-route="accounting-voucher-index"
     title-fallback="سند حسابداری"
     :fields="fields"
+    related-name="voucher-lines"
+    related-title="سطرهای دفتر"
+    :related-columns="relatedColumns"
   />
 </template>
 
@@ -17,5 +20,11 @@ const fields = [
   { key: 'status', label: 'وضعیت' },
   { key: 'total_debit', label: 'بدهکار' },
   { key: 'total_credit', label: 'بستانکار' }
+]
+const relatedColumns = [
+  { key: 'line_no', label: 'ردیف' },
+  { key: 'account_id', label: 'حساب' },
+  { key: 'debit', label: 'بدهکار' },
+  { key: 'credit', label: 'بستانکار' }
 ]
 </script>

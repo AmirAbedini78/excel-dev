@@ -1,0 +1,12 @@
+{
+    "name": "Trade",
+    "alias": "trade",
+    "version": "1.0.0",
+    "description": "Read-only trade cases, shipments, costs, and milestones. FX/customs GL stays draft.",
+    "keywords": [],
+    "priority": 48,
+    "providers": [
+        "Modules\\Trade\\Providers\\TradeServiceProvider"
+    ],
+    "files": []
+}
