@@ -88,6 +88,70 @@ final class MasterDataDomain
         return $row;
     }
 
+    /**
+     * Company-scoped party row. Does not filter customer vs supplier.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findParty(int $wid, int $cid, int $id): ?array
+    {
+        self::assertCompany($wid, $cid);
+        Tenant::requirePermission('accounting.master.view');
+        $st = pdo()->prepare('SELECT * FROM acc_parties WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1');
+        $st->execute([$id, $wid, $cid]);
+        $row = $st->fetch();
+
+        return $row ?: null;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function findItem(int $wid, int $cid, int $id): ?array
+    {
+        self::assertCompany($wid, $cid);
+        Tenant::requirePermission('accounting.master.view');
+        $st = pdo()->prepare('SELECT * FROM acc_items WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1');
+        $st->execute([$id, $wid, $cid]);
+        $row = $st->fetch();
+
+        return $row ?: null;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function browseParties(int $wid, int $cid): array
+    {
+        self::assertCompany($wid, $cid);
+        Tenant::requirePermission('accounting.master.view');
+        $st = pdo()->prepare(
+            'SELECT id,code,name,party_type,national_id,mobile,active FROM acc_parties
+             WHERE workspace_id=? AND company_id=? AND active=1
+             ORDER BY name'
+        );
+        $st->execute([$wid, $cid]);
+
+        return $st->fetchAll() ?: [];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public static function browseItems(int $wid, int $cid): array
+    {
+        self::assertCompany($wid, $cid);
+        Tenant::requirePermission('accounting.master.view');
+        $st = pdo()->prepare(
+            'SELECT id,code,name,item_type,barcode,active FROM acc_items
+             WHERE workspace_id=? AND company_id=? AND active=1
+             ORDER BY name'
+        );
+        $st->execute([$wid, $cid]);
+
+        return $st->fetchAll() ?: [];
+    }
+
     public static function search(string $entity, int $wid, int $cid, string $query, int $limit = 30): array
     {
         self::assertCompany($wid, $cid);

@@ -7,9 +7,9 @@ On cPanel set `EXCELDEV_ROOT` to the repository root (parent of `erpsmart/`). No
 | Root entry | Shell surface | Mutation |
 |---|---|---|
 | `AiToolRegistry::company_snapshot` | `/operations/snapshot` and chat | read, in-process |
-| `search_parties`, `search_items`, `MasterDataDomain::search` | `/operations/master` and chat | read, in-process |
-| `AiToolRegistry::trial_balance` | `/operations/trial` and chat | read, in-process |
-| `ai_action_proposals` inbox | `/operations/proposals` | confirm records intent only; no post |
+| `search_parties`, `search_items`, `MasterDataDomain::browse*` | `/parties`, `/items` ResourceTable and chat | read, in-process |
+| `AiToolRegistry::trial_balance` | `/trial-balance-lines` and chat | read, in-process |
+| `ai_action_proposals` inbox | `/ai-proposals` ResourceTable | approve/reject/execute via ShellProposalWorkflow; execute master-data only |
 | `copilot_capabilities` | `/operations/capabilities` and chat | read, in-process |
 | GL, stock, cash, check, voucher execution | not exposed | blocked |
 | MCP | off | off |

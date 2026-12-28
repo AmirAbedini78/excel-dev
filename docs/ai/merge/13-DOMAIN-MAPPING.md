@@ -15,8 +15,8 @@ AiBridge is **not** a parallel PHP island for ledger writes — it is a typed fa
 | excel-dev capability | Owner today | ErpSmart surface | Mutation policy |
 |----------------------|-------------|------------------|-----------------|
 | `AiToolRegistry` descriptors | root PHP | `AiBridge` `/api/aibridge/catalog` | catalog only |
-| `MasterDataDomain::search` | root PHP | Builder draft `ai-master-data-lookup` + `/api/aibridge/master-data/search` → `aibridge_api.php` | **read only** |
-| `propose_master_data_operation` | root PHP proposals | mapped, **not** exposed on bridge | human approve in excel-dev AI UI |
+| `MasterDataDomain::search` / `browse*` | root PHP | native `/parties` `/items` ResourceTable + `/assistant` chat | **read only**; write via proposal |
+| `propose_master_data_operation` | root PHP proposals | `/ai-proposals` Resource + ShellProposalWorkflow | approve ≠ execute; execute master-data only |
 | `AiUniversalOperations` read (`erp_entity_*`) | root PHP | catalog + `read_tool` allowlist on SoR | **read only** |
 | `propose_erp_operation` | root PHP proposals | documented; not bridged | approve in excel-dev |
 | Chatbot / Copilot queue | `copilot_api.php` | status/catalog only this slice | queue stays on SoR |

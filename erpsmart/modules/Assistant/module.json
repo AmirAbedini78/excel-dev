@@ -1,0 +1,12 @@
+{
+    "name": "Assistant",
+    "alias": "assistant",
+    "version": "1.0.0",
+    "description": "Native assistant page and proposal inbox.",
+    "keywords": [],
+    "priority": 41,
+    "providers": [
+        "Modules\\Assistant\\Providers\\AssistantServiceProvider"
+    ],
+    "files": []
+}

@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/masterdata",
+    "description": "Native parties and items from excel-dev SoR. Distinct from Contacts and Billable products.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\MasterData\\": "app/"
+        }
+    }
+}

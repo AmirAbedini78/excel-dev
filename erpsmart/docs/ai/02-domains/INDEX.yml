@@ -80,4 +80,28 @@ modules:
     title: Warehouse
     doc: docs/ai/02-domains/warehouse.md
     aliases: ["warehouse", "warehouses", "انبار", "ماژول انبار", "inventory", "stock"]
+  masterdata:
+    title: MasterData
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["parties", "items", "طرف حساب", "کالا", "اطلاعات پایه"]
+  assistant:
+    title: Assistant
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["assistant", "دستیار", "proposals", "پیشنهاد"]
+  accounting:
+    title: Accounting
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["trial-balance", "تراز آزمایشی", "accounting"]
+  inventory:
+    title: Inventory
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["acc-warehouses", "inventory-positions", "انبار عملیاتی", "موجودی"]
+  sales:
+    title: Sales
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["sales-docs", "فروش", "فاکتور"]
+  treasury:
+    title: Treasury
+    doc: docs/ai/02-domains/entity-lifecycle.md
+    aliases: ["cash-accounts", "acc-checks", "خزانه", "چک"]
 

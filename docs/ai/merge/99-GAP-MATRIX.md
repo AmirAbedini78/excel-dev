@@ -11,7 +11,7 @@ Updated as work proceeds. Status: `OPEN` | `IN_PROGRESS` | `DONE` | `DEFERRED` |
 | G-COMPOSER | vendor install | ErpSmart | lock heal | DONE | grapesjs root require; jwt→7.3.0; scoped advisory ignore for mediable CVE on L11/PHP8.2 — see `02-COMPOSER-ADVISORIES.md` |
 | G-NWIDART | FileRepository signatures | Core/Saas | nwidart 11.1.x | DONE | createModule + scan(): array |
 | G-RTL | Full Persian RTL | ErpSmart | UI shell | PARTIAL | foundation + wide-table/insight CSS polish; visual rebuild QA still open — RTL-STATUS.md |
-| G-AIBRIDGE | Copilot/tools in ErpSmart module | excel-dev Ai* | erpsmart module | PARTIAL | read-only vertical slice: `AiBridge` + `aibridge_api.php` + Builder draft seed; no approve/execute |
+| G-AIBRIDGE | Copilot/tools in ErpSmart module | excel-dev Ai* | native Assistant + Resource pages | PARTIAL | منوی `/excel` برداشته شد؛ صفحات بومی ResourceTable فعال‌اند. مسیر `/excel` فقط برای عقب‌نشینی می‌ماند |
 | G-DOMAINMAP | Builder-first domain map | both | docs/ai/merge/13 | DONE | mapping + allowlist + draft definition fixture |
 | G-FIN | Financial domains re-home | excel-dev | Builder modules | DEFERRED | keep PHP SoR; no invent |
 | G-MF | Manufacturing RC1 | excel-dev | module | DEFERRED | preserve acceptance |
@@ -28,4 +28,4 @@ Updated as work proceeds. Status: `OPEN` | `IN_PROGRESS` | `DONE` | `DEFERRED` |
 - Ledger truth stays in excel-dev PHP until each domain is migrated with tests.  
 - Local Ollama on cPanel is **out of scope / forbidden**.  
 - Custom `php:8.2-fpm-bookworm` image rebuild remains blocked by Docker Hub until network improves.  
-- AiBridge does **not** approve/execute AI proposals or post GL/stock/cash.
+- Native Assistant approve/reject/execute is limited to master-data proposals via `ShellProposalWorkflow`. Approve is not execute. GL/stock/cash posting stays blocked.

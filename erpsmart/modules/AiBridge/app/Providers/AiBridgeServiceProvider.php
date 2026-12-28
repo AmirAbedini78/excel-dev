@@ -5,7 +5,6 @@ namespace Modules\AiBridge\Providers;
 use Closure;
 use Modules\Core\Facades\Innoclapps;
 use Modules\Core\Facades\SettingsMenu;
-use Modules\Core\Menu\MenuItem;
 use Modules\Core\Settings\SettingsMenuItem;
 use Modules\Core\Support\ModuleServiceProvider;
 
@@ -51,22 +50,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
 
     public function menu(): array
     {
-        return [
-            MenuItem::make('اکسل', '#')
-                ->id('excel-product')
-                ->icon('OfficeBuilding')
-                ->position(2)
-                ->defaultCollapsed(false)
-                ->children([
-                    MenuItem::make('دستیار هوشمند', '/excel/agent')->id('excel-agent')->icon('Sparkles'),
-                    MenuItem::make('طرف‌حساب و کالا', '/excel/master')->id('excel-master')->icon('Users'),
-                    MenuItem::make('حسابداری', '/excel/accounting')->id('excel-accounting')->icon('ChartSquareBar'),
-                    MenuItem::make('انبار و موجودی', '/excel/inventory')->id('excel-inventory')->icon('ArchiveBox'),
-                    MenuItem::make('فروش و فاکتور', '/excel/sales')->id('excel-sales')->icon('DocumentText'),
-                    MenuItem::make('خزانه', '/excel/treasury')->id('excel-treasury')->icon('CurrencyDollar'),
-                    MenuItem::make('صندوق پیشنهاد', '/excel/proposals')->id('excel-proposals')->icon('Inbox'),
-                ]),
-        ];
+        return [];
     }
 
     protected function registerSettingsMenuItems(): void

@@ -19,5 +19,11 @@
     "Updater": true,
     "Saas": true,
     "Warehouse": true,
-    "AiBridge": true
+    "AiBridge": true,
+    "MasterData": true,
+    "Assistant": true,
+    "Accounting": true,
+    "Inventory": true,
+    "Sales": true,
+    "Treasury": true
 }

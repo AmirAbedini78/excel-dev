@@ -60,6 +60,26 @@ return [
             ]) : [],
         ],
 
+        /*
+        | excel-dev system of record. No table prefix: SoR tables are acc_* / ai_*.
+        | Distinct from Contacts/companies, Billable products, and ErpSmart warehouses.
+        */
+        'exceldev' => [
+            'driver' => 'mysql',
+            'host' => env('EXCELDEV_DB_HOST', env('DB_HOST', '127.0.0.1')),
+            'port' => env('EXCELDEV_DB_PORT', '3306'),
+            'database' => env('EXCELDEV_DB_DATABASE', ''),
+            'username' => env('EXCELDEV_DB_USERNAME', ''),
+            'password' => env('EXCELDEV_DB_PASSWORD', ''),
+            'unix_socket' => env('EXCELDEV_DB_SOCKET', ''),
+            'charset' => 'utf8mb4',
+            'collation' => 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'strict' => true,
+            'engine' => 'InnoDB',
+        ],
+
         'mariadb' => [
             'driver' => 'mariadb',
             'url' => env('DB_URL'),

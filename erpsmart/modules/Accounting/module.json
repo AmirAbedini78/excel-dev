@@ -1,0 +1,12 @@
+{
+    "name": "Accounting",
+    "alias": "accounting",
+    "version": "1.0.0",
+    "description": "Read-only trial balance. GL posting stays on excel-dev.",
+    "keywords": [],
+    "priority": 42,
+    "providers": [
+        "Modules\\Accounting\\Providers\\AccountingServiceProvider"
+    ],
+    "files": []
+}

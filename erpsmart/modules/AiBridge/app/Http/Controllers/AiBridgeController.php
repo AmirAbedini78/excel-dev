@@ -75,9 +75,41 @@ class AiBridgeController extends Controller
             $this->assertErpSmartPermission($request, 'ai.use');
             $userId = (int) ($request->user()?->id ?? 0);
 
+            $current = \Modules\AiBridge\Support\ShellCompanyScope::current();
+
             return response()->json([
                 'ok' => true,
                 'bindings' => $root->bindings($userId),
+                'workspace_id' => $current['workspace_id'] ?? null,
+                'company_id' => $current['company_id'] ?? null,
+                'mutation' => false,
+            ]);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    public function selectScope(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted'], 503);
+        }
+        try {
+            $actor = $this->actor($request, 'ai.use');
+            $root->context($actor);
+            \Modules\AiBridge\Support\ShellCompanyScope::remember(
+                (int) $validated['workspace_id'],
+                (int) $validated['company_id']
+            );
+
+            return response()->json([
+                'ok' => true,
+                'workspace_id' => (int) $validated['workspace_id'],
+                'company_id' => (int) $validated['company_id'],
                 'mutation' => false,
             ]);
         } catch (Throwable $e) {
@@ -147,6 +179,11 @@ class AiBridgeController extends Controller
             $this->assertErpSmartPermission($request, 'ai.use');
             if (! empty($validated['workspace_id']) && ! empty($validated['company_id'])) {
                 $chat->useActor($this->actor($request, 'ai.use'));
+            } else {
+                $actor = \Modules\AiBridge\Support\ShellCompanyScope::actor();
+                if ($actor !== null) {
+                    $chat->useActor($actor);
+                }
             }
 
             $payload = $chat->reply($validated['message']);
@@ -391,6 +428,9 @@ class AiBridgeController extends Controller
         $user = $request->user();
         if ($user === null) {
             throw new RuntimeException('erpsmart_permission_denied');
+        }
+        if (method_exists($user, 'isSuperAdmin') && $user->isSuperAdmin()) {
+            return;
         }
         if (! method_exists($user, 'hasPermissionTo')) {
             throw new RuntimeException('erpsmart_permission_denied');

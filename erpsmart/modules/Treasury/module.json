@@ -1,0 +1,12 @@
+{
+    "name": "Treasury",
+    "alias": "treasury",
+    "version": "1.0.0",
+    "description": "Read-only cash accounts and checks.",
+    "keywords": [],
+    "priority": 45,
+    "providers": [
+        "Modules\\Treasury\\Providers\\TreasuryServiceProvider"
+    ],
+    "files": []
+}

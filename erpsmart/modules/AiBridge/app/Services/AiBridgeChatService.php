@@ -92,7 +92,7 @@ class AiBridgeChatService
 
         if ($message === '' || preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
             $reply = $this->greeting($connection, $tools);
-            if ($message !== '' && $this->sor->configured()) {
+            if ($message !== '' && ! $this->root->available() && $this->sor->configured()) {
                 [$hostReply, $hostResult] = $this->hostChat($message);
                 if (! empty($hostResult['ok']) && is_string($hostReply) && trim($hostReply) !== '') {
                     $reply = $hostReply;
@@ -109,9 +109,11 @@ class AiBridgeChatService
             [$reply, $toolResult] = $this->search($message);
         } elseif (preg_match('/تراز|trial_balance/u', $message)) {
             [$reply, $toolResult] = $this->readTool('trial_balance', []);
-        } elseif (preg_match('/موجودی|انبار|inventory_position/u', $message)) {
+        } elseif (preg_match('/موجودی|inventory_position/u', $message)) {
             [$reply, $toolResult] = $this->readTool('inventory_position', ['limit' => 20]);
-        } elseif (preg_match('/فاکتور|صورتحساب|recent_sales/u', $message)) {
+        } elseif (preg_match('/انبار|warehouse/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('search_warehouses', ['query' => '']);
+        } elseif (preg_match('/فاکتور|صورتحساب|فروش|recent_sales/u', $message)) {
             [$reply, $toolResult] = $this->readTool('recent_sales', ['limit' => 15]);
         } elseif (preg_match('/خزانه|حساب بانک|چک/u', $message)) {
             [$reply, $toolResult] = $this->readTool('check_analytics', [
@@ -120,12 +122,18 @@ class AiBridgeChatService
                 'due_scope' => 'all',
                 'limit' => 20,
             ]);
+        } elseif (preg_match('/طرف.?حساب|مشتری|تأمین|تامین|search_parties/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('search_parties', ['query' => '%']);
+        } elseif (preg_match('/کالا|search_items/u', $message)) {
+            [$reply, $toolResult] = $this->readTool('search_items', ['query' => '%']);
         } elseif (preg_match('/نمای شرکت|اسنپ‌شات|snapshot|company_snapshot/u', $message)) {
             [$reply, $toolResult] = $this->readTool('company_snapshot', []);
         } else {
             $matched = $this->matchToolName($message, $tools);
             if ($matched) {
                 [$reply, $toolResult] = $this->readTool($matched, $this->argsFromMessage($message));
+            } elseif ($this->root->available()) {
+                $reply = "این دستور را نشناختم.\n".$this->describeTools($tools);
             } elseif ($this->sor->configured()) {
                 [$reply, $toolResult] = $this->hostChat($message);
             } else {

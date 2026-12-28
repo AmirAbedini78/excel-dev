@@ -1,0 +1,12 @@
+{
+    "name": "MasterData",
+    "alias": "masterdata",
+    "version": "1.0.0",
+    "description": "Native parties and items from excel-dev SoR. Distinct from Contacts and Billable products.",
+    "keywords": [],
+    "priority": 40,
+    "providers": [
+        "Modules\\MasterData\\Providers\\MasterDataServiceProvider"
+    ],
+    "files": []
+}

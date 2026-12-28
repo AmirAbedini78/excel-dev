@@ -1,0 +1,12 @@
+{
+    "name": "Inventory",
+    "alias": "inventory",
+    "version": "1.0.0",
+    "description": "Read-only excel-dev warehouses and inventory position. Distinct from ErpSmart Warehouse.",
+    "keywords": [],
+    "priority": 43,
+    "providers": [
+        "Modules\\Inventory\\Providers\\InventoryServiceProvider"
+    ],
+    "files": []
+}
