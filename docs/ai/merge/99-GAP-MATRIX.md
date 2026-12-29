@@ -13,11 +13,11 @@ Updated as work proceeds. Status: `OPEN` | `IN_PROGRESS` | `DONE` | `DEFERRED` |
 | G-RTL | Full Persian RTL | ErpSmart | UI shell | PARTIAL | foundation + wide-table/insight CSS polish; visual rebuild QA still open — RTL-STATUS.md |
 | G-AIBRIDGE | Copilot/tools in ErpSmart module | excel-dev Ai* | native Assistant + Resource pages | PARTIAL | `/excel/*` and `/operations/*` only redirect; snapshot, capabilities and `/settings/ai` belong to Assistant |
 | G-DOMAINMAP | Builder-first domain map | both | docs/ai/merge/13 | DONE | mapping + allowlist + draft definition fixture |
-| G-FIN | Financial domains re-home | excel-dev | native Accounting module | PARTIAL | Master-data CRUD including chart accounts and fiscal years; drafts plus approved proposal execute for sales, purchase, AR, AP, purchase receipt and checks; voucher post, cash transactions, payroll, accounting assets, close and tax remain read-only; no invented rates |
+| G-FIN | Financial domains re-home | excel-dev | native Accounting module | PARTIAL | Master-data CRUD including chart accounts and fiscal years; drafts plus approved proposal execute for sales, purchase, P2P order/bill match, AR, AP, purchase receipt and checks; voucher post, cash transactions, payroll, accounting assets, close and tax remain read-only; no invented rates |
 | G-MF | Manufacturing RC1 | excel-dev | Production module | PARTIAL | BOM, plan and order creation plus BOM approval; issue/FG/QC/scrap execution stays on root |
 | G-WMS | Warehouse RC1 | excel-dev | Warehouse module | OPEN | ErpSmart has Warehouse entity; stock truth still excel-dev |
 | G-TR | Trading / Iran-first | excel-dev | Trade module | PARTIAL | Trade case creation; shipments, costs and milestones read-only; FX/customs GL remains future |
-| G-P2P | P2P / 3WM | excel-dev | Purchasing module | PARTIAL | Read-only `/p2p-match` line match status; approve/submit stay on root |
+| G-P2P | P2P / 3WM | excel-dev | Purchasing module | PARTIAL | PO draft plus approved proposal execute for `shell_p2p_approve_order`, `shell_p2p_submit_bill` and `shell_p2p_approve_bill`; `/p2p-match` stays a read-only report; bill reject/amend, match policy and AP invoice posting remain separate |
 | G-WF | Workflow studio | excel-dev | Workflow module | PARTIAL | Definition, steps, activation and case decisions through WorkflowDomain; separate from proposal approve/execute and Builder publish |
 | G-CRM | excel-dev party CRM | excel-dev | PartyCrm module | PARTIAL | Create and stage/complete actions through CrmDomain; not cloned into Deals/Contacts |
 | G-SUITE | ErpSuite / Enterprise / V4-V5 root pages | excel-dev | native modules | PARTIAL | Workbench module covers suite-*, ext-* and root workbench pages; events use `erp_ext_business_events`; legacy notes/phonebook/library data and root access/platform administration not migrated |
@@ -34,4 +34,4 @@ Updated as work proceeds. Status: `OPEN` | `IN_PROGRESS` | `DONE` | `DEFERRED` |
 - Ledger truth stays in excel-dev PHP until each domain is migrated with tests.  
 - Local Ollama on cPanel is **out of scope / forbidden**.  
 - Custom `php:8.2-fpm-bookworm` image rebuild remains blocked by Docker Hub until network improves.  
-- Native Assistant approve/reject/execute covers master-data proposals and the tested `ShellPostingDomain` tools via `ShellProposalWorkflow`. Approve is not execute. Voucher posting, standalone cash transactions and inventory-doc writes stay blocked.
+- Native Assistant approve/reject/execute covers master-data proposals and the tested `ShellPostingDomain` tools via `ShellProposalWorkflow`. Approve is not execute. Voucher posting, standalone cash transactions and inventory-doc writes stay blocked. P2P bill match creates a draft purchase invoice only; it does not post GL or cash.

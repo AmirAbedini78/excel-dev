@@ -43,7 +43,7 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | فرم سرفصل با `MasterDataDomain`؛ پیش‌نویس سند؛ ثبت سند روش دامنه‌ای ندارد و بسته است |
 | Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی | `acc-warehouses` از `MasterDataDomain`؛ رسید خرید فقط پس از تأیید و اجرای `shell_inventory_receipt` |
 | Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | پیش‌نویس فروش و دریافت؛ تأیید سفارش، رزرو، حواله و ثبت فاکتور فقط با پیشنهاد تأییدشده |
-| Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | پیش‌نویس خرید و پرداخت؛ اعتبارسنجی، تأیید، ثبت خرید، رسید و ثبت پرداخت فقط با پیشنهاد تأییدشده |
+| Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | پیش‌نویس سفارش/فاکتور خرید و پرداخت؛ اعتبارسنجی، تأیید و ثبت فاکتور، رسید، تأیید سفارش P2P، ارسال و تطبیق صورتحساب فقط با پیشنهاد تأییدشده |
 | Treasury | `/cash-accounts`, `/acc-checks`, `/cash-transactions` | خزانه و گردش | چک باز فقط با پیشنهاد `shell_create_check`؛ گردش نقد بسته است |
 | MasterData (افزوده) | `/fiscal-years`, `/company-profiles` | `acc_fiscal_years`، `acc_company_profiles` | فرم سال مالی با نگهبان هم‌پوشانی و سند؛ پروفایل شرکت خواندنی |
 | Accounting (افزوده) | `/employees`, `/payroll-runs`, `/payroll-lines`, `/fixed-assets`, `/asset-events`, `/period-closes`, `/tax-submissions` | `AccountingExtendedSchema`؛ payload مالیاتی و شناسه/شبای کارمند پنهان | بسته |
@@ -52,7 +52,7 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده بازرگانی |
 | Workflow | `/workflow-studio`, `/workflow-definitions`, `/workflow-steps`, `/workflow-cases`, `/workflow-events` | `WorkflowDomain` | تعریف، مرحله، فعال‌سازی، پرونده و تصمیم؛ چرخه جدا از پیشنهاد و انتشار Builder |
 | PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | ایجاد و اقدام‌های `CrmDomain` |
-| Purchasing (افزوده) | `/p2p-match`, `/vendor-bill-lines` | `PurchaseMatchingDomain::orders/preview/bills` | بسته |
+| Purchasing (افزوده) | `/p2p-match`, `/vendor-bill-lines` | `PurchaseMatchingDomain::orders/preview/bills` | گزارش تطبیق خواندنی است؛ تأیید سفارش، ارسال صورتحساب و تطبیق فقط پس از پیشنهاد تأییدشده اجرا می‌شود |
 | Document lines | `/sales-lines`, `/sales-delivery-lines`, `/inventory-lines`, `/inventory-receipt-lines` | سطرها روی جزئیات سند والد با `?parent_id=` | بسته |
 | Assistant (افزوده) | `/ai-conversations`, `/ai-jobs`, `/ai-rag-sources` | فراداده `ai_*`؛ گفتگو و کار فقط برای کاربر نگاشت‌شده؛ متن prompt/نتیجه پنهان | بسته؛ چت فقط از `/assistant` و قرارداد `host_api/remote_worker/auto` |
 
@@ -108,13 +108,14 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - خروجی گرفتن، فیلتر و کارت‌های داشبورد (`SorRecentCard`) از همان کوئری محدود به شرکت استفاده می‌کنند.
 - `TenantScope` فقط برای `SorModel` روی اتصال `exceldev` کنار می‌رود، چون این جداول `tenant_id` ندارند و `shellCompany` آن‌ها را محدود می‌کند.
 - فرم‌ها دفتر، موجودی یا صندوق را مستقیم جابه‌جا نمی‌کنند. ثبت عملیاتی فقط پیشنهاد می‌سازد. تأیید وضعیت پیشنهاد را عوض می‌کند و اجرا پس از تأیید، متد دامنه را صدا می‌زند.
-- ابزارهای اجرایی این برش: `shell_confirm_sales_order` → `OrderToCashDomain::confirmOrder`؛ `shell_reserve_sales_stock` → `SalesDomain::reserveStock`؛ `shell_deliver_sales_stock` → `SalesDomain::deliverStock`؛ `shell_post_sales_invoice` → `AccountingPostingDomain::postCustomerInvoice`؛ `shell_validate_purchase_invoice` / `shell_approve_purchase_invoice` / `shell_post_purchase_invoice` → `ApPostingDomain`؛ `shell_post_ar_receipt` → `ArSettlementDomain::approveReceipt` سپس `postReceipt`؛ `shell_post_ap_payment` → `ApSettlementDomain::approvePayment` سپس `postPayment`؛ `shell_inventory_receipt` → `InventoryDomain::createReceipt`؛ `shell_create_check` → مجری موجود `create_check`.
+- ابزارهای اجرایی این برش: `shell_confirm_sales_order` → `OrderToCashDomain::confirmOrder`؛ `shell_reserve_sales_stock` → `SalesDomain::reserveStock`؛ `shell_deliver_sales_stock` → `SalesDomain::deliverStock`؛ `shell_post_sales_invoice` → `AccountingPostingDomain::postCustomerInvoice`؛ `shell_validate_purchase_invoice` / `shell_approve_purchase_invoice` / `shell_post_purchase_invoice` → `ApPostingDomain`؛ `shell_post_ar_receipt` → `ArSettlementDomain::approveReceipt` سپس `postReceipt`؛ `shell_post_ap_payment` → `ApSettlementDomain::approvePayment` سپس `postPayment`؛ `shell_inventory_receipt` → `InventoryDomain::createReceipt`؛ `shell_create_check` → مجری موجود `create_check`؛ `shell_p2p_approve_order` → `PurchaseMatchingDomain::approveOrder`؛ `shell_p2p_submit_bill` → `PurchaseMatchingDomain::submit`؛ `shell_p2p_approve_bill` → `PurchaseMatchingDomain::approve`.
+- تأیید سفارش خرید فقط `workflow_status` را عوض می‌کند. ارسال صورتحساب ردیف `erp_p2p_vendor_bills` با وضعیت `pending` می‌سازد و دفتر یا صندوق را نمی‌نویسد. تطبیق صورتحساب پیش‌نویس `purchase_invoice_goods` می‌سازد و وضعیت صورتحساب را `matched` می‌کند؛ ثبت GL و پرداخت جدا می‌ماند. سازنده سفارش نمی‌تواند همان سفارش را تأیید کند و ارسال‌کننده صورتحساب نمی‌تواند آن را تطبیق دهد.
 - صدور حواله مستقل انبار به `InventoryDomain::issueMaterial` وصل نشد، چون آن متد خروج تولید است و نویسنده امن سند انبار عمومی نیست. گردش نقد مستقل هم نویسنده دامنه ندارد.
 
 ### Read-only resources
 
 - company-profiles, cash-accounts, cash-transactions: پروفایل و صندوق فرم ایجاد ندارند؛ گردش نقد فقط اثر تسویه دریافت/پرداخت است.
-- inventory-docs, inventory-reservations, stock-movements, sales-deliveries, vendor-bills, mf-material-issues, mf-fg-receipts, mf-qc-events, mf-scrap-events, mf-work-ops: فهرست خواندنی‌اند. رسید و حواله فروش نتیجه اجرای پیشنهادند، نه فرم مستقیم.
+- inventory-docs, inventory-reservations, stock-movements, sales-deliveries, vendor-bills, mf-material-issues, mf-fg-receipts, mf-qc-events, mf-scrap-events, mf-work-ops: فهرست خواندنی‌اند. رسید، حواله فروش و صورتحساب P2P نتیجه اجرای پیشنهادند، نه فرم مستقیم. تطبیق صورتحساب pending از جزئیات همان صورتحساب پیشنهاد می‌شود.
 - acc employees, payroll-runs, acc fixed-assets, period-closes, tax-submissions, vouchers posting, acc-boms, acc-production-orders: نویسنده دامنه امن ندارند یا اثر مالی/قانونی دارند. نرخ حقوق و مالیات ساخته نشد. کارکنان و دارایی مجموعه `suite-*` روی جداول خودشان قابل نوشتن‌اند.
 - trial-balance-lines, inventory-positions: گزارش محاسبه‌شده‌اند.
 - portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
@@ -170,6 +171,13 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
 - مرورگر: رسید خرید از پیش‌نویس تا پیشنهاد، تأیید بدون حرکت موجودی، سپس اجرا؛ ایجاد سرفصل؛ ترتیب منو؛ `/ext-events` با ماژول رشد خاموش.
+
+## Verification of the P2P slice
+
+- `tests/php_shell_posting_proposal_test.php`: PASS. پیش‌نویس سفارش خرید، پیشنهاد تأیید سفارش، تأیید پیشنهاد بدون تغییر وضعیت، اجرا یک‌بار، ارسال صورتحساب پس از رسید، تطبیق بدون حرکت صندوق، و رد مجوز/شرکت دیگر.
+- `tests/php_sor_form_writes_test.php`, `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS.
+- مرورگر: سفارش خرید پیش‌نویس ساخته شد؛ پیشنهاد و تأیید `shell_p2p_approve_order` وضعیت سفارش را `draft` نگه داشت؛ اجرا وضعیت را `approved` کرد. دفتر، موجودی و صندوق در این مسیر جابه‌جا نشد.
+- رد و اصلاح صورتحساب، سیاست تطبیق و ثبت مالی فاکتور تطبیق‌شده در این برش بسته ماند.
 
 ## Sidecar
 
