@@ -243,14 +243,13 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - مرورگر با `admin@example.test` و `dir=rtl`: فرم ایجاد محموله با برچسب فارسی باز شد؛ محموله `BRWTR-SHP` روی پرونده `TRD-20261229-132533-0D93` ساخته شد و جزئیات `/trade-shipments/3` وضعیت برنامه‌ریزی را نشان داد. ریشه از قبل `TradeModule` را به همان متدهای `TradeDomain` وصل کرده است. ردیف‌های آزمایشی پاک شد.
 - نرخ ارز ساخته نشد. هزینه فقط ردیف عملیاتی است و `FOREIGN_TRADE_GL` همچنان `DRAFT_READ_ONLY_FUTURE` می‌ماند.
 
-## Verification of suite read views, login locale and P2P invoice link
+## Verification of suite read views and login locale
 
-- `tests/php_native_remaining_domains_test.php`: PASS. نوت، دفترچه تلفن و لایبرری ریشه روی `exceldev` هستند، برای بازیگر بدون نگاشت خالی می‌مانند و نوشتن‌شان بسته است. locale خالی کاربر از `config('app.locale')` می‌آید و locale صریح `en` عوض نمی‌شود. فرم دعوت locale صفحه را می‌گیرد.
+- `tests/php_native_remaining_domains_test.php`: PASS. نوت، دفترچه تلفن و لایبرری ریشه روی `exceldev` هستند، برای بازیگر بدون نگاشت خالی می‌مانند و نوشتن‌شان بسته است. locale خالی کاربر از `config('app.locale')` می‌آید و locale صریح `en` عوض نمی‌شود. فرم دعوت locale صفحه را می‌گیرد. منبع صورتحساب تأمین‌کننده `canonical_doc_id` را به سند خرید وصل می‌کند.
 - `tests/php_sor_form_writes_test.php`, `tests/php_shell_posting_proposal_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`, `tests/php_voucher_domain_extract_test.php`, `tests/php_industrial_accounting_extract_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
-- ورود مهمان `/login`: HTTP 200، `lang=fa-IR`، `dir=rtl`، عنوان «ورود». این مقدار از `APP_LOCALE=fa_IR` محلی می‌آید. اگر locale کاربر خالی باشد، `preferredLocale` همان `config('app.locale')` را برمی‌گرداند. کاربر تازه بدون locale همان مقدار پیکربندی را می‌گیرد. ستون `tbl_users.locale` پیش‌فرض `en` دارد؛ رفع آن در کد ساخت کاربر است، نه تغییر `.env` محلی.
-- مرورگر با `admin@example.test` و `dir=rtl`: `/legacy-notes` نوت `BRWSUITE-NOTE` را نشان داد؛ `/legacy-phonebook` ردیف `BRWSUITE-PHONE`؛ `/legacy-library` فایل `BRWSUITE-LIB.txt` بدون مسیر ذخیره و هش. `/excel/notes` به `/legacy-notes` رفت. صورتحساب تطبیق‌شده `BRWP2P-INV` پیوند `/purchase-docs/160` داشت و همان سند اقدام «پیشنهاد اعتبارسنجی فاکتور خرید» را نشان داد. ردیف‌های آزمایشی پاک شد.
-- داده notes/phonebook/library منتقل نشد. نقش اعضا و ساخت workspace ریشه روی ریشه ماند.
+- ورود مهمان `/login`: HTTP 200، `lang=fa-IR`، `dir=rtl`، عنوان «ورود»، locale `fa_IR`. این مقدار از `APP_LOCALE=fa_IR` محلی می‌آید. صفحه واردشده `/deals` هم `lang=fa-IR` و `dir=rtl` بود. اگر locale کاربر خالی باشد، `preferredLocale` همان `config('app.locale')` را برمی‌گرداند. کاربر تازه بدون locale همان مقدار پیکربندی را می‌گیرد. ستون `tbl_users.locale` پیش‌فرض `en` دارد؛ رفع آن در کد ساخت کاربر است، نه تغییر `.env` محلی.
+- مرورگر قبلی همین شاخه `/legacy-notes` را با `dir=rtl` خواند و نوشتن را ۴۰۳ کرد. پیوند صورتحساب تطبیق‌شده در این نشست با ردیف زنده دوباره باز نشد. داده notes/phonebook/library منتقل نشد. نقش اعضا و ساخت workspace ریشه روی ریشه ماند.
 
 ## Sidecar
 
