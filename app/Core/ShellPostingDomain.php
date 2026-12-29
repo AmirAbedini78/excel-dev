@@ -19,7 +19,9 @@ final class ShellPostingDomain
         'shell_approve_purchase_invoice' => ['acc_purchase_docs', 'تأیید فاکتور خرید', ['accounting.purchase.manage'], 'finance', 'ap_workflow', false],
         'shell_post_purchase_invoice' => ['acc_purchase_docs', 'ثبت قطعی فاکتور خرید', ['accounting.vouchers.manage'], 'finance', 'gl', false],
         'shell_post_ar_receipt' => ['erp_ar_receipts', 'ثبت قطعی دریافت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
+        'shell_reverse_ar_receipt' => ['erp_ar_receipts', 'برگشت دریافت ثبت‌شده', ['accounting.vouchers.manage'], 'finance', 'gl_cash', false],
         'shell_post_ap_payment' => ['erp_ap_payments', 'ثبت قطعی پرداخت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
+        'shell_reverse_ap_invoice' => ['acc_purchase_docs', 'برگشت فاکتور خرید ثبت‌شده', ['accounting.vouchers.manage'], 'finance', 'gl', false],
         'shell_inventory_receipt' => ['acc_purchase_docs', 'رسید انبار خرید', ['inventory.manage'], 'inventory', 'stock', true],
         'shell_create_check' => ['acc_cash_accounts', 'ثبت چک', ['accounting.treasury.manage'], 'finance', 'check', true],
         'shell_p2p_approve_order' => ['acc_purchase_docs', 'تأیید سفارش خرید', ['accounting.purchase.manage'], 'finance', 'p2p_order', false],
@@ -176,7 +178,9 @@ final class ShellPostingDomain
                 'shell_approve_purchase_invoice' => ApPostingDomain::approveInvoice($wid, $cid, $uid, $id),
                 'shell_post_purchase_invoice' => ApPostingDomain::postSupplierInvoice($wid, $cid, $uid, $id, $key),
                 'shell_post_ar_receipt' => self::postReceipt($wid, $cid, $uid, $row, $key),
+                'shell_reverse_ar_receipt' => ArSettlementDomain::reverseReceipt($wid, $cid, $uid, $id, (string) ($data['reversal_date'] ?? '')),
                 'shell_post_ap_payment' => self::postPayment($wid, $cid, $uid, $row),
+                'shell_reverse_ap_invoice' => ApPostingDomain::reversePostedInvoice($wid, $cid, $uid, $id, (string) ($data['reversal_date'] ?? '')),
                 'shell_inventory_receipt' => InventoryDomain::createReceipt($wid, $cid, $uid, ['purchase_doc_id' => $id] + $data),
                 'shell_create_check' => AiToolRegistry::executeProposal([
                     'workspace_id' => $wid,
@@ -204,6 +208,8 @@ final class ShellPostingDomain
             'shell_inventory_receipt' => ['inventory-receipts', (int) ($out['id'] ?? 0)],
             'shell_create_check' => ['acc-checks', (int) ($out['id'] ?? 0)],
             'shell_post_sales_invoice', 'shell_post_purchase_invoice', 'shell_post_ar_receipt', 'shell_post_ap_payment' => ['vouchers', (int) ($out['voucher_id'] ?? 0)],
+            'shell_reverse_ar_receipt' => ['ar-receipts', $id],
+            'shell_reverse_ap_invoice' => ['purchase-docs', $id],
             'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice', 'shell_p2p_approve_order' => ['purchase-docs', $id],
             'shell_p2p_submit_bill' => ['vendor-bills', (int) ($out['id'] ?? 0)],
             'shell_p2p_approve_bill' => ['purchase-docs', (int) ($out['id'] ?? 0)],
@@ -288,6 +294,12 @@ final class ShellPostingDomain
             case 'shell_post_ar_receipt':
             case 'shell_post_ap_payment':
                 return $status === 'posted' ? ['id' => $id, 'status' => 'posted', 'voucher_id' => (int) $row['voucher_id'], 'existing' => true] : null;
+            case 'shell_reverse_ar_receipt':
+                return $status === 'reversed' ? ['id' => $id, 'status' => 'reversed', 'reversal_voucher_id' => (int) ($row['reversal_voucher_id'] ?? 0), 'existing' => true] : null;
+            case 'shell_reverse_ap_invoice':
+                $wf = ApPostingDomain::workflowStatus($wid, $cid, $id);
+
+                return ($wf['status'] ?? '') === 'reversed' ? ['invoice_doc_id' => $id, 'status' => 'reversed', 'existing' => true] : null;
             case 'shell_post_sales_invoice':
             case 'shell_post_purchase_invoice':
                 $table = $tool === 'shell_post_sales_invoice' ? 'erp_ar_postings' : 'erp_ap_postings';
@@ -392,6 +404,8 @@ final class ShellPostingDomain
             'shell_approve_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'validated'),
             'shell_post_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'approved'),
             'shell_post_ar_receipt', 'shell_post_ap_payment' => in_array($status, ['draft', 'approved'], true),
+            'shell_reverse_ar_receipt' => $status === 'posted',
+            'shell_reverse_ap_invoice' => in_array($type, ['purchase_invoice_goods', 'purchase_invoice_service'], true) && ApPostingDomain::workflowStatus($wid, $cid, $id)['status'] === 'posted',
             'shell_inventory_receipt' => in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true) && !in_array($status, ['void', 'cancelled'], true),
             'shell_create_check' => (int) $row['active'] === 1,
             'shell_p2p_approve_order' => $type === 'purchase_order_goods' && $status === 'draft',
@@ -509,6 +523,9 @@ final class ShellPostingDomain
                 $opType = $S::text($in['op_type'] ?? 'work', 40) ?: 'work';
 
                 return ['op_type' => $opType, 'minutes' => $minutes, 'output_qty' => $outputQty, 'notes' => $notes()];
+            case 'shell_reverse_ar_receipt':
+            case 'shell_reverse_ap_invoice':
+                return ['reversal_date' => $S::date(($in['reversal_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ برگشت')];
             case 'shell_create_check':
                 $data = [
                     'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),

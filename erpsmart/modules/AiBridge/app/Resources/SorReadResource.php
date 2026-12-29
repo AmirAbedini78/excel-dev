@@ -559,6 +559,9 @@ abstract class SorReadResource extends Resource implements Exportable
                 $actions[] = (! $record || $wf === 'draft') ? $propose('shell_validate_purchase_invoice') : null;
                 $actions[] = (! $record || $wf === 'validated') ? $propose('shell_approve_purchase_invoice') : null;
                 $actions[] = (! $record || $wf === 'approved') ? $propose('shell_post_purchase_invoice') : null;
+                $actions[] = (! $record || $wf === 'posted') ? $propose('shell_reverse_ap_invoice', [
+                    'reversal_date' => ['date', 'تاریخ برگشت', $today],
+                ]) : null;
             }
             if (! $record || in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true)) {
                 $actions[] = $propose('shell_inventory_receipt', ['warehouse_id' => $warehouse, 'receipt_date' => ['date', 'تاریخ رسید', $today], 'notes' => ['text', 'شرح', []]], 'inventory.view');
@@ -600,6 +603,10 @@ abstract class SorReadResource extends Resource implements Exportable
             $actions[] = (! $record || $status === 'draft') ? $propose('shell_approve_bom') : null;
         } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
             $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
+        } elseif ($table === 'erp_ar_receipts' && $when('posted')) {
+            $actions[] = $propose('shell_reverse_ar_receipt', [
+                'reversal_date' => ['date', 'تاریخ برگشت', $today],
+            ]);
         } elseif ($table === 'erp_ap_payments' && $when('draft', 'approved')) {
             $actions[] = $propose('shell_post_ap_payment', [], 'accounting.treasury.manage');
         } elseif ($table === 'acc_cash_accounts' && (! $record || $record->getAttribute('active'))) {

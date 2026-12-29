@@ -35,7 +35,7 @@ function sp_expect(string $needle, callable $fn): void
 }
 
 $tag = 'SPTEST'.strtoupper(bin2hex(random_bytes(3)));
-$ids = ['company' => 0, 'checker' => 0, 'viewer' => 0, 'role' => 0, 'docs' => [], 'production' => null];
+$ids = ['company' => 0, 'checker' => 0, 'approver' => 0, 'viewer' => 0, 'role' => 0, 'docs' => [], 'production' => null];
 
 $cleanup = static function () use ($pdo, &$ids, $tag): void {
     $cid = (int) $ids['company'];
@@ -54,7 +54,7 @@ $cleanup = static function () use ($pdo, &$ids, $tag): void {
         $pdo->exec('DELETE FROM companies WHERE id='.$cid);
         $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
     }
-    foreach (['checker', 'viewer'] as $who) {
+    foreach (['checker', 'approver', 'viewer'] as $who) {
         if ($ids[$who]) {
             $pdo->exec('DELETE FROM workspace_members WHERE user_id='.(int) $ids[$who]);
             $pdo->exec('DELETE FROM users WHERE id='.(int) $ids[$who]);
@@ -84,7 +84,7 @@ try {
     $pdo->prepare("INSERT INTO workspace_roles (workspace_id,name,role_key) VALUES (1,?,?)")->execute([$tag, strtolower($tag)]);
     $ids['role'] = (int) $pdo->lastInsertId();
     $pdo->prepare('INSERT INTO workspace_role_permissions (role_id, permission_id) SELECT ?, id FROM workspace_permissions WHERE permission_key IN (\'ai.use\',\'ai.actions.approve\',\'inventory.view\')')->execute([$ids['role']]);
-    foreach (['checker' => $adminRole, 'viewer' => $ids['role']] as $who => $role) {
+    foreach (['checker' => $adminRole, 'approver' => $adminRole, 'viewer' => $ids['role']] as $who => $role) {
         $pdo->prepare("INSERT INTO users (name,email,status,is_platform_admin,role,created_at,updated_at) VALUES (?,?, 'active',0,'accountant',NOW(),NOW())")->execute([$tag.' '.$who, strtolower($tag).".$who@example.test"]);
         $ids[$who] = (int) $pdo->lastInsertId();
         $pdo->prepare("INSERT INTO workspace_members (workspace_id,user_id,role_id,status) VALUES (1,?,?,'active')")->execute([$ids[$who], $role]);
@@ -94,6 +94,7 @@ try {
     $scope = static fn (int $uid, int $company): array => ['workspace_id' => 1, 'company_id' => $company, 'excel_user_id' => $uid, 'erpsmart_user_id' => 1, 'permissions' => $permissions($uid)];
     $maker = $scope(1, $cid);
     $checker = $scope($ids['checker'], $cid);
+    $approver = $scope($ids['approver'], $cid);
     $viewer = $scope($ids['viewer'], $cid);
 
     $count = static fn (string $sql): int => (int) $pdo->query($sql)->fetchColumn();
@@ -176,7 +177,9 @@ try {
         'shell_approve_purchase_invoice' => ['ApPostingDomain', 'approveInvoice'],
         'shell_post_purchase_invoice' => ['ApPostingDomain', 'postSupplierInvoice'],
         'shell_post_ar_receipt' => ['ArSettlementDomain', 'postReceipt'],
+        'shell_reverse_ar_receipt' => ['ArSettlementDomain', 'reverseReceipt'],
         'shell_post_ap_payment' => ['ApSettlementDomain', 'postPayment'],
+        'shell_reverse_ap_invoice' => ['ApPostingDomain', 'reversePostedInvoice'],
         'shell_inventory_receipt' => ['InventoryDomain', 'createReceipt'],
         'shell_create_check' => ['AiToolRegistry', 'executeProposal'],
         'shell_p2p_approve_order' => ['PurchaseMatchingDomain', 'approveOrder'],
@@ -499,6 +502,94 @@ try {
     }
     if ($cashMoves() !== 0) {
         sp_fail('manufacturing proposals moved cash');
+    }
+
+    $pdo->prepare("INSERT INTO acc_accounts (workspace_id,company_id,code,name,account_type,nature,allow_posting,active,created_at,updated_at) VALUES
+        (1,?,'1101','دریافتنی','asset','debit',1,1,NOW(),NOW()),
+        (1,?,'1102','نقد','asset','debit',1,1,NOW(),NOW()),
+        (1,?,'2101','پرداختنی','liability','credit',1,1,NOW(),NOW()),
+        (1,?,'4101','درآمد','income','credit',1,1,NOW(),NOW()),
+        (1,?,'5101','خرید','expense','debit',1,1,NOW(),NOW())")->execute([$cid, $cid, $cid, $cid, $cid]);
+    $acc = static fn (string $code): int => (int) $pdo->query("SELECT id FROM acc_accounts WHERE company_id=$cid AND code=".$pdo->quote($code))->fetchColumn();
+    InProcessKernel::useScope($maker);
+    AccountingPostingDomain::setCompanyMap(1, $cid, 1, ['receivable_account_id' => $acc('1101'), 'revenue_account_id' => $acc('4101')]);
+    ApPostingDomain::setCompanyMap(1, $cid, 1, ['payable_account_id' => $acc('2101'), 'purchase_account_id' => $acc('5101')]);
+    ArSettlementDomain::setCashAccountGl(1, $cid, 1, $cash, $acc('1102'));
+
+    InProcessKernel::useScope($maker);
+    $receipt = ShellFormDomain::save('draft', 'ar_receipt', 1, $cid, 1, [
+        'party_id' => $customer, 'cash_account_id' => $cash, 'payment_method' => 'bank_transfer',
+        'receipt_date' => date('Y-m-d'), 'amount' => 2500, 'description' => $tag,
+    ], null, 'sptest-ar-'.strtolower($tag));
+    $receiptProposal = ShellFormDomain::action('posting.propose', 'shell_post_ar_receipt', 1, $cid, 1, $receipt, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $receiptProposal, 1, 'sptest-ar-post-ap');
+    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'draft' || $cashMoves() !== 0) {
+        sp_fail('approval alone posted the AR receipt');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $receiptProposal, 2, 'sptest-ar-post-ex');
+    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'posted' || $cashMoves() !== 1) {
+        sp_fail('AR receipt post did not execute');
+    }
+    $vouchers = static fn (): int => $count("SELECT COUNT(*) FROM acc_vouchers WHERE company_id=$cid");
+    $postedVouchers = $vouchers();
+    InProcessKernel::useScope($maker);
+    $revReceipt = ShellFormDomain::action('posting.propose', 'shell_reverse_ar_receipt', 1, $cid, 1, $receipt, ['reversal_date' => date('Y-m-d')])['id'];
+    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'posted' || $cashMoves() !== 1 || $vouchers() !== $postedVouchers) {
+        sp_fail('AR reverse proposal changed the posted receipt');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $revReceipt, 1, 'sptest-ar-rev-ap');
+    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'posted' || $cashMoves() !== 1) {
+        sp_fail('approval alone reversed the AR receipt');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $revReceipt, 2, 'sptest-ar-rev-vw'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $revReceipt, 2, 'sptest-ar-rev-xo'));
+    $revExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $revReceipt, 2, 'sptest-ar-rev-ex');
+    $revReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $revReceipt, 2, 'sptest-ar-rev-ex');
+    $revRepeat = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $revReceipt, 3, 'sptest-ar-rev-rp');
+    if (($revExec['executed'] ?? false) !== true || ($revReplay['replay'] ?? false) !== true || ($revRepeat['replay'] ?? false) !== true
+        || $pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'reversed'
+        || $cashMoves() !== 2 || $vouchers() !== $postedVouchers + 1) {
+        sp_fail('AR receipt reverse did not execute once');
+    }
+
+    $invoiceId = (int) $pdo->query("SELECT id FROM acc_purchase_docs WHERE company_id=$cid AND doc_type='purchase_invoice_goods' ORDER BY id DESC LIMIT 1")->fetchColumn();
+    if ($invoiceId < 1) {
+        sp_fail('matched purchase invoice missing');
+    }
+    InProcessKernel::useScope($maker);
+    $valProposal = ShellFormDomain::action('posting.propose', 'shell_validate_purchase_invoice', 1, $cid, 1, $invoiceId, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $valProposal, 1, 'sptest-ap-val-ap');
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $valProposal, 2, 'sptest-ap-val-ex');
+    InProcessKernel::useScope($maker);
+    $apprProposal = ShellFormDomain::action('posting.propose', 'shell_approve_purchase_invoice', 1, $cid, 1, $invoiceId, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $approver, 'approve', $apprProposal, 1, 'sptest-ap-apr-ap');
+    ShellProposalWorkflow::transition($pdo, $approver, 'execute', $apprProposal, 2, 'sptest-ap-apr-ex');
+    InProcessKernel::useScope($maker);
+    $postInv = ShellFormDomain::action('posting.propose', 'shell_post_purchase_invoice', 1, $cid, 1, $invoiceId, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $postInv, 1, 'sptest-ap-pst-ap');
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $postInv, 2, 'sptest-ap-pst-ex');
+    if (ApPostingDomain::workflowStatus(1, $cid, $invoiceId)['status'] !== 'posted') {
+        sp_fail('purchase invoice was not posted');
+    }
+    $postedVouchers = $vouchers();
+    InProcessKernel::useScope($maker);
+    $revInv = ShellFormDomain::action('posting.propose', 'shell_reverse_ap_invoice', 1, $cid, 1, $invoiceId, ['reversal_date' => date('Y-m-d')])['id'];
+    if (ApPostingDomain::workflowStatus(1, $cid, $invoiceId)['status'] !== 'posted' || $vouchers() !== $postedVouchers) {
+        sp_fail('AP reverse proposal changed the posted invoice');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $revInv, 1, 'sptest-ap-rev-ap');
+    if (ApPostingDomain::workflowStatus(1, $cid, $invoiceId)['status'] !== 'posted' || $vouchers() !== $postedVouchers) {
+        sp_fail('approval alone reversed the purchase invoice');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $revInv, 2, 'sptest-ap-rev-vw'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $revInv, 2, 'sptest-ap-rev-xo'));
+    $apRevExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $revInv, 2, 'sptest-ap-rev-ex');
+    $apRevReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $revInv, 2, 'sptest-ap-rev-ex');
+    $apRevRepeat = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $revInv, 3, 'sptest-ap-rev-rp');
+    if (($apRevExec['executed'] ?? false) !== true || ($apRevReplay['replay'] ?? false) !== true || ($apRevRepeat['replay'] ?? false) !== true
+        || ApPostingDomain::workflowStatus(1, $cid, $invoiceId)['status'] !== 'reversed'
+        || $vouchers() !== $postedVouchers + 1) {
+        sp_fail('AP invoice reverse did not execute once');
     }
 
     // Voucher drafts have no posting method and stay blocked.
