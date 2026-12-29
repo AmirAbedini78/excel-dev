@@ -189,6 +189,8 @@ try {
         'shell_mf_record_scrap' => ['ManufacturingExecutionDomain', 'recordScrap'],
         'shell_mf_receive_fg' => ['ManufacturingExecutionDomain', 'receiveFinishedGoods'],
         'shell_mf_close_order' => ['ManufacturingExecutionDomain', 'closeOrder'],
+        'shell_mf_record_work_op' => ['ManufacturingExecutionDomain', 'recordWorkOp'],
+        'shell_approve_bom' => ['ProductionDomain', 'approveBom'],
     ];
     foreach (ShellProposalWorkflow::SHELL_EXECUTE_TOOLS as $tool) {
         if ($tool === 'propose_master_data_operation') {
@@ -346,13 +348,28 @@ try {
             ['component_item_id' => $compB, 'quantity_per' => 1, 'scrap_percent' => 0],
         ],
     ], null, 'sptest-mf-bom-'.strtolower($tag));
-    sp_expect('production_bom_maker_checker_violation', static fn () => ShellFormDomain::action('bom.approve', 'erp_production_boms', 1, $cid, 1, $bom, []));
-    InProcessKernel::useScope($checker);
-    ShellFormDomain::action('bom.approve', 'erp_production_boms', 1, $cid, $ids['checker'], $bom, []);
     InProcessKernel::useScope($maker);
-    if ($pdo->query("SELECT status FROM erp_production_boms WHERE id=$bom")->fetchColumn() !== 'approved') {
-        sp_fail('BOM approve did not use ProductionDomain');
+    sp_expect('invalid_action', static fn () => ShellFormDomain::action('bom.approve', 'erp_production_boms', 1, $cid, 1, $bom, []));
+    $bomProposal = ShellFormDomain::action('posting.propose', 'shell_approve_bom', 1, $cid, 1, $bom, [])['id'];
+    if ($pdo->query("SELECT status FROM erp_production_boms WHERE id=$bom")->fetchColumn() !== 'draft') {
+        sp_fail('BOM proposal approved the formula');
     }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $bomProposal, 1, 'sptest-bom-appr01');
+    if ($pdo->query("SELECT status FROM erp_production_boms WHERE id=$bom")->fetchColumn() !== 'draft') {
+        sp_fail('approval alone approved the BOM');
+    }
+    sp_expect('production_bom_maker_checker_violation', static fn () => ShellProposalWorkflow::transition($pdo, $maker, 'execute', $bomProposal, 2, 'sptest-bom-maker1'));
+    if ($pdo->query("SELECT status FROM erp_production_boms WHERE id=$bom")->fetchColumn() !== 'draft') {
+        sp_fail('maker execute approved the BOM');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $bomProposal, 2, 'sptest-bom-view01'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $bomProposal, 2, 'sptest-bom-xco001'));
+    $bomExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $bomProposal, 2, 'sptest-bom-exec01');
+    $bomReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $bomProposal, 2, 'sptest-bom-exec01');
+    if (($bomExec['executed'] ?? false) !== true || ($bomReplay['replay'] ?? false) !== true || $pdo->query("SELECT status FROM erp_production_boms WHERE id=$bom")->fetchColumn() !== 'approved') {
+        sp_fail('BOM approve did not execute once');
+    }
+    InProcessKernel::useScope($maker);
     $order = ShellFormDomain::save('draft', 'mf_order', 1, $cid, 1, [
         'bom_id' => $bom, 'raw_warehouse_id' => $warehouse, 'fg_warehouse_id' => $warehouse, 'planned_qty' => 1, 'notes' => $tag,
     ], null, 'sptest-mf-ord-'.strtolower($tag));
@@ -403,6 +420,31 @@ try {
     $issueReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $issueProposal, 2, 'sptest-mf-iss-ex');
     if (($issueExec['executed'] ?? false) !== true || ($issueReplay['replay'] ?? false) !== true || $outMoves() !== 2 || $mfStatus() !== 'in_progress') {
         sp_fail('MF material issue did not execute once');
+    }
+    $workOps = static fn (): int => $count("SELECT COUNT(*) FROM erp_mf_work_ops WHERE company_id=$cid");
+    InProcessKernel::useScope($maker);
+    $workProposal = ShellFormDomain::action('posting.propose', 'shell_mf_record_work_op', 1, $cid, 1, $order, [
+        'op_type' => 'work', 'minutes' => 12, 'output_qty' => 0, 'notes' => $tag,
+    ])['id'];
+    if ($workOps() !== 0) {
+        sp_fail('work-op proposal recorded shop-floor evidence');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $workProposal, 1, 'sptest-mf-wop-ap');
+    if ($workOps() !== 0) {
+        sp_fail('approval alone recorded a work op');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $workProposal, 2, 'sptest-mf-wop-vw'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $workProposal, 2, 'sptest-mf-wop-xo'));
+    $workExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $workProposal, 2, 'sptest-mf-wop-ex');
+    $workReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $workProposal, 2, 'sptest-mf-wop-ex');
+    if (($workExec['executed'] ?? false) !== true || ($workReplay['replay'] ?? false) !== true || $workOps() !== 1) {
+        sp_fail('MF work-op did not execute once');
+    }
+    $workAgain = ManufacturingExecutionDomain::recordWorkOp(1, $cid, $ids['checker'], $order, [
+        'op_type' => 'work', 'minutes' => 12, 'output_qty' => 0, 'notes' => $tag,
+    ], hash('sha256', 'shell-post:1:'.$cid.':'.$workProposal.':shell_mf_record_work_op:'.$order));
+    if (($workAgain['replay'] ?? false) !== true || $workOps() !== 1) {
+        sp_fail('MF work-op replay recorded a second event');
     }
     $qcCount = static fn (): int => $count("SELECT COUNT(*) FROM erp_mf_qc_events WHERE company_id=$cid");
     InProcessKernel::useScope($maker);

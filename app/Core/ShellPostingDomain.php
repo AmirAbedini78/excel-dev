@@ -32,6 +32,8 @@ final class ShellPostingDomain
         'shell_mf_record_scrap' => ['erp_mf_production_orders', 'ثبت ضایعات تولید', ['production.manage'], 'production', 'mf_scrap', false],
         'shell_mf_receive_fg' => ['erp_mf_production_orders', 'رسید کالای ساخته‌شده', ['production.manage'], 'production', 'stock', false],
         'shell_mf_close_order' => ['erp_mf_production_orders', 'بستن دستور تولید', ['production.manage'], 'production', 'mf_order', false],
+        'shell_mf_record_work_op' => ['erp_mf_production_orders', 'ثبت عملیات کارگاهی', ['production.manage'], 'production', 'mf_work_op', false],
+        'shell_approve_bom' => ['erp_production_boms', 'تأیید فرمول ساخت', ['production.manage'], 'production', 'mf_bom', false],
     ];
 
     private static array $stockLocks = [];
@@ -101,7 +103,7 @@ final class ShellPostingDomain
                 if ($tool === 'shell_p2p_submit_bill' && ($prev['data']['invoice_no'] ?? '') !== $data['invoice_no']) {
                     continue;
                 }
-                if (in_array($tool, ['shell_mf_record_qc', 'shell_mf_record_scrap'], true) && self::canonical($prev['data'] ?? []) !== self::canonical($data)) {
+                if (in_array($tool, ['shell_mf_record_qc', 'shell_mf_record_scrap', 'shell_mf_record_work_op'], true) && self::canonical($prev['data'] ?? []) !== self::canonical($data)) {
                     continue;
                 }
                 if (($prev['fingerprint'] ?? '') === $args['fingerprint'] && self::canonical($prev['data'] ?? []) === self::canonical($data)) {
@@ -109,7 +111,7 @@ final class ShellPostingDomain
                 }
                 throw new RuntimeException('برای این رکورد پیشنهاد باز دیگری (#'.(int) $open['id'].') وجود دارد.');
             }
-            $number = $row['document_no'] ?? $row['order_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? $row['supplier_invoice_no'] ?? ($data['check_no'] ?? $data['invoice_no'] ?? '#'.$id);
+            $number = $row['document_no'] ?? $row['order_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? $row['supplier_invoice_no'] ?? $row['code'] ?? ($data['check_no'] ?? $data['invoice_no'] ?? '#'.$id);
             $db->prepare("INSERT INTO ai_action_proposals (workspace_id,company_id,job_id,tool_name,idempotency_key,arguments_json,summary,risk_level,requires_approval,status,proposed_at,row_version)
                 VALUES (?,?,0,?,?,?,?,'high',1,'proposed',NOW(),1)")
                 ->execute([$wid, $cid, $tool, 'shell-post-'.bin2hex(random_bytes(16)), json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), mb_substr($label.' — '.$number, 0, 500)]);
@@ -192,6 +194,8 @@ final class ShellPostingDomain
                 'shell_mf_record_scrap' => ManufacturingExecutionDomain::recordScrap($wid, $cid, $uid, $id, $data, $key),
                 'shell_mf_receive_fg' => ManufacturingExecutionDomain::receiveFinishedGoods($wid, $cid, $uid, $id, $data['quantity'], $key),
                 'shell_mf_close_order' => ManufacturingExecutionDomain::closeOrder($wid, $cid, $uid, $id),
+                'shell_mf_record_work_op' => ManufacturingExecutionDomain::recordWorkOp($wid, $cid, $uid, $id, $data, $key),
+                'shell_approve_bom' => ProductionDomain::approveBom($wid, $cid, $uid, $id),
             };
         }
 
@@ -203,7 +207,8 @@ final class ShellPostingDomain
             'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice', 'shell_p2p_approve_order' => ['purchase-docs', $id],
             'shell_p2p_submit_bill' => ['vendor-bills', (int) ($out['id'] ?? 0)],
             'shell_p2p_approve_bill' => ['purchase-docs', (int) ($out['id'] ?? 0)],
-            'shell_mf_approve_order', 'shell_mf_release_order', 'shell_mf_issue_materials', 'shell_mf_record_qc', 'shell_mf_record_scrap', 'shell_mf_receive_fg', 'shell_mf_close_order' => ['mf-production-orders', $id],
+            'shell_mf_approve_order', 'shell_mf_release_order', 'shell_mf_issue_materials', 'shell_mf_record_qc', 'shell_mf_record_scrap', 'shell_mf_receive_fg', 'shell_mf_close_order', 'shell_mf_record_work_op' => ['mf-production-orders', $id],
+            'shell_approve_bom' => ['production-boms', $id],
             default => ['sales-docs', $id],
         };
 
@@ -331,6 +336,10 @@ final class ShellPostingDomain
                 return self::mfOpReplay($wid, $cid, 'mf_qc', $id, $key);
             case 'shell_mf_record_scrap':
                 return self::mfOpReplay($wid, $cid, 'mf_scrap', $id, $key);
+            case 'shell_mf_record_work_op':
+                return self::mfOpReplay($wid, $cid, 'mf_work_op', $id, $key);
+            case 'shell_approve_bom':
+                return $status === 'approved' ? ['id' => $id, 'status' => 'approved', 'existing' => true] : null;
         }
 
         return null;
@@ -395,6 +404,8 @@ final class ShellPostingDomain
             'shell_mf_record_scrap' => !in_array($status, ['draft', 'approved', 'closed'], true),
             'shell_mf_receive_fg' => in_array($status, ['qc', 'in_progress', 'finished'], true) && (float) ($row['accepted_qc_qty'] ?? 0) > (float) ($row['received_fg_qty'] ?? 0),
             'shell_mf_close_order' => in_array($status, ['finished', 'qc'], true),
+            'shell_mf_record_work_op' => !in_array($status, ['draft', 'approved', 'closed'], true),
+            'shell_approve_bom' => $status === 'draft',
         };
         if (!$ok) {
             throw new RuntimeException('وضعیت یا نوع این رکورد برای «'.self::OPERATIONS[$tool][1].'» مجاز نیست.');
@@ -489,6 +500,15 @@ final class ShellPostingDomain
                 $quantity = number_format($S::number(($in['quantity'] ?? '') !== '' ? $in['quantity'] : $open, 0.0001, $open, 'مقدار'), 4, '.', '');
 
                 return ['quantity' => $quantity];
+            case 'shell_mf_record_work_op':
+                $minutes = number_format($S::number($in['minutes'] ?? 0, 0, null, 'دقیقه'), 2, '.', '');
+                $outputQty = number_format($S::number($in['output_qty'] ?? 0, 0, null, 'مقدار خروجی'), 4, '.', '');
+                if ((float) $minutes <= 0 && (float) $outputQty <= 0) {
+                    throw new RuntimeException('دقیقه یا مقدار خروجی عملیات کارگاهی الزامی است.');
+                }
+                $opType = $S::text($in['op_type'] ?? 'work', 40) ?: 'work';
+
+                return ['op_type' => $opType, 'minutes' => $minutes, 'output_qty' => $outputQty, 'notes' => $notes()];
             case 'shell_create_check':
                 $data = [
                     'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),
@@ -565,13 +585,14 @@ final class ShellPostingDomain
             'erp_ap_payments' => ['payment_no', 'payment_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
             'erp_p2p_vendor_bills' => ['purchase_order_id', 'supplier_id', 'supplier_invoice_no', 'invoice_date', 'payload_hash', 'total_amount', 'submitted_by'],
             'erp_mf_production_orders' => ['order_no', 'bom_id', 'planned_qty', 'raw_warehouse_id', 'fg_warehouse_id', 'output_item_id', 'received_fg_qty', 'accepted_qc_qty', 'rejected_qc_qty', 'scrap_qty', 'created_by'],
+            'erp_production_boms' => ['code', 'revision', 'output_item_id', 'output_qty', 'notes', 'created_by'],
             default => ['id', 'name'],
         };
         $payload = [];
         foreach ($columns as $c) {
             $payload[$c] = (string) ($row[$c] ?? '');
         }
-        $lines = ['acc_sales_docs' => ['acc_sales_lines', 'sales_doc_id'], 'acc_purchase_docs' => ['acc_purchase_lines', 'purchase_doc_id']][$table] ?? null;
+        $lines = ['acc_sales_docs' => ['acc_sales_lines', 'sales_doc_id'], 'acc_purchase_docs' => ['acc_purchase_lines', 'purchase_doc_id'], 'erp_production_boms' => ['erp_production_bom_lines', 'bom_id']][$table] ?? null;
         if ($lines) {
             $st = pdo()->prepare("SELECT * FROM `{$lines[0]}` WHERE workspace_id=? AND `{$lines[1]}`=? ORDER BY id");
             $st->execute([$wid, (int) $row['id']]);

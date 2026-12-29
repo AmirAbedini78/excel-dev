@@ -30,6 +30,8 @@ final class ShellProposalWorkflow
         'shell_mf_record_scrap',
         'shell_mf_receive_fg',
         'shell_mf_close_order',
+        'shell_mf_record_work_op',
+        'shell_approve_bom',
     ];
 
     /** Permissions required to execute a tool. */

@@ -441,9 +441,6 @@ abstract class SorReadResource extends Resource implements Exportable
         $when = fn (string ...$states) => $record === null || in_array($status, $states, true);
 
         $actions = [];
-        if ($table === 'erp_production_boms' && $when('draft')) {
-            $actions[] = $A::domain('sor-bom-approve', 'تأیید BOM', 'bom.approve', 'production.manage', 'production');
-        }
         if ($table === 'crm_activities' && $when('planned')) {
             $actions[] = $A::domain('sor-crm-complete', 'تکمیل فعالیت', 'crm.complete', 'crm.manage', 'crm');
         }
@@ -593,6 +590,14 @@ abstract class SorReadResource extends Resource implements Exportable
                 'quantity' => ['number', 'مقدار', ['help' => 'خالی = مقدار پذیرفته‌شده دریافت‌نشده']],
             ]) : null;
             $actions[] = (! $record || in_array($status, ['finished', 'qc'], true)) ? $propose('shell_mf_close_order') : null;
+            $actions[] = (! $record || ! in_array($status, ['draft', 'approved', 'closed', null, ''], true)) ? $propose('shell_mf_record_work_op', [
+                'op_type' => ['text', 'نوع عملیات', ['max' => 40, 'default' => 'work']],
+                'minutes' => ['number', 'دقیقه', []],
+                'output_qty' => ['number', 'مقدار خروجی', []],
+                'notes' => ['text', 'شرح', ['max' => 500]],
+            ]) : null;
+        } elseif ($table === 'erp_production_boms') {
+            $actions[] = (! $record || $status === 'draft') ? $propose('shell_approve_bom') : null;
         } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
             $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
         } elseif ($table === 'erp_ap_payments' && $when('draft', 'approved')) {

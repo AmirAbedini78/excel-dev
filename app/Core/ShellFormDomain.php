@@ -86,7 +86,6 @@ final class ShellFormDomain
             'treasury.cash_gl' => ['finance', 'accounting.settings.manage'],
             'treasury.ar_map' => ['finance', 'accounting.settings.manage'],
             'treasury.ap_map' => ['finance', 'accounting.settings.manage'],
-            'bom.approve' => ['production', 'production.manage'],
             'crm.complete', 'crm.move' => ['crm', 'crm.manage'],
             'workflow.step', 'workflow.activate', 'workflow.retire', 'workflow.open' => ['workflows', 'workflow.manage'],
             'workflow.decide' => ['workflows', ($input['decision'] ?? '') === 'cancel' ? 'workflow.manage' : 'workflow.approve'],
@@ -112,9 +111,6 @@ final class ShellFormDomain
             case 'treasury.ap_map':
                 ShellFormSupport::ref('acc_accounts', $id, $wid, $cid, true, 'حساب');
                 ApPostingDomain::setCompanyMap($wid, $cid, $uid, $input);
-                break;
-            case 'bom.approve':
-                ProductionDomain::approveBom($wid, $cid, $uid, $id);
                 break;
             case 'crm.complete':
                 CrmDomain::completeActivity($wid, $cid, $uid, $id);

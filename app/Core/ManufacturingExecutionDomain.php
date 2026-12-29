@@ -687,7 +687,7 @@ final class ManufacturingExecutionDomain
         }
     }
 
-    public static function recordWorkOp(int $wid, int $cid, int $uid, int $orderId, array $data): array
+    public static function recordWorkOp(int $wid, int $cid, int $uid, int $orderId, array $data, string $idempotencyKey = ''): array
     {
         self::assertCompany($wid, $cid);
         if ($uid < 1 || $orderId < 1) {
@@ -695,25 +695,50 @@ final class ManufacturingExecutionDomain
         }
         $minutes = (float)($data['minutes'] ?? 0);
         $outputQty = self::scaledQty($data['output_qty'] ?? '0');
-        if ((!is_finite($minutes) || $minutes < 0) && $outputQty <= 0) {
+        if (!is_finite($minutes) || $minutes < 0 || ($minutes <= 0 && $outputQty <= 0)) {
             throw new RuntimeException('mf_work_op_empty');
         }
+        $opType = trim((string)($data['op_type'] ?? 'work')) ?: 'work';
+        $notes = mb_substr(trim((string)($data['notes'] ?? '')), 0, 500);
+        $idem = self::normalizeIdempotencyKey($idempotencyKey);
+        $reqHash = hash('sha256', json_encode([
+            'op_type' => $opType,
+            'minutes' => number_format($minutes, 2, '.', ''),
+            'output_qty' => self::fixedQty(max(0, $outputQty)),
+            'notes' => $notes,
+        ], JSON_UNESCAPED_UNICODE));
         $db = pdo();
-        $st = $db->prepare('SELECT status FROM erp_mf_production_orders WHERE workspace_id=? AND company_id=? AND id=?');
-        $st->execute([$wid, $cid, $orderId]);
-        $status = $st->fetchColumn();
-        if (!$status || in_array($status, ['draft', 'approved', 'closed'], true)) {
-            throw new RuntimeException('mf_work_op_status_blocked');
+        $db->beginTransaction();
+        try {
+            $st = $db->prepare('SELECT status FROM erp_mf_production_orders WHERE workspace_id=? AND company_id=? AND id=? FOR UPDATE');
+            $st->execute([$wid, $cid, $orderId]);
+            $status = $st->fetchColumn();
+            if ($replay = self::replayOp($db, $wid, $cid, 'mf_work_op', $orderId, $idem, $reqHash)) {
+                $db->commit();
+
+                return $replay;
+            }
+            if (!$status || in_array($status, ['draft', 'approved', 'closed'], true)) {
+                throw new RuntimeException('mf_work_op_status_blocked');
+            }
+            $db->prepare('INSERT INTO erp_mf_work_ops
+                (workspace_id,company_id,production_order_id,op_type,minutes,output_qty,actor_user_id,notes,created_at)
+                VALUES (?,?,?,?,?,?,?,?,NOW())')
+                ->execute([
+                    $wid, $cid, $orderId, $opType,
+                    $minutes, self::fixedQty(max(0, $outputQty)), $uid, $notes,
+                ]);
+            $result = ['ok' => true, 'work_op_id' => (int) $db->lastInsertId()];
+            self::storeOp($db, $wid, $cid, 'mf_work_op', $orderId, $idem, $reqHash, $result);
+            $db->commit();
+
+            return $result;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
         }
-        $db->prepare('INSERT INTO erp_mf_work_ops
-            (workspace_id,company_id,production_order_id,op_type,minutes,output_qty,actor_user_id,notes,created_at)
-            VALUES (?,?,?,?,?,?,?,?,NOW())')
-            ->execute([
-                $wid, $cid, $orderId, trim((string)($data['op_type'] ?? 'work')) ?: 'work',
-                $minutes, self::fixedQty(max(0, $outputQty)), $uid,
-                mb_substr(trim((string)($data['notes'] ?? '')), 0, 500),
-            ]);
-        return ['ok' => true, 'work_op_id' => (int)$db->lastInsertId()];
     }
 
     /** QC accept/reject. Rejected qty never becomes FG-accepted. */
