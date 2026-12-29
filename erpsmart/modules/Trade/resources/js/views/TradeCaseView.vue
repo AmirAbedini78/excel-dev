@@ -17,7 +17,9 @@ const fields = [
   { key: 'incoterm', label: 'اینکوترمز' },
   { key: 'currency_code', label: 'ارز' },
   { key: 'status', label: 'وضعیت' },
-  { key: 'clearance_status', label: 'ترخیص' }
+  { key: 'clearance_status', label: 'ترخیص' },
+  { key: 'customs_declaration_no', label: 'شماره اظهارنامه' },
+  { key: 'customs_office', label: 'گمرک' }
 ]
 const relatedGroups = [
   {

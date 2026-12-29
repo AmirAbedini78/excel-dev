@@ -441,6 +441,26 @@ abstract class SorReadResource extends Resource implements Exportable
         $when = fn (string ...$states) => $record === null || in_array($status, $states, true);
 
         $actions = [];
+        if ($table === 'acc_trade_cases') {
+            $actions[] = $A::domain('sor-trade-clearance', 'به‌روزرسانی ترخیص', 'trade.clearance', 'trade.manage', 'trade')
+                ->with([
+                    'customs_declaration_no' => ['text', 'شماره اظهارنامه', []],
+                    'customs_office' => ['text', 'گمرک', []],
+                    'clearance_status' => ['choice', 'وضعیت ترخیص', ['required' => true, 'options' => [
+                        'not_started' => 'شروع‌نشده',
+                        'docs_pending' => 'مدارک ناقص',
+                        'submitted' => 'ارسال‌شده',
+                        'assessed' => 'ارزیابی‌شده',
+                        'duties_pending' => 'حقوق گمرکی معوق',
+                        'release_pending' => 'منتظر ترخیص',
+                        'released' => 'ترخیص‌شده',
+                        'hold' => 'توقف',
+                    ]]],
+                    'customs_entry_date' => ['date', 'ورود گمرکی', []],
+                    'customs_release_date' => ['date', 'تاریخ ترخیص', []],
+                ])
+                ->confirmed('این اقدام فقط وضعیت گمرک/ترخیص را به‌روز می‌کند و دفتر ارز یا گمرک را ثبت نمی‌کند.');
+        }
         if ($table === 'crm_activities' && $when('planned')) {
             $actions[] = $A::domain('sor-crm-complete', 'تکمیل فعالیت', 'crm.complete', 'crm.manage', 'crm');
         }

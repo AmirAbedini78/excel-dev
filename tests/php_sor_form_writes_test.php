@@ -180,6 +180,21 @@ try {
     fw_check($ledger() === $before, 'trade operational writes touched GL or cash');
     fw_check((int) $one('SELECT COUNT(*) FROM acc_trade_shipments WHERE id=? AND trade_case_id=?', [$shipId, $caseId]) === 1, 'shipment not stored on the trade case');
 
+    [$status, $clearBody] = $api($admin, 'POST', '/trade-cases/actions/sor-trade-clearance/run', [
+        'ids' => [$caseId],
+        'customs_declaration_no' => $tag,
+        'customs_office' => 'بندرعباس',
+        'clearance_status' => 'docs_pending',
+        'customs_entry_date' => date('Y-m-d'),
+    ]);
+    fw_check($status < 300, 'trade clearance update failed: '.json_encode($clearBody, JSON_UNESCAPED_UNICODE));
+    fw_check($one('SELECT clearance_status FROM acc_trade_cases WHERE id=?', [$caseId]) === 'docs_pending', 'clearance status was not saved');
+    fw_check($one('SELECT customs_declaration_no FROM acc_trade_cases WHERE id=?', [$caseId]) === $tag, 'customs declaration was not saved');
+    fw_check($one('SELECT status FROM acc_trade_cases WHERE id=?', [$caseId]) === 'customs', 'clearance update did not move the case into customs');
+    fw_check($ledger() === $before, 'clearance metadata update touched GL or cash');
+    [$status] = $api($admin, 'PUT', "/trade-cases/$caseId", ['clearance_status' => 'released']);
+    fw_check($status === 403, "generic trade case PUT returned $status");
+
     [$status, $bomBody] = $api($admin, 'POST', '/acc-boms', [
         'code' => $tag, 'name' => "$tag industrial bom", 'product_item_id' => $itemId, 'output_qty' => 1,
         'lines' => [['material_item_id' => $itemId, 'quantity' => 2, 'waste_percent' => 0, 'stage_no' => 1]],
@@ -221,11 +236,17 @@ try {
     $limited->forceFill(['super_admin' => false]);
     [$status] = $api($limited, 'POST', '/parties', ['idempotency_key' => "$tag-deny"] + $party);
     fw_check($status === 403, "user without Spatie permission returned $status");
+    [$status] = $api($limited, 'POST', '/trade-cases/actions/sor-trade-clearance/run', [
+        'ids' => [$caseId],
+        'clearance_status' => 'hold',
+    ]);
+    fw_check(in_array($status, [403, 200], true) && $one('SELECT clearance_status FROM acc_trade_cases WHERE id=?', [$caseId]) === 'docs_pending', "clearance permission denial changed status, HTTP $status");
 
     // Root role permission denial.
     Tenant::bindServiceContext($wid, ['accounting.master.view', 'sales.view'], $uid);
     fw_expect('permission_denied', fn () => ShellFormDomain::save('master', 'parties', $wid, $cid, $uid, $party, null, "$tag-root"));
     fw_expect('permission_denied', fn () => ShellFormDomain::save('draft', 'sales', $wid, $cid, $uid, $draft, null, "$tag-root2"));
+    fw_expect('permission_denied', fn () => ShellFormDomain::action('trade.clearance', '', $wid, $cid, $uid, $caseId, ['clearance_status' => 'hold']));
     InProcessKernel::clearScope();
 
     // Cross-company denial.
@@ -234,6 +255,28 @@ try {
     $foreign = ShellFormSupport::insert('acc_parties', ['workspace_id' => $wid, 'company_id' => $otherCid, 'code' => $tag, 'name' => "$tag foreign", 'active' => 1]);
     [$status] = $api($admin, 'PUT', "/parties/$foreign", ['name' => 'hijack']);
     fw_check(in_array($status, [403, 404], true), "cross-company update returned $status");
+    $foreignCase = (int) $one('SELECT id FROM acc_trade_cases WHERE workspace_id=? AND company_id=? ORDER BY id LIMIT 1', [$wid, $otherCid]);
+    if ($foreignCase < 1) {
+        $foreignPo = ShellFormSupport::insert('acc_purchase_docs', [
+            'workspace_id' => $wid, 'company_id' => $otherCid, 'party_id' => $foreign, 'document_no' => $tag.'-XPO',
+            'document_date' => date('Y-m-d'), 'doc_type' => 'purchase_order_goods', 'workflow_status' => 'draft',
+            'net_total' => 0, 'notes' => $tag,
+        ]);
+        $foreignCase = ShellFormSupport::insert('acc_trade_cases', [
+            'workspace_id' => $wid, 'company_id' => $otherCid, 'case_no' => $tag.'-X', 'purchase_doc_id' => $foreignPo,
+            'supplier_id' => $foreign, 'incoterm' => 'FOB', 'currency_code' => 'IRR', 'fx_rate_to_irr' => 1,
+            'status' => 'planning', 'clearance_status' => 'not_started', 'notes' => $tag,
+        ]);
+    }
+    $foreignClearance = (string) $one('SELECT clearance_status FROM acc_trade_cases WHERE id=?', [$foreignCase]);
+    [$status] = $api($admin, 'POST', '/trade-cases/actions/sor-trade-clearance/run', [
+        'ids' => [$foreignCase],
+        'clearance_status' => 'hold',
+    ]);
+    fw_check($one('SELECT clearance_status FROM acc_trade_cases WHERE id=?', [$foreignCase]) === $foreignClearance, "cross-company clearance wrote foreign case, HTTP $status");
+    Tenant::bindServiceContext($wid, ['trade.manage'], $uid);
+    fw_expect('trade_entity_not_owned', fn () => ShellFormDomain::action('trade.clearance', '', $wid, $cid, $uid, $foreignCase, ['clearance_status' => 'hold']));
+    InProcessKernel::clearScope();
     [$status] = $api($admin, 'POST', '/sales-docs', ['party_id' => $foreign, 'idempotency_key' => "$tag-x"] + $draft);
     fw_check($status === 422, "cross-company draft reference returned $status");
     Tenant::bindServiceContext($wid, ['accounting.master.manage'], $uid);

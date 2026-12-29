@@ -12,6 +12,8 @@ return [
         'currency_code' => 'ارز',
         'status' => 'وضعیت',
         'clearance_status' => 'ترخیص',
+        'customs_declaration_no' => 'Customs declaration no',
+        'customs_office' => 'Customs office',
         'shipment_no' => 'شماره',
         'trade_case_id' => 'پرونده',
         'mode' => 'روش',

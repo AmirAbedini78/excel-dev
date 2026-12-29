@@ -54,6 +54,8 @@ class TradeCase extends SorReadResource implements AcceptsCustomFields, Tableabl
             Text::make('currency_code', __('trade::trade.fields.currency_code')),
             Text::make('status', __('trade::trade.fields.status')),
             Text::make('clearance_status', __('trade::trade.fields.clearance_status')),
+            Text::make('customs_declaration_no', __('trade::trade.fields.customs_declaration_no')),
+            Text::make('customs_office', __('trade::trade.fields.customs_office')),
             CreatedAt::make()->hidden(),
             UpdatedAt::make()->hidden(),
         ];

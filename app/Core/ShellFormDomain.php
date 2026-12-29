@@ -91,6 +91,7 @@ final class ShellFormDomain
             'treasury.ar_map' => ['finance', 'accounting.settings.manage'],
             'treasury.ap_map' => ['finance', 'accounting.settings.manage'],
             'crm.complete', 'crm.move' => ['crm', 'crm.manage'],
+            'trade.clearance' => ['trade', 'trade.manage'],
             'workflow.step', 'workflow.activate', 'workflow.retire', 'workflow.open' => ['workflows', 'workflow.manage'],
             'workflow.decide' => ['workflows', ($input['decision'] ?? '') === 'cancel' ? 'workflow.manage' : 'workflow.approve'],
             'suite.review' => [ErpSuiteDomain::spec($entity)['module'], ErpSuiteDomain::spec($entity)['module'].'.approve'],
@@ -116,6 +117,16 @@ final class ShellFormDomain
             case 'treasury.ap_map':
                 ShellFormSupport::ref('acc_accounts', $id, $wid, $cid, true, 'حساب');
                 ApPostingDomain::setCompanyMap($wid, $cid, $uid, $input);
+                break;
+            case 'trade.clearance':
+                TradeDomain::updateClearance($wid, $cid, $uid, [
+                    'trade_case_id' => $id,
+                    'customs_declaration_no' => $input['customs_declaration_no'] ?? '',
+                    'customs_office' => $input['customs_office'] ?? '',
+                    'clearance_status' => $input['clearance_status'] ?? '',
+                    'customs_entry_date' => $input['customs_entry_date'] ?? '',
+                    'customs_release_date' => $input['customs_release_date'] ?? '',
+                ]);
                 break;
             case 'crm.complete':
                 CrmDomain::completeActivity($wid, $cid, $uid, $id);
