@@ -39,7 +39,7 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | Module | Resource / page | Read path | Write path |
 |---|---|---|---|
 | MasterData | `/parties`, `/items`, `/item-groups`, `/acc-units`, `/cost-centers`, `/acc-projects` | Eloquent روی `exceldev`؛ طرف‌حساب/کالا با `MasterDataDomain` | `MasterDataDomain::saveForm/archiveForm`؛ پیشنهاد → تأیید → اجرا هم فعال است |
-| Assistant | `/assistant`, `/ai-proposals` | کاتالوگ و چت؛ جدول پیشنهاد | ساخت پیشنهاد اطلاعات پایه و پیشنهاد ثبت عملیاتی؛ `ShellProposalWorkflow`؛ تأیید اجرا نیست |
+| Assistant | `/assistant`, `/ai-proposals` | کاتالوگ ابزار خواندنی، تاریخچه گفتگو، پیشرفت کار، پیشنهاد هوشمند، بازخورد، فراداده RAG؛ جدول پیشنهاد | ساخت پیشنهاد اطلاعات پایه و پیشنهاد ثبت عملیاتی؛ `ShellProposalWorkflow`؛ تأیید اجرا نیست. چت محلی بدون کلید ارائه‌دهنده دور مدل زبانی نیست |
 | Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | فرم سرفصل با `MasterDataDomain`؛ پیش‌نویس سند با `VoucherDomain::save`؛ ثبت قطعی پیش‌نویس فقط پس از تأیید و اجرای `shell_post_voucher` |
 | Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی `acc_warehouses` و `InventoryDomain`؛ کاتالوگ CRM `warehouses` جدا است و همگام نمی‌شود | `acc-warehouses` از `MasterDataDomain`؛ رسید خرید فقط پس از تأیید و اجرای `shell_inventory_receipt`؛ سند انبار عمومی بسته است |
 | Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | پیش‌نویس فروش و دریافت؛ تأیید سفارش، رزرو، حواله و ثبت فاکتور فقط با پیشنهاد تأییدشده |
@@ -54,7 +54,7 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | ایجاد و اقدام‌های `CrmDomain` |
 | Purchasing (افزوده) | `/p2p-match`, `/vendor-bill-lines` | `PurchaseMatchingDomain::orders/preview/bills/readPolicy` | سیاست تطبیق از `setCompanyPolicy` ذخیره می‌شود و دفتر/موجودی/صندوق را جابه‌جا نمی‌کند؛ رد، اصلاح، تأیید سفارش، ارسال و تطبیق فقط پس از پیشنهاد تأییدشده اجرا می‌شود. ثبت مالی فاکتور تطبیق‌شده روی `/purchase-docs` با مسیر AP موجود است |
 | Document lines | `/sales-lines`, `/sales-delivery-lines`, `/inventory-lines`, `/inventory-receipt-lines` | سطرها روی جزئیات سند والد با `?parent_id=` | بسته |
-| Assistant (افزوده) | `/ai-conversations`, `/ai-jobs`, `/ai-rag-sources` | فراداده `ai_*`؛ گفتگو و کار فقط برای کاربر نگاشت‌شده؛ متن prompt/نتیجه پنهان | بسته؛ چت فقط از `/assistant` و قرارداد `host_api/remote_worker/auto` |
+| Assistant (افزوده) | `/ai-conversations`, `/ai-jobs`, `/ai-rag-sources`, `/ai-conversations/:id`, `/ai-jobs/:id`, `/settings/ai` | فهرست فراداده `ai_*`؛ جزئیات گفتگو و پیشرفت کار برای کاربر نگاشت‌شده از `GET /api/aibridge/assistant/*`؛ حالت موتور و نام مدل بدون کلید | بسته؛ چت فقط از `/assistant` و قرارداد `host_api/remote_worker/auto`. دستور نوشتنی فقط `proposal_required` برمی‌گرداند |
 
 ### Domain report pages
 
@@ -243,13 +243,25 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - مرورگر با `admin@example.test` و `dir=rtl`: فرم ایجاد محموله با برچسب فارسی باز شد؛ محموله `BRWTR-SHP` روی پرونده `TRD-20261229-132533-0D93` ساخته شد و جزئیات `/trade-shipments/3` وضعیت برنامه‌ریزی را نشان داد. ریشه از قبل `TradeModule` را به همان متدهای `TradeDomain` وصل کرده است. ردیف‌های آزمایشی پاک شد.
 - نرخ ارز ساخته نشد. هزینه فقط ردیف عملیاتی است و `FOREIGN_TRADE_GL` همچنان `DRAFT_READ_ONLY_FUTURE` می‌ماند.
 
-## Verification of suite read views and login locale
+## Verification of suite read views, login locale and P2P invoice link
 
-- `tests/php_native_remaining_domains_test.php`: PASS. نوت، دفترچه تلفن و لایبرری ریشه روی `exceldev` هستند، برای بازیگر بدون نگاشت خالی می‌مانند و نوشتن‌شان بسته است. locale خالی کاربر از `config('app.locale')` می‌آید و locale صریح `en` عوض نمی‌شود. فرم دعوت locale صفحه را می‌گیرد. منبع صورتحساب تأمین‌کننده `canonical_doc_id` را به سند خرید وصل می‌کند.
+- `tests/php_native_remaining_domains_test.php`: PASS. نوت، دفترچه تلفن و لایبرری ریشه روی `exceldev` هستند، برای بازیگر بدون نگاشت خالی می‌مانند و نوشتن‌شان بسته است. locale خالی کاربر از `config('app.locale')` می‌آید و locale صریح `en` عوض نمی‌شود. فرم دعوت locale صفحه را می‌گیرد.
 - `tests/php_sor_form_writes_test.php`, `tests/php_shell_posting_proposal_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`, `tests/php_voucher_domain_extract_test.php`, `tests/php_industrial_accounting_extract_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
-- ورود مهمان `/login`: HTTP 200، `lang=fa-IR`، `dir=rtl`، عنوان «ورود»، locale `fa_IR`. این مقدار از `APP_LOCALE=fa_IR` محلی می‌آید. صفحه واردشده `/deals` هم `lang=fa-IR` و `dir=rtl` بود. اگر locale کاربر خالی باشد، `preferredLocale` همان `config('app.locale')` را برمی‌گرداند. کاربر تازه بدون locale همان مقدار پیکربندی را می‌گیرد. ستون `tbl_users.locale` پیش‌فرض `en` دارد؛ رفع آن در کد ساخت کاربر است، نه تغییر `.env` محلی.
-- مرورگر قبلی همین شاخه `/legacy-notes` را با `dir=rtl` خواند و نوشتن را ۴۰۳ کرد. پیوند صورتحساب تطبیق‌شده در این نشست با ردیف زنده دوباره باز نشد. داده notes/phonebook/library منتقل نشد. نقش اعضا و ساخت workspace ریشه روی ریشه ماند.
+- ورود مهمان `/login`: HTTP 200، `lang=fa-IR`، `dir=rtl`، عنوان «ورود». این مقدار از `APP_LOCALE=fa_IR` محلی می‌آید. اگر locale کاربر خالی باشد، `preferredLocale` همان `config('app.locale')` را برمی‌گرداند. کاربر تازه بدون locale همان مقدار پیکربندی را می‌گیرد. ستون `tbl_users.locale` پیش‌فرض `en` دارد؛ رفع آن در کد ساخت کاربر است، نه تغییر `.env` محلی.
+- مرورگر با `admin@example.test` و `dir=rtl`: `/legacy-notes` نوت `BRWSUITE-NOTE` را نشان داد؛ `/legacy-phonebook` ردیف `BRWSUITE-PHONE`؛ `/legacy-library` فایل `BRWSUITE-LIB.txt` بدون مسیر ذخیره و هش. `/excel/notes` به `/legacy-notes` رفت. صورتحساب تطبیق‌شده `BRWP2P-INV` پیوند `/purchase-docs/160` داشت و همان سند اقدام «پیشنهاد اعتبارسنجی فاکتور خرید» را نشان داد. ردیف‌های آزمایشی پاک شد.
+- همین شاخه دوباره در مرورگر بررسی شد: صورتحساب تطبیق‌شده `BRWP2P-INV` روی `/vendor-bills/29` پیوند `P2P-29` به `/purchase-docs/167` داشت. همان سند پیش‌نویس اقدام «پیشنهاد اعتبارسنجی فاکتور خرید» و «پیشنهاد رسید انبار خرید» را در منوی اقدام‌ها نشان داد. ردیف‌های آزمایشی این بازبینی پاک شد.
+- داده notes/phonebook/library منتقل نشد. نقش اعضا و ساخت workspace ریشه روی ریشه ماند.
+
+## Verification of RTL visual QA and Assistant read surfaces
+
+- `tests/php_native_remaining_domains_test.php`: PASS.
+- `tests/php_assistant_plane_test.php`: PASS. صفحه دستیار کاتالوگ، تاریخچه، پیشرفت، پیشنهاد، بازخورد و RAG را دارد؛ ورودی `dir=auto` است؛ خواننده صفحه کلید یا SQL نوشتنی ندارد؛ چت دستور ثبت را با `proposal_required` رد می‌کند و `llm_round` را false می‌گذارد؛ MCP خاموش است.
+- `tests/php_aibridge_facade_test.php`: PASS.
+- `npm run build` در `erpsmart`: موفق.
+- مرورگر با `admin@example.test`: جزئیات RTL در `RTL-STATUS.md` است. `/assistant` کاتالوگ ابزار خواندنی را نشان داد؛ گفتگو، کار، پیشنهاد، بازخورد و RAG برای این کاربر خالی بود. «تراز آزمایشی» دو حساب را خواند و سندی ثبت نکرد. «ثبت سند» پاسخ داد که دستیار فقط پیشنهاد می‌سازد و ثبت از این صفحه انجام نمی‌شود. Gemini و xAI تنظیم‌نشده بودند؛ مسیر چت با مدل واقعی اجرا نشد.
+- `/settings/ai`: `host_api` / `remote_worker` / `auto`، ارائه‌دهنده فعلی `gemini` / `gemini-3.5-flash-lite`، بدون نمایش کلید. MCP: `off`.
+- ردیف‌های آزمایشی P2P پاک شد. بذر `C-100`/`S-200`، `SKU-1`، `WH-1`، `INV-1`، `BNK-1`، `CHK-100`، `1101`/`4101` ماند. ماژول `production` دوباره خاموش شد.
 
 ## Sidecar
 
