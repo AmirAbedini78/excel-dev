@@ -209,6 +209,20 @@ class ShellCompanyScope
         $builder->where($table.'.workspace_id', $scope['workspace_id'])->where($table.'.id', $scope['company_id']);
     }
 
+    /** Phonebook rows keyed by client_company_id rather than company_id. */
+    public static function constrainClientCompany(Builder $builder): void
+    {
+        $scope = self::current();
+        $table = $builder->getModel()->getTable();
+        if ($scope === null) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+        $builder->where($table.'.workspace_id', $scope['workspace_id'])
+            ->where($table.'.client_company_id', $scope['company_id']);
+    }
+
     /** Workspace-level configuration tables. Still requires a mapped actor. */
     public static function constrainWorkspace(Builder $builder): void
     {

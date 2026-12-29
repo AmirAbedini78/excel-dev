@@ -18,7 +18,7 @@ class SorNavigation
             ['/workbench/calendar', 'calendar', 'dashboard.view'],
             'daily-plans', 'monthly-plans',
             ['/workbench/kanban', 'kanban', 'kanban.view'],
-            'work-companies', 'portal-systems', 'legacy-fields',
+            'work-companies', 'portal-systems', 'legacy-fields', 'legacy-notes', 'legacy-phonebook', 'legacy-library',
             ['/workbench/choices', 'choices', 'choices.manage'],
             ['/workbench/shares', 'shares', 'shares.view'],
         ]],

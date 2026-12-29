@@ -62,6 +62,7 @@ abstract class SorModel extends Model implements ResourceableContract
             'nullable' => ShellCompanyScope::constrainNullableCompany($builder),
             'company' => ShellCompanyScope::constrainCompanyRow($builder),
             'workspace' => ShellCompanyScope::constrainWorkspace($builder),
+            'client_company' => ShellCompanyScope::constrainClientCompany($builder),
             default => ShellCompanyScope::constrain($builder),
         };
         foreach (static::$visibleWhere as $column => $value) {

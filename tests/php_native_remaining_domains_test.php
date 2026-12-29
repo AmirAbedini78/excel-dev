@@ -95,6 +95,37 @@ if ($purchasePolicy->create($user) !== false) {
     nd_fail('purchasing writes must stay closed');
 }
 
+foreach ([
+    [\Modules\Workbench\Models\LegacyNote::class, 'notes', 'workspace'],
+    [\Modules\Workbench\Models\LegacyPhonebook::class, 'phonebook_entries', 'client_company'],
+    [\Modules\Workbench\Models\LegacyLibrary::class, 'library_files', 'workspace'],
+] as [$class, $table, $scope]) {
+    $model = new $class;
+    if ($model->getConnectionName() !== 'exceldev' || $model->getTable() !== $table) {
+        nd_fail("$class is not on exceldev.$table");
+    }
+    if ($class::companyScopeMode() !== $scope) {
+        nd_fail("$class scope mismatch");
+    }
+    if (! str_contains($model->newQuery()->toSql(), '1 = 0')) {
+        nd_fail("$class must be empty for an unmapped actor");
+    }
+    if (! Illuminate\Support\Facades\Schema::connection('exceldev')->hasTable($table)) {
+        nd_fail("missing exceldev.$table");
+    }
+}
+$legacyNotePolicy = new \Modules\Workbench\Policies\LegacyNotePolicy;
+$legacyPhonePolicy = new \Modules\Workbench\Policies\LegacyPhonebookPolicy;
+$legacyLibraryPolicy = new \Modules\Workbench\Policies\LegacyLibraryPolicy;
+$note = new \Modules\Workbench\Models\LegacyNote;
+$phone = new \Modules\Workbench\Models\LegacyPhonebook;
+$library = new \Modules\Workbench\Models\LegacyLibrary;
+if ($legacyNotePolicy->create($user) !== false || $legacyNotePolicy->update($user, $note) !== false
+    || $legacyPhonePolicy->create($user) !== false || $legacyPhonePolicy->update($user, $phone) !== false
+    || $legacyLibraryPolicy->create($user) !== false || $legacyLibraryPolicy->update($user, $library) !== false) {
+    nd_fail('legacy suite writes must stay closed');
+}
+
 $gateway = file_get_contents($root.'/erpsmart/modules/AiBridge/app/Services/RootAppGateway.php');
 if (! str_contains($gateway, 'function domainSurface')) {
     nd_fail('domainSurface missing');
