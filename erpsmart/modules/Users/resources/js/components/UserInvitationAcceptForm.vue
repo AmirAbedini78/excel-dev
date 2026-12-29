@@ -109,7 +109,7 @@ const { form } = useForm({
   name: null,
   password: null,
   timezone: guessTimezone(),
-  locale: 'en',
+  locale: scriptConfig('locale') || 'fa_IR',
   date_format: props.dateFormat,
   time_format: props.timeFormat,
   password_confirmation: null,

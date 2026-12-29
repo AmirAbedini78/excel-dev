@@ -6142,13 +6142,13 @@
       "name": "library_files",
       "owner": "excel-dev",
       "tenant": "workspace_id where the table has that column",
-      "dest": "excel-dev",
+      "dest": "ErpSmart native read surface",
       "entry": "app/Core/FileLibrary.php",
-      "rw": "schema",
+      "rw": "read-only /legacy-library; storage path hidden; not copied into Documents",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "not a parity run",
+      "test": "php_native_remaining_domains_test.php legacy read scope",
       "status": "در حال انتقال",
-      "rollback": "do not drop; new shell tables are additive"
+      "rollback": "do not drop; do not migrate automatically"
     },
     {
       "kind": "table",
@@ -6870,26 +6870,26 @@
       "name": "notes",
       "owner": "excel-dev",
       "tenant": "workspace_id where the table has that column",
-      "dest": "excel-dev",
+      "dest": "ErpSmart native read surface",
       "entry": "app/Core/V5Schema.php",
-      "rw": "schema",
+      "rw": "read-only /legacy-notes; not copied into ErpSmart Notes",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "not a parity run",
+      "test": "php_native_remaining_domains_test.php legacy read scope",
       "status": "در حال انتقال",
-      "rollback": "do not drop; new shell tables are additive"
+      "rollback": "do not drop; do not migrate automatically"
     },
     {
       "kind": "table",
       "name": "phonebook_entries",
       "owner": "excel-dev",
-      "tenant": "workspace_id where the table has that column",
-      "dest": "excel-dev",
+      "tenant": "workspace_id + client_company_id",
+      "dest": "ErpSmart native read surface",
       "entry": "app/Core/V5Schema.php",
-      "rw": "schema",
+      "rw": "read-only /legacy-phonebook; not copied into Contacts",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "not a parity run",
+      "test": "php_native_remaining_domains_test.php legacy read scope",
       "status": "در حال انتقال",
-      "rollback": "do not drop; new shell tables are additive"
+      "rollback": "do not drop; do not migrate automatically"
     },
     {
       "kind": "table",

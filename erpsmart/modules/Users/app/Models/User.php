@@ -291,7 +291,14 @@ class User extends Model implements Attendeeable, AuthenticatableContract, Autho
      */
     public function preferredLocale(): string
     {
-        return $this->locale;
+        $locale = (string) $this->locale;
+        if ($locale !== '') {
+            return $locale;
+        }
+
+        $configured = (string) config('app.locale');
+
+        return $configured !== '' ? $configured : 'en';
     }
 
     /**

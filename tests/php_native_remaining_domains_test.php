@@ -126,6 +126,25 @@ if ($legacyNotePolicy->create($user) !== false || $legacyNotePolicy->update($use
     nd_fail('legacy suite writes must stay closed');
 }
 
+$emptyLocaleUser = new User;
+$emptyLocaleUser->forceFill(['locale' => '']);
+if ($emptyLocaleUser->preferredLocale() !== (string) config('app.locale')) {
+    nd_fail('empty user locale must follow config(app.locale)');
+}
+$explicitLocaleUser = new User;
+$explicitLocaleUser->forceFill(['locale' => 'en']);
+if ($explicitLocaleUser->preferredLocale() !== 'en') {
+    nd_fail('an explicit user locale must stay unchanged');
+}
+$userServiceSource = (string) file_get_contents($root.'/erpsmart/modules/Users/app/Services/UserService.php');
+if (! str_contains($userServiceSource, "config('app.locale')")) {
+    nd_fail('UserService must default an empty locale from config(app.locale)');
+}
+$invitationForm = (string) file_get_contents($root.'/erpsmart/modules/Users/resources/js/components/UserInvitationAcceptForm.vue');
+if (! str_contains($invitationForm, "scriptConfig('locale')") || str_contains($invitationForm, "locale: 'en'")) {
+    nd_fail('invitation accept must default locale from the rendered app locale');
+}
+
 $gateway = file_get_contents($root.'/erpsmart/modules/AiBridge/app/Services/RootAppGateway.php');
 if (! str_contains($gateway, 'function domainSurface')) {
     nd_fail('domainSurface missing');

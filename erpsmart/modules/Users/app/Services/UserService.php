@@ -30,6 +30,10 @@ class UserService
             $attributes['access_api'] = true;
         }
 
+        if (empty($attributes['locale'])) {
+            $attributes['locale'] = (string) config('app.locale') ?: 'en';
+        }
+
         $attributes['password'] = Hash::make($attributes['password']);
 
         $user->fill($attributes);

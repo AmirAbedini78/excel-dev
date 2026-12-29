@@ -14,7 +14,7 @@
 | `crm_party_contacts` / Resource `crm-party-contacts` | Contacts `contacts` | جدا. مخاطب طرف‌حساب excel-dev فقط از `CrmDomain` ساخته می‌شود. |
 | `crm_activities` / Resource `crm-activities` | Activities `activities` | جدا. فعالیت طرف‌حساب excel-dev فقط از `CrmDomain` ساخته و تکمیل می‌شود. |
 | `acc_company_profiles` / Resource `company-profiles` | Companies `companies` | جدا. پروفایل مالیاتی شرکت عملیاتی است؛ کلیدهای سامانه مؤدیان پنهان‌اند. |
-| دفترچه تلفن، نوت و لایبرری ریشه | Contacts, Notes, Documents | مالک ErpSmart است و ماژول تکراری ساخته نشد. |
+| دفترچه تلفن، نوت و لایبرری ریشه | Contacts, Notes, Documents | جدا. ردیف‌های ریشه فقط خواندنی در `/legacy-notes`، `/legacy-phonebook` و `/legacy-library` دیده می‌شوند و به جداول ErpSmart کپی نمی‌شوند. |
 
 ## Scaffold / custom fields / Builder — decision with file evidence
 
@@ -134,6 +134,7 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
 - جدول‌های سطر سند: روی جزئیات والد نمایش داده می‌شوند و فرم ایجاد ندارند.
 - به‌روزرسانی محموله، هزینه و نقطه عطف بسته است چون `TradeDomain` نویسنده به‌روزرسانی ندارد. `updateClearance` هم در این برش به فرم پوسته وصل نشد. ثبت دفتر FX/گمرک آینده است.
+- legacy-notes, legacy-phonebook, legacy-library: خواندنی. نوشتن روی ریشه می‌ماند و ردیف‌ها به Notes، Contacts یا Documents منتقل نمی‌شوند.
 - ai-conversations, ai-jobs, ai-rag-sources: فراداده دستیار.
 - رویدادهای کسب‌وکار روی `erp_ext_business_events` هستند. `erp_ext_events` دفترچه تاریخچه می‌ماند.
 
@@ -148,7 +149,7 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 | custom_fields | `/legacy-fields`؛ ستون‌های `cf_` در `/settings/fields` |
 | choices | `/workbench/choices` |
 | kanban | `/workbench/kanban` |
-| notes | ErpSmart Notes روی رکوردها؛ `/excel/notes` به `/contacts` می‌رود |
+| notes | `/legacy-notes` خواندنی؛ Notes ErpSmart روی رکوردها می‌ماند |
 | industrial | Accounting و MasterData (`/employees`, `/payroll-runs`, `/fixed-assets`) |
 | procurement, trading_cockpit | `/procurement` |
 | inventory | گروه انبار |
@@ -159,20 +160,20 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 | crm | PartyCrm |
 | ai | Assistant |
 | modules | `/workbench/modules` |
-| phonebook | ErpSmart Contacts |
+| phonebook | `/legacy-phonebook` خواندنی؛ دفترچه ErpSmart روی Contacts می‌ماند |
 | shares | `/workbench/shares` |
 | performance | `/workbench/performance` |
-| library | ErpSmart Documents |
+| library | `/legacy-library` خواندنی؛ فایل‌های ErpSmart روی Documents می‌مانند |
 | access | ErpSmart Users (`/settings/users`) |
 | platform | ErpSmart Saas (`/settings/saas`) |
 | settings | ErpSmart Core settings |
 | ErpSuiteDomain | `suite-*` از `/workbench/enterprise`؛ خلاصه در `/operations-center` |
 | EnterpriseDomain | `ext-*` از `/workbench/enterprise` |
 | BusinessProfileDomain | `/workbench/profile` |
-| V4Module | notes, library, access, platform طبق ردیف‌های بالا |
-| V5Module | notes, phonebook, shares, performance و ردیف‌های شرکت/روزانه/ماهانه طبق ردیف‌های بالا |
+| V4Module | notes و library خواندنی؛ access و platform طبق ردیف‌های بالا |
+| V5Module | notes و phonebook خواندنی؛ shares، performance و ردیف‌های شرکت/روزانه/ماهانه طبق ردیف‌های بالا |
 
-داده‌های قدیمی notes، phonebook و library ریشه به ErpSmart منتقل نشده‌اند. مدیریت اعضای نقش excel-dev و ساخت workspace ریشه همچنان روی ریشه است.
+داده‌های قدیمی notes، phonebook و library ریشه به ErpSmart منتقل نشده‌اند و فقط خوانده می‌شوند. مسیر فایل و هش لایبرری پنهان است. مدیریت اعضای نقش excel-dev و ساخت workspace ریشه همچنان روی ریشه است، چون نویسنده نقش و workspace پوسته همان قرارداد ریشه را ندارد. کاربران و مستأجر پوسته از `/settings/users` و `/settings/saas` اداره می‌شوند.
 
 ## Navigation
 
@@ -241,6 +242,15 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - `npm run build` در `erpsmart`: موفق.
 - مرورگر با `admin@example.test` و `dir=rtl`: فرم ایجاد محموله با برچسب فارسی باز شد؛ محموله `BRWTR-SHP` روی پرونده `TRD-20261229-132533-0D93` ساخته شد و جزئیات `/trade-shipments/3` وضعیت برنامه‌ریزی را نشان داد. ریشه از قبل `TradeModule` را به همان متدهای `TradeDomain` وصل کرده است. ردیف‌های آزمایشی پاک شد.
 - نرخ ارز ساخته نشد. هزینه فقط ردیف عملیاتی است و `FOREIGN_TRADE_GL` همچنان `DRAFT_READ_ONLY_FUTURE` می‌ماند.
+
+## Verification of suite read views, login locale and P2P invoice link
+
+- `tests/php_native_remaining_domains_test.php`: PASS. نوت، دفترچه تلفن و لایبرری ریشه روی `exceldev` هستند، برای بازیگر بدون نگاشت خالی می‌مانند و نوشتن‌شان بسته است. locale خالی کاربر از `config('app.locale')` می‌آید و locale صریح `en` عوض نمی‌شود. فرم دعوت locale صفحه را می‌گیرد.
+- `tests/php_sor_form_writes_test.php`, `tests/php_shell_posting_proposal_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`, `tests/php_voucher_domain_extract_test.php`, `tests/php_industrial_accounting_extract_test.php`: PASS.
+- `npm run build` در `erpsmart`: موفق.
+- ورود مهمان `/login`: HTTP 200، `lang=fa-IR`، `dir=rtl`، عنوان «ورود». این مقدار از `APP_LOCALE=fa_IR` محلی می‌آید. اگر locale کاربر خالی باشد، `preferredLocale` همان `config('app.locale')` را برمی‌گرداند. کاربر تازه بدون locale همان مقدار پیکربندی را می‌گیرد. ستون `tbl_users.locale` پیش‌فرض `en` دارد؛ رفع آن در کد ساخت کاربر است، نه تغییر `.env` محلی.
+- مرورگر با `admin@example.test` و `dir=rtl`: `/legacy-notes` نوت `BRWSUITE-NOTE` را نشان داد؛ `/legacy-phonebook` ردیف `BRWSUITE-PHONE`؛ `/legacy-library` فایل `BRWSUITE-LIB.txt` بدون مسیر ذخیره و هش. `/excel/notes` به `/legacy-notes` رفت. صورتحساب تطبیق‌شده `BRWP2P-INV` پیوند `/purchase-docs/160` داشت و همان سند اقدام «پیشنهاد اعتبارسنجی فاکتور خرید» را نشان داد. ردیف‌های آزمایشی پاک شد.
+- داده notes/phonebook/library منتقل نشد. نقش اعضا و ساخت workspace ریشه روی ریشه ماند.
 
 ## Sidecar
 
