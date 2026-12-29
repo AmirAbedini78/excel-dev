@@ -328,7 +328,7 @@ final class ShellProposalWorkflow
             }
             $tool = (string) $row['tool_name'];
             $resuming = !empty($row['result_json']);
-            ShellPostingDomain::prepare($row);
+            ShellPostingDomain::prepare($row, $resuming);
             $mark = $pdo->prepare("UPDATE ai_action_proposals SET result_json=? WHERE id=? AND workspace_id=? AND company_id=? AND status='approved' AND row_version=?");
             $mark->execute([json_encode(['in_flight' => true, 'actor' => $actor]), $proposalId, $wid, $cid, $version]);
             if (!$resuming && $mark->rowCount() < 1) {

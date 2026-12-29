@@ -182,10 +182,11 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 
 ## Verification of the manufacturing slice
 
-- `tests/php_shell_posting_proposal_test.php`: PASS. تأیید BOM با سازنده رد شد و تأییدکننده آن را با `ProductionDomain::approveBom` انجام داد. پیشنهاد تأیید دستور، تأیید پیشنهاد بدون تغییر وضعیت، اجرا یک‌بار، آزادسازی با رزرو، صدور مواد با دو حرکت خروج، کیفیت، ضایعات، رسید محصول و بستن دستور؛ رد مجوز و شرکت دیگر روی صدور مواد.
+- `tests/php_shell_posting_proposal_test.php`: PASS. تأیید BOM با سازنده رد شد و تأییدکننده آن را با `ProductionDomain::approveBom` انجام داد. پیشنهاد تأیید دستور، تأیید پیشنهاد بدون تغییر وضعیت، اجرا یک‌بار، آزادسازی با رزرو، صدور مواد با دو حرکت خروج، کیفیت، ضایعات، رسید محصول و بستن دستور؛ رد مجوز و شرکت دیگر روی صدور مواد. تکرار کیفیت، ضایعات و رسید محصول با همان کلید پیشنهاد رویداد یا حرکت دوم نمی‌سازد. اگر اجرا پس از اثر دامنه قطع شود، ازسرگیری با اثر انگشت عوض‌شده فقط وقتی مجاز است که همان پیشنهاد قبلاً اثر را نوشته باشد.
 - `tests/php_sor_form_writes_test.php`, `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
-- مرورگر: با ماژول تولید موقتاً فعال، پیشنهاد `shell_mf_approve_order` و تأیید آن دستور را `draft` نگه داشت؛ اجرا وضعیت را `approved` کرد. فرم ایجاد دستور ساخت با برچسب فارسی و `dir=rtl` باز شد. ماژول تولید دوباره خاموش شد و ردیف‌های آزمایشی پاک شد.
+- مرورگر: با ماژول تولید موقتاً فعال، پیشنهاد `shell_mf_approve_order` و تأیید آن دستور را `draft` نگه داشت؛ اجرا وضعیت را `approved` کرد و پیوند نتیجه `/mf-production-orders/9` را باز کرد. فرم ایجاد دستور ساخت با برچسب فارسی و `dir=rtl` باز شد. ماژول تولید دوباره خاموش شد و ردیف‌های آزمایشی پاک شد.
+- `ProductionDomain::approveBom` روی فرم فرمول ساخت همان اقدام فوری ماند و به پیشنهاد ثبت تبدیل نشد. `recordWorkOp` وصل نشد.
 
 ## Sidecar
 

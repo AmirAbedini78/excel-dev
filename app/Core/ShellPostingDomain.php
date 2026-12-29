@@ -52,7 +52,7 @@ final class ShellPostingDomain
         $cid = (int) $proposal['company_id'];
         $row = self::record(self::OPERATIONS[$tool][0], $wid, $cid, (int) ($args['record_id'] ?? 0));
 
-        return self::completed($tool, $wid, $cid, $row, (array) ($args['data'] ?? [])) !== null;
+        return self::completed($tool, $wid, $cid, $row, (array) ($args['data'] ?? []), (int) ($proposal['id'] ?? 0)) !== null;
     }
 
     public static function has(string $tool): bool
@@ -123,7 +123,7 @@ final class ShellPostingDomain
     }
 
     /** Validates a stored proposal against the current record before execution. */
-    public static function prepare(array $proposal): array
+    public static function prepare(array $proposal, bool $allowApplied = false): array
     {
         $tool = (string) $proposal['tool_name'];
         [$table, , , $module] = self::OPERATIONS[$tool] ?? throw new RuntimeException('shell_domain_not_in_slice');
@@ -135,16 +135,19 @@ final class ShellPostingDomain
         }
         self::assertModule($module, $wid);
         $row = self::record($table, $wid, $cid, (int) $args['record_id'], pdo()->inTransaction());
+        $data = (array) ($args['data'] ?? []);
         if (!hash_equals((string) ($args['fingerprint'] ?? ''), self::fingerprint($table, $wid, $row))) {
-            throw new RuntimeException('record_changed');
+            if (!$allowApplied || self::completed($tool, $wid, $cid, $row, $data, (int) ($proposal['id'] ?? 0)) === null) {
+                throw new RuntimeException('record_changed');
+            }
         }
 
-        return [$tool, $wid, $cid, $row, (array) ($args['data'] ?? [])];
+        return [$tool, $wid, $cid, $row, $data];
     }
 
     public static function execute(array $proposal, int $uid, bool $resuming = false): array
     {
-        [$tool, $wid, $cid, $row, $data] = self::prepare($proposal);
+        [$tool, $wid, $cid, $row, $data] = self::prepare($proposal, $resuming);
         foreach (self::permissions($tool) as $permission) {
             ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
         }
@@ -156,9 +159,9 @@ final class ShellPostingDomain
                 self::$stockLocks[] = sprintf('o2c_res_%d_%d_%d_%d', $wid, $cid, (int) $data['warehouse_id'], (int) $item);
             }
         }
-        $key = hash('sha256', 'shell-post:'.$wid.':'.$cid.':'.(int) $proposal['id'].':'.$tool.':'.$id);
+        $key = self::effectKey($wid, $cid, (int) $proposal['id'], $tool, $id);
 
-        if ($resuming && ($done = self::completed($tool, $wid, $cid, $row, $data))) {
+        if ($resuming && ($done = self::completed($tool, $wid, $cid, $row, $data, (int) $proposal['id']))) {
             $out = $done;
         } else {
             self::assertEligible($tool, $wid, $cid, $row);
@@ -185,8 +188,8 @@ final class ShellPostingDomain
                 'shell_mf_approve_order' => ManufacturingExecutionDomain::approveOrder($wid, $cid, $uid, $id),
                 'shell_mf_release_order' => ManufacturingExecutionDomain::releaseOrder($wid, $cid, $uid, $id, $key),
                 'shell_mf_issue_materials' => ManufacturingExecutionDomain::issueMaterials($wid, $cid, $uid, $id, (array) $data['lines'], $key),
-                'shell_mf_record_qc' => ManufacturingExecutionDomain::recordQc($wid, $cid, $uid, $id, (string) $data['decision'], $data['quantity'], (string) ($data['reason'] ?? '')),
-                'shell_mf_record_scrap' => ManufacturingExecutionDomain::recordScrap($wid, $cid, $uid, $id, $data),
+                'shell_mf_record_qc' => ManufacturingExecutionDomain::recordQc($wid, $cid, $uid, $id, (string) $data['decision'], $data['quantity'], (string) ($data['reason'] ?? ''), $key),
+                'shell_mf_record_scrap' => ManufacturingExecutionDomain::recordScrap($wid, $cid, $uid, $id, $data, $key),
                 'shell_mf_receive_fg' => ManufacturingExecutionDomain::receiveFinishedGoods($wid, $cid, $uid, $id, $data['quantity'], $key),
                 'shell_mf_close_order' => ManufacturingExecutionDomain::closeOrder($wid, $cid, $uid, $id),
             };
@@ -269,10 +272,11 @@ final class ShellPostingDomain
         });
     }
 
-    private static function completed(string $tool, int $wid, int $cid, array $row, array $data = []): ?array
+    private static function completed(string $tool, int $wid, int $cid, array $row, array $data = [], int $proposalId = 0): ?array
     {
         $id = (int) $row['id'];
         $status = (string) ($row['workflow_status'] ?? $row['status'] ?? '');
+        $key = $proposalId > 0 ? self::effectKey($wid, $cid, $proposalId, $tool, $id) : '';
         switch ($tool) {
             case 'shell_confirm_sales_order':
                 return $status === 'approved' ? ['id' => $id, 'status' => 'approved', 'existing' => true] : null;
@@ -304,26 +308,29 @@ final class ShellPostingDomain
                 return in_array($status, ['released', 'in_progress', 'qc', 'finished', 'closed'], true)
                     ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
             case 'shell_mf_issue_materials':
-                return self::mfIssueRemaining($wid, $cid, $id) === []
-                    ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+                if ($key === '') {
+                    return null;
+                }
+                $st = pdo()->prepare('SELECT id FROM erp_mf_material_issues WHERE workspace_id=? AND company_id=? AND production_order_id=? AND idempotency_key=? LIMIT 1');
+                $st->execute([$wid, $cid, $id, $key]);
+                $issue = (int) $st->fetchColumn();
+
+                return $issue ? ['id' => $id, 'status' => $status, 'issue_id' => $issue, 'existing' => true] : null;
             case 'shell_mf_receive_fg':
-                $want = (string) ($data['quantity'] ?? '');
-                return $want !== '' && (float) ($row['received_fg_qty'] ?? 0) + 0.00001 >= (float) $want
-                    ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+                if ($key === '') {
+                    return null;
+                }
+                $st = pdo()->prepare('SELECT id, receipt_no, quantity, movement_id FROM erp_mf_fg_receipts WHERE workspace_id=? AND company_id=? AND production_order_id=? AND idempotency_key=? LIMIT 1');
+                $st->execute([$wid, $cid, $id, $key]);
+                $fg = $st->fetch(PDO::FETCH_ASSOC);
+
+                return $fg ? ['ok' => true, 'fg_receipt_id' => (int) $fg['id'], 'receipt_no' => $fg['receipt_no'], 'quantity' => $fg['quantity'], 'movement_id' => (int) ($fg['movement_id'] ?? 0), 'existing' => true] : null;
             case 'shell_mf_close_order':
                 return $status === 'closed' ? ['id' => $id, 'status' => 'closed', 'existing' => true] : null;
             case 'shell_mf_record_qc':
-                $st = pdo()->prepare('SELECT id FROM erp_mf_qc_events WHERE workspace_id=? AND company_id=? AND production_order_id=? AND decision=? AND quantity=? ORDER BY id DESC LIMIT 1');
-                $st->execute([$wid, $cid, $id, (string) ($data['decision'] ?? ''), (string) ($data['quantity'] ?? '')]);
-                $qc = (int) $st->fetchColumn();
-
-                return $qc ? ['ok' => true, 'qc_id' => $qc, 'existing' => true] : null;
+                return self::mfOpReplay($wid, $cid, 'mf_qc', $id, $key);
             case 'shell_mf_record_scrap':
-                $st = pdo()->prepare('SELECT id FROM erp_mf_scrap_events WHERE workspace_id=? AND company_id=? AND production_order_id=? AND quantity=? AND reason=? ORDER BY id DESC LIMIT 1');
-                $st->execute([$wid, $cid, $id, (string) ($data['quantity'] ?? ''), (string) ($data['reason'] ?? '')]);
-                $scrap = (int) $st->fetchColumn();
-
-                return $scrap ? ['ok' => true, 'scrap_id' => $scrap, 'existing' => true] : null;
+                return self::mfOpReplay($wid, $cid, 'mf_scrap', $id, $key);
         }
 
         return null;
@@ -501,6 +508,24 @@ final class ShellPostingDomain
         }
 
         return [];
+    }
+
+    private static function effectKey(int $wid, int $cid, int $proposalId, string $tool, int $id): string
+    {
+        return hash('sha256', 'shell-post:'.$wid.':'.$cid.':'.$proposalId.':'.$tool.':'.$id);
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function mfOpReplay(int $wid, int $cid, string $sourceType, int $orderId, string $key): ?array
+    {
+        if ($key === '') {
+            return null;
+        }
+        $st = pdo()->prepare('SELECT result_json FROM erp_mf_idempotency WHERE workspace_id=? AND company_id=? AND source_type=? AND source_id=? AND idempotency_key=? LIMIT 1');
+        $st->execute([$wid, $cid, $sourceType, $orderId, $key]);
+        $decoded = json_decode((string) $st->fetchColumn(), true);
+
+        return is_array($decoded) ? $decoded + ['existing' => true] : null;
     }
 
     /** @return list<array{snapshot_line_id:int,quantity:string}> */

@@ -415,6 +415,13 @@ try {
     if ($qcCount() !== 1 || $mfStatus() !== 'qc') {
         sp_fail('MF QC did not execute');
     }
+    $qcRow = $pdo->query("SELECT * FROM ai_action_proposals WHERE id=$qcProposal")->fetch();
+    sp_expect('record_changed', static fn () => ShellPostingDomain::prepare($qcRow));
+    ShellPostingDomain::prepare($qcRow, true);
+    $qcAgain = ManufacturingExecutionDomain::recordQc(1, $cid, $ids['checker'], $order, 'accept', 1, '', hash('sha256', 'shell-post:1:'.$cid.':'.$qcProposal.':shell_mf_record_qc:'.$order));
+    if (($qcAgain['replay'] ?? false) !== true || $qcCount() !== 1) {
+        sp_fail('MF QC replay recorded a second event');
+    }
     InProcessKernel::useScope($maker);
     $scrapProposal = ShellFormDomain::action('posting.propose', 'shell_mf_record_scrap', 1, $cid, 1, $order, ['quantity' => 0.1, 'reason' => $tag])['id'];
     ShellProposalWorkflow::transition($pdo, $checker, 'approve', $scrapProposal, 1, 'sptest-mf-scp-ap');
@@ -424,6 +431,10 @@ try {
     ShellProposalWorkflow::transition($pdo, $checker, 'execute', $scrapProposal, 2, 'sptest-mf-scp-ex');
     if ((int) $pdo->query("SELECT COUNT(*) FROM erp_mf_scrap_events WHERE company_id=$cid")->fetchColumn() !== 1) {
         sp_fail('MF scrap did not execute');
+    }
+    $scrapAgain = ManufacturingExecutionDomain::recordScrap(1, $cid, $ids['checker'], $order, ['quantity' => 0.1, 'reason' => $tag], hash('sha256', 'shell-post:1:'.$cid.':'.$scrapProposal.':shell_mf_record_scrap:'.$order));
+    if (($scrapAgain['replay'] ?? false) !== true || (int) $pdo->query("SELECT COUNT(*) FROM erp_mf_scrap_events WHERE company_id=$cid")->fetchColumn() !== 1) {
+        sp_fail('MF scrap replay recorded a second event');
     }
     $fgIn = static fn (): float => (float) $pdo->query("SELECT COALESCE(SUM(quantity),0) FROM acc_stock_movements WHERE company_id=$cid AND item_id=$fgItem AND direction='in'")->fetchColumn();
     InProcessKernel::useScope($maker);
@@ -437,6 +448,9 @@ try {
     if (($fgExec['executed'] ?? false) !== true || ($fgReplay['replay'] ?? false) !== true || $fgIn() !== 1.0 || $mfStatus() !== 'finished') {
         sp_fail('MF finished-goods receipt did not execute once');
     }
+    $fgRow = $pdo->query("SELECT * FROM ai_action_proposals WHERE id=$fgProposal")->fetch();
+    sp_expect('record_changed', static fn () => ShellPostingDomain::prepare($fgRow));
+    ShellPostingDomain::prepare($fgRow, true);
     $run('shell_mf_close_order', $order, [], 'sptest-mf-cls-ap', 'sptest-mf-cls-ex');
     if ($mfStatus() !== 'closed') {
         sp_fail('MF close did not execute');
