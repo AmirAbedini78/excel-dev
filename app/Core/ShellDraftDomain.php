@@ -14,6 +14,8 @@ final class ShellDraftDomain
         'bom' => 'production.manage',
         'plan' => 'production.manage',
         'mf_order' => 'production.manage',
+        'industrial_bom' => 'accounting.production.manage',
+        'industrial_order' => 'accounting.production.manage',
         'trade_case' => 'trade.manage',
         'trade_shipment' => 'trade.manage',
         'trade_cost' => 'trade.manage',
@@ -45,6 +47,8 @@ final class ShellDraftDomain
                 'bom' => ProductionDomain::createBom($wid, $cid, $uid, $args),
                 'plan' => ProductionDomain::createPlan($wid, $cid, $uid, $args),
                 'mf_order' => ManufacturingExecutionDomain::createOrder($wid, $cid, $uid, $args),
+                'industrial_bom' => IndustrialAccountingDomain::saveBom($wid, $cid, $uid, $args),
+                'industrial_order' => IndustrialAccountingDomain::saveProductionOrder($wid, $cid, $uid, $args),
                 'trade_case' => TradeDomain::createCase($wid, $cid, $uid, $args),
                 'trade_shipment' => TradeDomain::createShipment($wid, $cid, $uid, $args),
                 'trade_cost' => TradeDomain::addCost($wid, $cid, $uid, $args),
@@ -156,6 +160,41 @@ final class ShellDraftDomain
                     'planned_qty' => (string) $S::number($in['planned_qty'] ?? 0, 0.0001, null, 'مقدار'),
                     'order_no' => $S::text($in['order_no'] ?? '', 80),
                     'notes' => $notes(),
+                ];
+            case 'industrial_bom':
+                return [
+                    'code' => $S::text($in['code'] ?? '', 100, true, 'کد BOM'),
+                    'name' => $S::text($in['name'] ?? '', 190, true, 'نام فرمول'),
+                    'product_item_id' => $S::ref('acc_items', $in['product_item_id'] ?? 0, $wid, $cid, true, 'محصول'),
+                    'version_no' => $S::text($in['version_no'] ?? '', 50),
+                    'output_qty' => $S::number($in['output_qty'] ?? 1, 0.0001, null, 'مقدار خروجی'),
+                    'lines' => self::lines($in['lines'] ?? [], static fn (array $l) => [
+                        'material_item_id' => $S::ref('acc_items', $l['material_item_id'] ?? 0, $wid, $cid, true, 'ماده'),
+                        'unit_id' => $S::ref('acc_units', $l['unit_id'] ?? 0, $wid, $cid, false, 'واحد'),
+                        'quantity' => $S::number($l['quantity'] ?? 0, 0.0001, null, 'مقدار'),
+                        'waste_percent' => $S::number($l['waste_percent'] ?? 0, 0, 100, 'درصد ضایعات'),
+                        'stage_no' => (int) $S::number($l['stage_no'] ?? 1, 1, null, 'مرحله'),
+                    ]),
+                ];
+            case 'industrial_order':
+                return [
+                    'order_no' => $S::text($in['order_no'] ?? '', 100, true, 'شماره دستور'),
+                    'product_item_id' => $S::ref('acc_items', $in['product_item_id'] ?? 0, $wid, $cid, true, 'محصول'),
+                    'bom_id' => $S::ref('acc_boms', $in['bom_id'] ?? 0, $wid, $cid, false, 'BOM صنعتی'),
+                    'planned_qty' => $S::number($in['planned_qty'] ?? 0, 0, null, 'مقدار برنامه'),
+                    'actual_qty' => $S::number($in['actual_qty'] ?? 0, 0, null, 'مقدار واقعی'),
+                    'raw_warehouse_id' => $S::ref('acc_warehouses', $in['raw_warehouse_id'] ?? 0, $wid, $cid, false, 'انبار مواد'),
+                    'finished_warehouse_id' => $S::ref('acc_warehouses', $in['finished_warehouse_id'] ?? 0, $wid, $cid, false, 'انبار محصول'),
+                    'cost_center_id' => $S::ref('acc_cost_centers', $in['cost_center_id'] ?? 0, $wid, $cid, false, 'مرکز هزینه'),
+                    'project_id' => $S::ref('acc_projects', $in['project_id'] ?? 0, $wid, $cid, false, 'پروژه'),
+                    'start_date' => (string) $S::date($in['start_date'] ?? '', false, 'شروع'),
+                    'end_date' => (string) $S::date($in['end_date'] ?? '', false, 'پایان'),
+                    'status' => $S::choice($in['status'] ?? '', ['planned', 'in_progress', 'completed', 'canceled'], 'planned', 'وضعیت'),
+                    'material_cost' => $S::number($in['material_cost'] ?? 0, 0, null, 'مواد مستقیم'),
+                    'labor_cost' => $S::number($in['labor_cost'] ?? 0, 0, null, 'دستمزد مستقیم'),
+                    'overhead_cost' => $S::number($in['overhead_cost'] ?? 0, 0, null, 'سربار'),
+                    'subcontract_cost' => $S::number($in['subcontract_cost'] ?? 0, 0, null, 'پیمانکار'),
+                    'scrap_cost' => $S::number($in['scrap_cost'] ?? 0, 0, null, 'ضایعات'),
                 ];
             case 'trade_case':
                 return [

@@ -63,6 +63,7 @@ class SorRelations
         'target_warehouse_id' => 'acc_warehouses',
         'raw_warehouse_id' => 'acc_warehouses',
         'fg_warehouse_id' => 'acc_warehouses',
+        'finished_warehouse_id' => 'acc_warehouses',
         'account_id' => 'acc_accounts',
         'gl_account_id' => 'acc_accounts',
         'cash_account_id' => 'acc_cash_accounts',

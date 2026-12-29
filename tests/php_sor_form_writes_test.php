@@ -180,6 +180,25 @@ try {
     fw_check($ledger() === $before, 'trade operational writes touched GL or cash');
     fw_check((int) $one('SELECT COUNT(*) FROM acc_trade_shipments WHERE id=? AND trade_case_id=?', [$shipId, $caseId]) === 1, 'shipment not stored on the trade case');
 
+    [$status, $bomBody] = $api($admin, 'POST', '/acc-boms', [
+        'code' => $tag, 'name' => "$tag industrial bom", 'product_item_id' => $itemId, 'output_qty' => 1,
+        'lines' => [['material_item_id' => $itemId, 'quantity' => 2, 'waste_percent' => 0, 'stage_no' => 1]],
+        'idempotency_key' => "$tag-ibom",
+    ]);
+    fw_check($status < 300 && ! empty($bomBody['id']), 'industrial bom create failed: '.json_encode($bomBody, JSON_UNESCAPED_UNICODE));
+    $industrialBomId = (int) $bomBody['id'];
+    [$status] = $api($admin, 'PUT', "/acc-boms/$industrialBomId", ['name' => 'hijack']);
+    fw_check($status === 403, "industrial bom update returned $status");
+    [$status, $orderBody] = $api($admin, 'POST', '/acc-production-orders', [
+        'order_no' => $tag, 'product_item_id' => $itemId, 'bom_id' => $industrialBomId,
+        'planned_qty' => 2, 'status' => 'planned', 'material_cost' => 10, 'labor_cost' => 5,
+        'idempotency_key' => "$tag-iord",
+    ]);
+    fw_check($status < 300 && ! empty($orderBody['id']), 'industrial production order create failed: '.json_encode($orderBody, JSON_UNESCAPED_UNICODE));
+    fw_check((float) $one('SELECT actual_total_cost FROM acc_production_orders WHERE id=?', [(int) $orderBody['id']]) === 15.0, 'industrial order cost total mismatch');
+    fw_check($ledger() === $before, 'industrial accounting writes touched GL or cash');
+    fw_check((int) $one('SELECT COUNT(*) FROM erp_production_boms WHERE workspace_id=? AND code=?', [$wid, $tag]) === 0, 'industrial bom was written onto the manufacturing SoR');
+
     [$status] = $api($admin, 'POST', '/cash-transactions', ['idempotency_key' => "$tag-cash"]);
     fw_check($status === 403, "read-only cash transaction create returned $status");
 
@@ -233,6 +252,9 @@ try {
     $db->prepare('DELETE t FROM acc_trade_costs t JOIN acc_trade_cases c ON c.id=t.trade_case_id WHERE c.workspace_id=? AND c.notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE s FROM acc_trade_shipments s JOIN acc_trade_cases c ON c.id=s.trade_case_id WHERE c.workspace_id=? AND c.notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE FROM acc_trade_cases WHERE workspace_id=? AND notes=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE FROM acc_production_orders WHERE workspace_id=? AND order_no=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE l FROM acc_bom_lines l JOIN acc_boms b ON b.id=l.bom_id WHERE b.workspace_id=? AND b.code=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE FROM acc_boms WHERE workspace_id=? AND code=?')->execute([$wid, $tag]);
     $db->prepare('DELETE l FROM acc_purchase_lines l JOIN acc_purchase_docs d ON d.id=l.purchase_doc_id WHERE d.workspace_id=? AND d.notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE FROM acc_purchase_docs WHERE workspace_id=? AND notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE l FROM acc_sales_lines l JOIN acc_sales_docs d ON d.id=l.sales_doc_id WHERE d.workspace_id=? AND d.notes=?')->execute([$wid, $tag]);

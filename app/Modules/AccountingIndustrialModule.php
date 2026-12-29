@@ -1092,19 +1092,14 @@ final class AccountingIndustrialModule
 
     private static function saveBom(): void
     {
-        Tenant::requirePermission('accounting.production.manage');$wid=Tenant::id();$cid=AccountingRepository::companyId();$lines=$_POST['lines']??[];$code=trim((string)($_POST['code']??''));$name=trim((string)($_POST['name']??''));$product=(int)($_POST['product_item_id']??0);if(!$code||!$name||!$product||!is_array($lines)||!$lines)throw new RuntimeException('اطلاعات BOM کامل نیست.');
-        if(!AccountingRepository::owns('acc_items',$product))throw new RuntimeException('محصول متعلق به شرکت فعال نیست.');
-        $pdo=pdo();$pdo->beginTransaction();try{$pdo->prepare("INSERT INTO acc_boms (workspace_id,company_id,product_item_id,code,name,version_no,output_qty,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,1,NOW(),NOW())")->execute([$wid,$cid,$product,$code,$name,trim((string)($_POST['version_no']??'')),max(.0001,(float)($_POST['output_qty']??1))]);$id=(int)$pdo->lastInsertId();$ins=$pdo->prepare("INSERT INTO acc_bom_lines (workspace_id,bom_id,material_item_id,unit_id,quantity,waste_percent,stage_no,created_at) VALUES (?,?,?,?,?,?,?,NOW())");foreach($lines as $l){$item=(int)($l['material_item_id']??0);$qty=(float)($l['quantity']??0);if(!$item||$qty<=0)continue;if(!AccountingRepository::owns('acc_items',$item))throw new RuntimeException('ماده اولیه متعلق به شرکت فعال نیست.');$ins->execute([$wid,$id,$item,(int)($l['unit_id']??0)?:null,$qty,max(0,(float)($l['waste_percent']??0)),max(1,(int)($l['stage_no']??1))]);}$pdo->commit();self::audit('acc.bom.create','acc_boms',$id,'ایجاد فرمول ساخت');self::back('production');}catch(Throwable$e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}
+        IndustrialAccountingDomain::saveBom(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], $_POST);
+        self::back('production');
     }
 
     private static function saveProductionOrder(): void
     {
-        Tenant::requirePermission('accounting.production.manage');$wid=Tenant::id();$cid=AccountingRepository::companyId();$no=trim((string)($_POST['order_no']??''));$product=(int)($_POST['product_item_id']??0);if(!$no||!$product)throw new RuntimeException('شماره دستور و محصول الزامی است.');
-        if(!AccountingRepository::owns('acc_items',$product))throw new RuntimeException('محصول متعلق به شرکت فعال نیست.');
-        $bom=self::scopedId('acc_boms',$_POST['bom_id']??0);$rawWarehouse=self::scopedId('acc_warehouses',$_POST['raw_warehouse_id']??0);$finishedWarehouse=self::scopedId('acc_warehouses',$_POST['finished_warehouse_id']??0);$costCenter=self::scopedId('acc_cost_centers',$_POST['cost_center_id']??0);$project=self::scopedId('acc_projects',$_POST['project_id']??0);
-        $costs=['material_cost','labor_cost','overhead_cost','subcontract_cost','scrap_cost'];$v=[];$total=0;foreach($costs as $k){$v[$k]=max(0,(float)($_POST[$k]??0));$total+=$v[$k];}
-        pdo()->prepare("INSERT INTO acc_production_orders (workspace_id,company_id,order_no,product_item_id,bom_id,planned_qty,actual_qty,raw_warehouse_id,finished_warehouse_id,cost_center_id,project_id,start_date,end_date,status,material_cost,labor_cost,overhead_cost,subcontract_cost,scrap_cost,actual_total_cost,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())")
-            ->execute([$wid,$cid,$no,$product,$bom,(float)($_POST['planned_qty']??0),(float)($_POST['actual_qty']??0),$rawWarehouse,$finishedWarehouse,$costCenter,$project,AccountingRepository::date($_POST['start_date']??''),AccountingRepository::date($_POST['end_date']??''),trim((string)($_POST['status']??'planned')),$v['material_cost'],$v['labor_cost'],$v['overhead_cost'],$v['subcontract_cost'],$v['scrap_cost'],$total,(int)Auth::user()['id']]);self::audit('acc.production.create','acc_production_orders',(int)pdo()->lastInsertId(),'ایجاد دستور تولید',['actual_total_cost'=>$total]);self::back('production');
+        IndustrialAccountingDomain::saveProductionOrder(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], $_POST);
+        self::back('production');
     }
 
     private static function saveCash(): void

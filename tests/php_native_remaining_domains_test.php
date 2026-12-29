@@ -88,7 +88,7 @@ $user = new User;
 $user->forceFill(['id' => 1]);
 $policy = new AccBomPolicy;
 if ($policy->create($user) !== false || $policy->update($user, $bom) !== false) {
-    nd_fail('production policy must keep writes closed');
+    nd_fail('unauthenticated industrial BOM writes must stay closed');
 }
 $purchasePolicy = new PurchaseDocPolicy;
 if ($purchasePolicy->create($user) !== false) {

@@ -2,7 +2,7 @@
   <SorResourceIndex
     resource-name="acc-boms"
     empty-title="فرمول‌های صنعتی"
-    empty-description="برای این شرکت رکوردی در هسته اکسل‌دو نیست. ایجاد و ویرایش از این صفحه انجام نمی‌شود."
+    empty-description="فرمول صنعتی حسابداری است و از erp_production_boms جدا می‌ماند. ایجاد از IndustrialAccountingDomain است و موجودی یا دفتر را جابه‌جا نمی‌کند."
   />
 </template>
 

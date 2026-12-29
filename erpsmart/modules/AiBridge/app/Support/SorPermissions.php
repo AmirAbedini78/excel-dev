@@ -14,6 +14,7 @@ class SorPermissions
             'accounting.payroll.view' => 'مشاهده حقوق و دستمزد',
             'accounting.assets.view' => 'مشاهده دارایی ثابت',
             'accounting.production.view' => 'مشاهده تولید حسابداری',
+            'accounting.production.manage' => 'مدیریت فرمول و دستور تولید صنعتی',
             'accounting.sales.manage' => 'پیش‌نویس فاکتور فروش',
             'accounting.purchase.manage' => 'پیش‌نویس فاکتور خرید',
             'accounting.vouchers.manage' => 'پیش‌نویس سند حسابداری',

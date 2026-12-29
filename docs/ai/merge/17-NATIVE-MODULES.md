@@ -41,14 +41,14 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | MasterData | `/parties`, `/items`, `/item-groups`, `/acc-units`, `/cost-centers`, `/acc-projects` | Eloquent روی `exceldev`؛ طرف‌حساب/کالا با `MasterDataDomain` | `MasterDataDomain::saveForm/archiveForm`؛ پیشنهاد → تأیید → اجرا هم فعال است |
 | Assistant | `/assistant`, `/ai-proposals` | کاتالوگ و چت؛ جدول پیشنهاد | ساخت پیشنهاد اطلاعات پایه و پیشنهاد ثبت عملیاتی؛ `ShellProposalWorkflow`؛ تأیید اجرا نیست |
 | Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | فرم سرفصل با `MasterDataDomain`؛ پیش‌نویس سند با `VoucherDomain::save`؛ ثبت قطعی پیش‌نویس فقط پس از تأیید و اجرای `shell_post_voucher` |
-| Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی | `acc-warehouses` از `MasterDataDomain`؛ رسید خرید فقط پس از تأیید و اجرای `shell_inventory_receipt` |
+| Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی `acc_warehouses` و `InventoryDomain`؛ کاتالوگ CRM `warehouses` جدا است و همگام نمی‌شود | `acc-warehouses` از `MasterDataDomain`؛ رسید خرید فقط پس از تأیید و اجرای `shell_inventory_receipt`؛ سند انبار عمومی بسته است |
 | Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | پیش‌نویس فروش و دریافت؛ تأیید سفارش، رزرو، حواله و ثبت فاکتور فقط با پیشنهاد تأییدشده |
 | Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | پیش‌نویس سفارش/فاکتور خرید و پرداخت؛ اعتبارسنجی، تأیید و ثبت فاکتور، رسید، تأیید سفارش P2P، ارسال، رد، اصلاح و تطبیق صورتحساب فقط با پیشنهاد تأییدشده |
 | Treasury | `/cash-accounts`, `/acc-checks`, `/cash-transactions` | خزانه و گردش | چک باز فقط با پیشنهاد `shell_create_check`؛ گردش نقد بسته است |
 | MasterData (افزوده) | `/fiscal-years`, `/company-profiles` | `acc_fiscal_years`، `acc_company_profiles` | فرم سال مالی با نگهبان هم‌پوشانی و سند؛ بستن سال مالی فقط پس از تأیید و اجرای `shell_close_fiscal_year`؛ پروفایل شرکت با `CompanyProfileDomain::save` بدون نمایش کلید خصوصی |
 | Accounting (افزوده) | `/employees`, `/payroll-runs`, `/payroll-lines`, `/fixed-assets`, `/asset-events`, `/period-closes`, `/tax-submissions` | `AccountingExtendedSchema`؛ payload مالیاتی و شناسه/شبای کارمند پنهان | بسته |
 | Accounting reports | `/costing-reports`, `/bi-reports` | `CostingAccountingDomain`، `BusinessIntelligenceDomain` | بسته |
-| Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain` | ایجاد BOM، برنامه و دستور ساخت؛ تأیید BOM، تأیید/آزادسازی/صدور مواد/کیفیت/ضایعات/عملیات کارگاهی/رسید محصول/بستن دستور فقط پس از پیشنهاد تأییدشده. `acc-boms` و `acc-production-orders` خواندنی می‌مانند |
+| Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain`، `IndustrialAccountingDomain` | ایجاد BOM، برنامه و دستور ساخت manufacturing؛ تأیید BOM، تأیید/آزادسازی/صدور مواد/کیفیت/ضایعات/عملیات کارگاهی/رسید محصول/بستن دستور فقط پس از پیشنهاد تأییدشده. ایجاد BOM صنعتی و دستور تولید صنعتی از `IndustrialAccountingDomain` است و روی جداول ساخت زنده نوشته نمی‌شود |
 | Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده، محموله، هزینه و نقطه عطف؛ هزینه نرخ تبدیل را از کاربر می‌گیرد و دفتر ارز/گمرک را ثبت نمی‌کند |
 | Workflow | `/workflow-studio`, `/workflow-definitions`, `/workflow-steps`, `/workflow-cases`, `/workflow-events` | `WorkflowDomain` | تعریف، مرحله، فعال‌سازی، پرونده و تصمیم؛ چرخه جدا از پیشنهاد و انتشار Builder |
 | PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | ایجاد و اقدام‌های `CrmDomain` |
@@ -96,6 +96,8 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 | production-boms | create; approve only via approved proposal | `ProductionDomain` |
 | production-plans | create | `ProductionDomain` |
 | mf-production-orders | create; approve, release, issue, QC, scrap, work-op, FG receipt and close only via approved proposal | `ManufacturingExecutionDomain` |
+| acc-boms | create | `IndustrialAccountingDomain::saveBom` |
+| acc-production-orders | create | `IndustrialAccountingDomain::saveProductionOrder` |
 | trade-cases | create | `TradeDomain::createCase` |
 | trade-shipments | create | `TradeDomain::createShipment` |
 | trade-costs | create | `TradeDomain::addCost` |
@@ -126,7 +128,8 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - cash-accounts, cash-transactions: صندوق فرم ایجاد ندارد؛ گردش نقد فقط اثر تسویه دریافت/پرداخت است.
 - inventory-docs, inventory-reservations, stock-movements, sales-deliveries, vendor-bills, mf-material-issues, mf-fg-receipts, mf-qc-events, mf-scrap-events, mf-work-ops: فهرست خواندنی‌اند. رسید، حواله فروش، صورتحساب P2P و رویدادهای ساخت نتیجه اجرای پیشنهادند، نه فرم مستقیم. تطبیق، رد و اصلاح صورتحساب از جزئیات همان صورتحساب پیشنهاد می‌شود. عملیات ساخت و ثبت عملیات کارگاهی از جزئیات دستور ساخت پیشنهاد می‌شود.
 - پروفایل کسب‌وکار جداگانه از `/workbench/profile` با `BusinessProfileDomain::setCompanyProfile` ذخیره می‌شود. فرم پوسته کلید خصوصی و عمومی مؤدی را نمی‌فرستد و `keepMissing` مقدار قبلی را نگه می‌دارد.
-- acc employees, payroll-runs, acc fixed-assets, period-closes, tax-submissions, cash status, check status, acc-boms, acc-production-orders: حقوق، استهلاک، ارسال مالیات، گردش نقد مستقل و تغییر وضعیت چک نویسنده دامنه در `app/Core` ندارند. `acc_period_closes` نویسنده ریشه ندارد. جداول صنعتی `acc_boms` و `acc_production_orders` به ماژول ساخت نگاشت نشدند؛ نویسنده ریشه آن‌ها `AccountingIndustrialModule::saveBom` و `saveProductionOrder` است و SoR زنده ساخت `erp_production_boms` و `erp_mf_production_orders` می‌ماند، بنابراین در ErpSmart خواندنی هستند. نرخ حقوق و مالیات ساخته نشد. کارکنان و دارایی مجموعه `suite-*` روی جداول `erp_employees` و `erp_fixed_assets` قابل نوشتن‌اند.
+- acc employees, payroll-runs, acc fixed-assets, period-closes, tax-submissions, cash status, check status: حقوق، استهلاک، ارسال مالیات، گردش نقد مستقل و تغییر وضعیت چک نویسنده دامنه در `app/Core` ندارند. `acc_period_closes` نویسنده ریشه ندارد. نرخ حقوق و مالیات ساخته نشد. کارکنان و دارایی مجموعه `suite-*` روی جداول `erp_employees` و `erp_fixed_assets` قابل نوشتن‌اند.
+- به‌روزرسانی BOM صنعتی و دستور تولید صنعتی بسته است چون ریشه فقط نویسنده ایجاد دارد. این ردیف‌ها روی `erp_production_boms` و `erp_mf_production_orders` کپی نمی‌شوند.
 - trial-balance-lines, inventory-positions: گزارش محاسبه‌شده‌اند.
 - portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
 - جدول‌های سطر سند: روی جزئیات والد نمایش داده می‌شوند و فرم ایجاد ندارند.
@@ -213,7 +216,16 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - `tests/php_sor_form_writes_test.php`, `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
 - مرورگر ErpSmart با `admin@example.test` و `dir=rtl`: پیش‌نویس `JV-000001` ساخته شد؛ پیشنهاد `shell_post_voucher` و تأیید آن وضعیت را `draft` نگه داشت؛ اجرا وضعیت را `final` کرد. ریشه روی `http://[::1]:8766` سند `JV-000002` را با وضعیت `draft` ذخیره کرد. ردیف‌های آزمایشی پاک شد. `127.0.0.1:8765` برنامه دیگری است.
-- `acc-boms` و `acc-production-orders` خواندنی ماندند چون SoR زنده ساخت جداول `erp_*` است. گردش نقد مستقل، وضعیت چک، سند انبار، بستن دوره ماهانه، حقوق، استهلاک و مالیات بسته ماند.
+- `acc-boms` و `acc-production-orders` از `IndustrialAccountingDomain` ایجاد می‌شوند و از جداول ساخت `erp_*` جدا می‌مانند. گردش نقد مستقل، وضعیت چک، سند انبار، بستن دوره ماهانه، حقوق، استهلاک و مالیات بسته ماند.
+
+## Verification of the industrial BOM and production-order slice
+
+- `tests/php_industrial_accounting_extract_test.php`: PASS. هندلر ریشه `saveBom` و `saveProductionOrder` متد دامنه را صدا می‌زند و INSERT درون‌خطی ندارد. سطر خالی BOM رد می‌شود. جمع بهای دستور ۲۰ است. موجودی جابه‌جا نمی‌شود. نبود مجوز رد می‌شود.
+- `tests/php_sor_form_writes_test.php`: PASS. ایجاد BOM صنعتی و دستور صنعتی؛ به‌روزرسانی BOM ۴۰۳؛ جمع بها ۱۵؛ نوشتن روی `erp_production_boms` انجام نشد؛ دفتر و صندوق بدون تغییر.
+- `tests/php_shell_posting_proposal_test.php`, `tests/php_native_remaining_domains_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS. `php -l` روی فایل‌های تغییریافته بدون خطا بود. استخراج دامنه ریشه رفتار قبلی `saveBom` / `saveProductionOrder` را نگه داشت و bootstrap فقط `IndustrialAccountingDomain` را بار می‌کند.
+- `npm run build` در `erpsmart`: موفق؛ دارایی‌های قبلی همین برش برچسب صنعتی را دارند.
+- مرورگر با `admin@example.test` و `dir=rtl`: از `/acc-boms` فرمول `BRWIBOM` ساخته شد و جزئیات `/acc-boms/8` عنوان «فرمول صنعتی» را نشان داد. `/production-boms` با عنوان «فرمول‌های ساخت» ماند و `BRWIBOM` آنجا نبود. ردیف آزمایشی پاک شد.
+- انبار عملیاتی `acc_warehouses` و `InventoryDomain` است. کاتالوگ CRM `warehouses` همگام نمی‌شود.
 
 ## Verification of the P2P reject, amend and policy slice
 
