@@ -21,7 +21,7 @@
     <ICardActions>
       <ILink
         href="https://portal.azure.com/#blade/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
-        text="App Registrations"
+        :text="$t('core::integration.app_registrations')"
       />
     </ICardActions>
   </ICardHeader>
@@ -36,7 +36,7 @@
         class="mb-6 flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-1 dark:border-neutral-500/30 dark:bg-neutral-800"
       >
         <ITextBlock>
-          <ITextDark class="mr-2 inline font-medium">Redirect Url:</ITextDark>
+          <ITextDark class="mr-2 inline font-medium">{{ $t('core::integration.redirect_url') }}</ITextDark>
 
           <span class="select-all" v-text="redirectUri" />
         </ITextBlock>
@@ -60,7 +60,7 @@
       <div class="sm:flex sm:space-x-4">
         <IFormGroup
           class="w-full"
-          label="App (client) ID"
+          :label="$t('core::integration.app_client_id')"
           label-for="msgraph_client_id"
         >
           <IFormInput
@@ -73,7 +73,7 @@
 
         <IFormGroup
           class="w-full"
-          label="Client Secret"
+          :label="$t('core::integration.client_secret')"
           label-for="msgraph_client_secret"
         >
           <IFormInput
@@ -96,16 +96,12 @@
         class="mt-4"
       >
         <IAlertBody>
-          The client secret was configured at
           {{
-            localizedDate(originalSettings.msgraph_client_secret_configured_at)
-          }}. If you followed the documentation and configured the client secret
-          to expire in 24 months,
-          <span class="font-bold">
-            you must re-generate a new client secret at:
-            {{ localizedDate(getClientSecretExpiresDateTime().toISO()) }}
-          </span>
-          in order the integration to continue working.
+            $t('core::integration.secret_configured', {
+              date: localizedDate(originalSettings.msgraph_client_secret_configured_at),
+              expires: localizedDate(getClientSecretExpiresDateTime().toISO()),
+            })
+          }}
         </IAlertBody>
 
         <IAlertActions>
@@ -118,7 +114,7 @@
             "
             ghost
           >
-            Re-Generate
+            {{ $t('core::integration.regenerate') }}
           </IButton>
         </IAlertActions>
       </IAlert>
@@ -130,9 +126,7 @@
         :show="maybeClientSecretIsExpired"
       >
         <IAlertBody>
-          The client secret is probably expired, click the button below to
-          re-generate new secret if it's needed, don't forget to update the
-          secret here in the integration as well.
+          {{ $t('core::integration.secret_expired') }}
         </IAlertBody>
 
         <IAlertActions>
@@ -145,7 +139,7 @@
             "
             ghost
           >
-            Re-Generate
+            {{ $t('core::integration.regenerate') }}
           </IButton>
         </IAlertActions>
       </IAlert>

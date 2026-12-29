@@ -3,7 +3,7 @@
     <ICard as="form" :overlay="!componentReady" @submit.prevent="submit">
       <ICardBody>
         <div class="grid grid-cols-1">
-          <IFormGroup label-for="landing_page" label="Select Landing Page">
+          <IFormGroup label-for="landing_page" :label="$t('saas::saas.setting.select_landing_page')">
             <IFormSelect id="landing_page" v-model="form.landing_page">
               <option
                 v-for="page in landingPages"
@@ -15,7 +15,7 @@
             </IFormSelect>
           </IFormGroup>
 
-          <IFormGroup label-for="landing_page_url" label="Landing Page URL">
+          <IFormGroup label-for="landing_page_url" :label="$t('saas::saas.setting.landing_page_url_label')">
             <IFormInput
               id="landing_page_url"
               v-model="form.landing_page_url"

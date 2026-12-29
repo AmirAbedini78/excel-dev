@@ -36,7 +36,7 @@
           >
             <span
               class="truncate"
-              v-text="componentReady ? dashboard.name : 'Dashboard'"
+              v-text="componentReady ? displayDashboardName(dashboard.name) : $t('core::dashboard.dashboard')"
             />
           </IDropdownButton>
 
@@ -44,7 +44,7 @@
             <IDropdownItem
               v-for="userDashboard in userDashboards"
               :key="userDashboard.id"
-              :text="userDashboard.name"
+              :text="displayDashboardName(userDashboard.name)"
               :active="userDashboard.id === dashboard.id"
               @click="setActiveDashboard(userDashboard)"
             />
@@ -194,6 +194,15 @@ const defaultDashboard = computed(
   () =>
     find(userDashboards.value, ['is_default', true]) || userDashboards.value[0]
 )
+
+function displayDashboardName(name) {
+  const translatedDefault = t('core::app.application_dashboard')
+  if (!name || name === 'Application dashboard' || name === translatedDefault) {
+    return translatedDefault
+  }
+
+  return name
+}
 
 function redirectToEdit(dashboard) {
   router.push({

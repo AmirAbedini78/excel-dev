@@ -1,5 +1,5 @@
 <template>
-  <nav aria-label="Progress">
+  <nav :aria-label="$t('core::app.progress')">
     <ol
       class="divide-y divide-neutral-300 overflow-x-auto rounded-md border border-neutral-300 dark:divide-neutral-500/30 dark:border-neutral-500/30 lg:grid lg:auto-cols-[minmax(200px,300px)] lg:grid-flow-col lg:grid-cols-[repeat(auto-fill,minmax(200px,300px))] lg:grid-rows-[minmax(38px,1fr)] lg:divide-y-0"
     >

@@ -49,7 +49,7 @@
                 class="ml-1 flex size-10 items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-inset focus:ring-white"
                 @click="sidebarOpen = false"
               >
-                <span class="sr-only">Close sidebar</span>
+                <span class="sr-only">{{ $t('core::app.close_sidebar') }}</span>
 
                 <Icon icon="XSolid" class="size-6 text-white" />
               </button>

@@ -1,5 +1,5 @@
 <template>
-  <nav aria-label="Progress">
+  <nav :aria-label="$t('core::app.progress')">
     <ol class="flex items-center">
       <slot />
     </ol>

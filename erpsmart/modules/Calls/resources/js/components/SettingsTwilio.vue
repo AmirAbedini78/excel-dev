@@ -62,7 +62,7 @@
 
             <IAlertActions>
               <IButton
-                text="Update URL"
+                :text="$t('calls::twilio.update_url')"
                 :variant="variant"
                 ghost
                 @click="updateTwiMLAppURL"

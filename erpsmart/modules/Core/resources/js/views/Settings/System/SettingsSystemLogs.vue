@@ -1,6 +1,6 @@
 <template>
   <ICardHeader>
-    <ICardHeading text="Logs" />
+    <ICardHeading :text="$t('core::app.logs')" />
 
     <ICardActions>
       <IFormSelect
@@ -24,12 +24,12 @@
     </ICardActions>
   </ICardHeader>
 
-  <ICard header="Logs">
+  <ICard :header="$t('core::app.logs')">
     <div class="px-6">
       <ITable class="[--gutter:theme(spacing.6)]" bleed condensed>
         <ITableHead>
           <ITableRow>
-            <ITableHeader>Log</ITableHeader>
+            <ITableHeader>{{ $t('core::app.logs') }}</ITableHeader>
           </ITableRow>
         </ITableHead>
 
@@ -56,7 +56,7 @@
           </ITableRow>
 
           <ITableCell v-show="!hasLogs" colspan="4" class="text-center">
-            {{ log.message || 'No logs to show.' }}
+            {{ log.message || $t('core::table.empty') }}
           </ITableCell>
         </ITableBody>
       </ITable>

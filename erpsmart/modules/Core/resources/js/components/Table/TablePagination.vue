@@ -32,10 +32,10 @@
         "
       />
 
-      <nav class="flex items-center gap-x-2" aria-label="Pagination">
+      <nav class="flex items-center gap-x-2" :aria-label="$t('core::app.pagination')">
         <template v-if="renderLinks">
           <IButton
-            aria-label="Previous page"
+            :aria-label="$t('core::app.previous_page')"
             class="min-w-9 table-pagination-dir"
             icon="ChevronLeftSolid"
             :disabled="!hasPreviousPage || loading"
@@ -56,7 +56,7 @@
                 v-else
                 aria-current="page"
                 class="min-w-9"
-                :aria-label="'Page ' + page"
+                :aria-label="$t('core::app.page', { page })"
                 :text="page"
                 :active="isCurrentPageCheck(page)"
                 :disabled="loading"
@@ -69,7 +69,7 @@
           </div>
 
           <IButton
-            aria-label="Next page"
+            :aria-label="$t('core::app.next_page')"
             class="min-w-9 table-pagination-dir"
             icon="ChevronRightSolid"
             :disabled="!hasNextPage || loading"

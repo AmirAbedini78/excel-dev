@@ -2,7 +2,7 @@
   <ICardHeader>
     <ICardHeading>
       Zapier
-      <IBadge variant="info" class="ml-2">Beta</IBadge>
+      <IBadge variant="info" class="ml-2">{{ $t('core::integration.beta') }}</IBadge>
     </ICardHeading>
   </ICardHeader>
 
@@ -16,16 +16,12 @@
           />
 
           <IText class="mx-auto mt-5 max-w-lg">
-            Zapier integration is at <b>"Invite Only"</b>
-            and
-            <b>"Testing"</b> stage, we are inviting you to test the integration
-            before it's available for everyone.
+            {{ $t('core::integration.zapier_invite') }}
           </IText>
         </div>
 
         <IText class="mx-auto mb-2 mt-5 text-center">
-          Before this, <b>we need to verify your purchase key</b> and after that
-          we will share the Zapier invite link with you can try it!
+          {{ $t('core::integration.zapier_purchase') }}
         </IText>
 
         <div class="m-auto max-w-2xl">
@@ -34,7 +30,7 @@
               id="purchase-key"
               v-model="purchaseKey"
               class="grow"
-              placeholder="Enter your purchase key here"
+              :placeholder="$t('core::integration.purchase_key_placeholder')"
             />
 
             <IButton
@@ -44,7 +40,7 @@
               :disabled="isLoading"
               @click="getLink"
             >
-              Get Integration Link
+              {{ $t('core::integration.get_integration_link') }}
             </IButton>
           </div>
         </div>

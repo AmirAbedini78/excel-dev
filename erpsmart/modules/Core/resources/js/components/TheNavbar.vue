@@ -64,7 +64,7 @@
         <NavbarSeparator v-once />
 
         <IButton
-          v-i-tooltip.bottom="'دستیار'"
+          v-i-tooltip.bottom="$t('aibridge::nav.groups.assistant')"
           icon="Chat"
           basic
           @click="syncCopilot(!copilotOpen)"

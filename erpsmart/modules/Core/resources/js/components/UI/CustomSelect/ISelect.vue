@@ -21,7 +21,7 @@
       <div
         :id="`cs${uid}__combobox`"
         role="combobox"
-        aria-label="Search for an option"
+        :aria-label="$t('core::app.type_to_search')"
         :class="[
           'flex items-center',
           {

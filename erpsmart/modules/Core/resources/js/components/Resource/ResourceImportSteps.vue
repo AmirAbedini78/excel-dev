@@ -2,7 +2,7 @@
   <div
     class="-mt-px lg:border-b lg:border-t lg:border-neutral-200 lg:dark:border-neutral-500/30"
   >
-    <nav class="mx-auto max-w-7xl lg:px-8" aria-label="Progress">
+    <nav class="mx-auto max-w-7xl lg:px-8" :aria-label="$t('core::app.progress')">
       <ol
         role="list"
         class="overflow-hidden lg:flex lg:border-l lg:border-r lg:border-neutral-200 lg:dark:border-neutral-500/30"

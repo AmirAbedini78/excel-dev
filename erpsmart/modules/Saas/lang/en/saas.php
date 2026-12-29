@@ -66,6 +66,13 @@ return [
         'cpanel_db_prefix' => 'cPanel DB Prefix',
         'cpanel_addon_domain' => 'cPanel Addon Domain',
         'landing_page_url' => 'Use external URL for landing page?',
+        'set_domain' => 'Set Domain',
+        'set_landing_page_url' => 'Set Landing Page URL',
+        'mode' => 'Mode',
+        'proxy' => 'Proxy',
+        'redirection' => 'Redirection',
+        'select_landing_page' => 'Select Landing Page',
+        'landing_page_url_label' => 'Landing Page URL',
 
         // Plesk Settings
         'plesk' => 'Plesk',

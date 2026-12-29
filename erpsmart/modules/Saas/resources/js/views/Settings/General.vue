@@ -62,7 +62,7 @@
     >
       <ICardBody>
         <div class="grid grid-cols-1">
-          <IFormGroup label-for="domain" label="Set Domain">
+          <IFormGroup label-for="domain" :label="$t('saas::saas.setting.set_domain')">
             <IFormInput
               id="domain"
               v-model="form.domain"
@@ -119,7 +119,7 @@
           <IFormGroup
             v-if="form.enable_landing_page_url"
             label-for="landing_page_url"
-            label="Set Landing Page URL"
+            :label="$t('saas::saas.setting.set_landing_page_url')"
           >
             <IFormInput
               id="landing_page_url"
@@ -131,19 +131,19 @@
           <IFormGroup
             v-if="form.enable_landing_page_url"
             label-for="mode"
-            label="Mode"
+            :label="$t('saas::saas.setting.mode')"
           >
             <IFormSelect id="mode" v-model="form.mode">
-              <option value="proxy">Proxy</option>
+              <option value="proxy">{{ $t('saas::saas.setting.proxy') }}</option>
 
-              <option value="redirection">Redirection</option>
+              <option value="redirection">{{ $t('saas::saas.setting.redirection') }}</option>
             </IFormSelect>
           </IFormGroup>
 
           <IFormGroup
             v-if="!form.enable_landing_page_url"
             label-for="landing_page"
-            label="Select Landing Page"
+            :label="$t('saas::saas.setting.select_landing_page')"
           >
             <IFormSelect id="landing_page" v-model="form.landing_page">
               <option

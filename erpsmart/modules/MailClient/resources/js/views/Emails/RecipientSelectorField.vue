@@ -84,7 +84,7 @@
               type="button"
               class="ml-1 text-neutral-400 hover:text-neutral-600 dark:text-neutral-200 dark:hover:text-neutral-400"
               title="Remove recipient"
-              aria-label="Remove recipient"
+              :aria-label="$t('core::app.remove')"
               :disabled="disabled"
               @click.prevent.stop="removeRecipient(deselect, option)"
             >

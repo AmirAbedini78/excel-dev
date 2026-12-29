@@ -170,7 +170,7 @@ class CoreServiceProvider extends ServiceProvider
                 SettingsMenuItem::make('system', __('core::settings.system'), [
                     SettingsMenuItem::make('tools', __('core::settings.tools.tools'))->path('/tools'),
                     SettingsMenuItem::make('system-info', __('core::app.system_info'))->path('/info'),
-                    SettingsMenuItem::make('system-logs', 'Logs')->path('/logs'),
+                    SettingsMenuItem::make('system-logs', __('core::app.logs'))->path('/logs'),
                 ])->icon('Cog')->order(70),
 
                 SettingsMenuItem::make('workflows', __('core::workflow.workflows'))

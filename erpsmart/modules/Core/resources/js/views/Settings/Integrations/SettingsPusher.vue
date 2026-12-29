@@ -27,21 +27,19 @@
     <ICardBody>
       <IAlert class="mb-6" :show="!isConfigured && componentReady">
         <IAlertBody>
-          Receive notifications in real time without the need to manually
-          refresh the page, after synchronization, automatically updates the
-          calendar, total unread emails and new emails.
+          {{ $t('core::integration.pusher_realtime') }}
         </IAlertBody>
       </IAlert>
 
       <div class="sm:flex sm:space-x-4">
-        <IFormGroup class="w-full" label="App ID" label-for="pusher_app_id">
+        <IFormGroup class="w-full" :label="$t('core::integration.app_id')" label-for="pusher_app_id">
           <IFormInput
             id="pusher_app_id"
             v-model="form.pusher_app_id"
           ></IFormInput>
         </IFormGroup>
 
-        <IFormGroup class="w-full" label="App Key" label-for="pusher_app_key">
+        <IFormGroup class="w-full" :label="$t('core::integration.app_key')" label-for="pusher_app_key">
           <IFormInput
             id="pusher_app_key"
             v-model="form.pusher_app_key"
@@ -52,7 +50,7 @@
       <div class="sm:flex sm:space-x-4">
         <IFormGroup
           class="w-full"
-          label="App Secret"
+          :label="$t('core::integration.app_secret')"
           label-for="pusher_app_secret"
         >
           <IFormInput
@@ -66,7 +64,7 @@
           <template #label>
             <div class="flex">
               <div class="mb-1 grow">
-                <IFormLabel for="pusher_app_cluster">App Cluster</IFormLabel>
+                <IFormLabel for="pusher_app_cluster">{{ $t('core::integration.app_cluster') }}</IFormLabel>
               </div>
 
               <ILink

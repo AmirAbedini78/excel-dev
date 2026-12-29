@@ -11,7 +11,7 @@
     </ICardHeading>
 
     <ICardActions>
-      <ILink href="https://console.developers.google.com/" text="Console" />
+      <ILink href="https://console.developers.google.com/" :text="$t('core::integration.console')" />
     </ICardActions>
   </ICardHeader>
 
@@ -25,7 +25,7 @@
         class="mb-6 flex items-center justify-between rounded-lg border border-neutral-200 bg-neutral-50 px-4 py-1 dark:border-neutral-500/30 dark:bg-neutral-800"
       >
         <ITextBlock>
-          <ITextDark class="mr-2 inline font-medium">Redirect Url:</ITextDark>
+          <ITextDark class="mr-2 inline font-medium">{{ $t('core::integration.redirect_url') }}</ITextDark>
 
           <span class="select-all" v-text="redirectUri" />
         </ITextBlock>
@@ -40,7 +40,7 @@
 
       <div class="sm:flex sm:space-x-4">
         <IFormGroup
-          label="Client ID"
+          :label="$t('core::integration.client_id')"
           label-for="google_client_id"
           class="w-full"
         >
@@ -53,7 +53,7 @@
         </IFormGroup>
 
         <IFormGroup
-          label="Client Secret"
+          :label="$t('core::integration.client_secret')"
           label-for="google_client_secret"
           class="w-full"
         >
