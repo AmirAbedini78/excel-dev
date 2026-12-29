@@ -47,7 +47,7 @@
       />
     </div>
 
-    <div v-if="scopeReady && (!tableLoaded || !tableEmpty)">
+    <div v-if="scopeReady">
       <ResourceTable
         :key="tableKey"
         :resource-name="resourceName"

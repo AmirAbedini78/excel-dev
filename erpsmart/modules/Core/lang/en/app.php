@@ -119,6 +119,7 @@ return [
     'next_page' => 'Next page',
     'page' => 'Page :page',
     'pagination' => 'Pagination',
+    'move_card' => 'Move :name',
     'upload' => 'Upload',
     'upload_avatar' => 'Upload Avatar',
     'avatar' => 'Avatar',

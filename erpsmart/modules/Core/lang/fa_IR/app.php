@@ -109,6 +109,7 @@ return [
     'next_page' => 'صفحه بعدی',
     'page' => 'صفحه :page',
     'pagination' => 'صفحه‌بندی',
+    'move_card' => 'جابجایی :name',
     'upload' => 'بارگذاری',
     'upload_avatar' => 'بارگذاری تصویر نمایه',
     'avatar' => 'تصویر نمایه',

@@ -94,7 +94,7 @@
             type="button"
             class="absolute left-3 top-5 z-10 ml-px mt-0.5 inline-flex touch-none cursor-grab items-center justify-center text-neutral-500 active:cursor-grabbing dark:text-neutral-300 sm:left-1"
             data-sortable-handle="insights"
-            :aria-label="'جابجایی ' + (element.name || element.uriKey)"
+            :aria-label="$t('core::app.move_card', { name: element.name || element.uriKey })"
             :disabled="savingCards"
             @pointerdown="startCardDrag($event, index)"
             @pointermove="previewCardDrop"

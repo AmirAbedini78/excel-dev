@@ -219,7 +219,7 @@ html[dir='rtl'] select {
 /* Pagination chevrons: visual flip for directional icons */
 html[dir='rtl'] .icon-flip-rtl,
 html[dir='rtl'] .table-pagination-dir svg,
-html[dir='rtl'] nav[aria-label='Pagination'] .table-pagination-dir svg {
+html[dir='rtl'] nav .table-pagination-dir svg {
   transform: scaleX(-1);
 }
 
