@@ -2,6 +2,8 @@
 final class RuntimeCache
 {
     public const SCHEMA_VERSION = '10.24.0-rc1';
+    /** Additive table fixes applied once on installs already at SCHEMA_VERSION. */
+    public const SCHEMA_PATCH = 'business-events-1';
 
     private static string $root='';
     private static string $dbHash='default';
@@ -164,11 +166,20 @@ final class RuntimeCache
     {
         $data=[
             'version'=>$version,
+            'patch'=>self::SCHEMA_PATCH,
             'database_hash'=>self::$dbHash,
             'updated_at'=>date('c'),
             'php'=>PHP_VERSION,
         ];
         @file_put_contents(self::schemaPath(),json_encode($data,JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT),LOCK_EX);
+    }
+
+    public static function schemaPatchReady(): bool
+    {
+        $path=self::schemaPath();
+        if(!is_file($path))return false;
+        $j=json_decode((string)@file_get_contents($path),true);
+        return is_array($j)&&($j['patch']??'')===self::SCHEMA_PATCH;
     }
 
     public static function schemaInfo(): array

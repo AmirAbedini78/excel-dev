@@ -28,6 +28,8 @@ class SorAction extends Action
 
     private ?Closure $navigate = null;
 
+    private ?string $message = null;
+
     public static function domain(string $key, string $name, string $action, string $permission, string $module, string $entity = '', ?string $also = null): static
     {
         $instance = new static($key);
@@ -47,6 +49,18 @@ class SorAction extends Action
         $this->spec = $spec;
 
         return $this;
+    }
+
+    public function confirmed(string $message): static
+    {
+        $this->message = $message;
+
+        return $this;
+    }
+
+    public function confirmMessage(): string
+    {
+        return $this->message ?? parent::confirmMessage();
     }
 
     public function fixed(array $fixed): static

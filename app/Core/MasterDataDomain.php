@@ -363,6 +363,18 @@ final class MasterDataDomain
                 'warehouse_type' => ['choice', 'نوع', ['options' => ['general' => 'عمومی', 'raw' => 'مواد اولیه', 'wip' => 'در جریان ساخت', 'finished' => 'محصول نهایی', 'scrap' => 'ضایعات']]],
                 'address' => ['textarea', 'آدرس', ['max' => 1000]],
             ]],
+            'accounts' => ['table' => 'acc_accounts', 'no_archive' => true, 'fields' => [
+                'code' => $code(true),
+                'name' => $name('نام حساب'),
+                'parent_id' => ['ref', 'حساب والد', ['table' => 'acc_accounts', 'filter' => 'active=1']],
+                'account_type' => ['choice', 'نوع حساب', ['options' => ['asset' => 'دارایی', 'liability' => 'بدهی', 'equity' => 'حقوق مالکانه', 'revenue' => 'درآمد', 'income' => 'درآمد (income)', 'expense' => 'هزینه', 'contra' => 'کاهنده']]],
+                'nature' => ['choice', 'ماهیت', ['options' => ['debit' => 'بدهکار', 'credit' => 'بستانکار', 'both' => 'دو ماهیت']]],
+            ]],
+            'fiscal_years' => ['table' => 'acc_fiscal_years', 'no_archive' => true, 'active_column' => 'is_active', 'fields' => [
+                'title' => $name('عنوان سال مالی', 120),
+                'start_date' => ['date', 'شروع', ['required' => true]],
+                'end_date' => ['date', 'پایان', ['required' => true]],
+            ]],
         ];
     }
 
@@ -390,13 +402,15 @@ final class MasterDataDomain
         $table = $spec['table'];
         $data = ShellFormSupport::normalize($spec['fields'], $input, $wid, $cid, $id === null);
         $data += ShellFormSupport::customColumns($table, $custom, $registeredCustom);
+        $active = $spec['active_column'] ?? 'active';
 
         if ($id === null) {
             self::assertFormRules($entity, $data, null);
 
-            return ShellFormSupport::once($wid, $cid, $uid, 'master.'.$entity, $idempotencyKey, $data, function () use ($table, $data, $wid, $cid, $entity) {
-                return ShellFormSupport::transaction(function () use ($table, $data, $wid, $cid, $entity) {
-                    $newId = ShellFormSupport::insert($table, ['workspace_id' => $wid, 'company_id' => $cid] + $data + ['active' => 1]);
+            return ShellFormSupport::once($wid, $cid, $uid, 'master.'.$entity, $idempotencyKey, $data, function () use ($table, $data, $wid, $cid, $entity, $active) {
+                return ShellFormSupport::transaction(function (PDO $db) use ($table, $data, $wid, $cid, $entity, $active) {
+                    $extra = self::ledgerRules($db, $entity, $wid, $cid, $data, null);
+                    $newId = ShellFormSupport::insert($table, ['workspace_id' => $wid, 'company_id' => $cid] + $data + $extra + [$active => 1]);
                     Audit::log('shell.master.create', $table, $newId, 'ایجاد اطلاعات پایه', null, $data, ['entity' => $entity, 'company_id' => $cid]);
 
                     return $newId;
@@ -404,14 +418,15 @@ final class MasterDataDomain
             });
         }
 
-        return ShellFormSupport::transaction(function (PDO $db) use ($table, $data, $wid, $cid, $id, $entity) {
+        return ShellFormSupport::transaction(function (PDO $db) use ($table, $data, $wid, $cid, $id, $entity, $active) {
             $st = $db->prepare("SELECT * FROM `$table` WHERE id=? AND workspace_id=? AND company_id=? FOR UPDATE");
             $st->execute([$id, $wid, $cid]);
             $current = $st->fetch();
-            if (!$current || (int) $current['active'] !== 1) {
+            if (!$current || (int) $current[$active] !== 1) {
                 throw new RuntimeException('record_not_in_scope');
             }
             self::assertFormRules($entity, $data + $current, $id);
+            $data += self::ledgerRules($db, $entity, $wid, $cid, $data + $current, $current);
             $changed = array_filter($data, function ($v, $k) use ($current) {
                 $old = $current[$k] ?? null;
                 if ((is_int($v) || is_float($v)) && is_numeric($old)) {
@@ -431,14 +446,105 @@ final class MasterDataDomain
 
     public static function archiveForm(string $entity, int $wid, int $cid, int $uid, int $id): void
     {
-        $table = self::formSpec($entity)['table'];
+        $spec = self::formSpec($entity);
+        $table = $spec['table'];
         ShellFormSupport::assertScope($wid, $cid, $uid, 'accounting.master.manage');
+        if (!empty($spec['no_archive'])) {
+            throw new RuntimeException('permission_denied');
+        }
         $st = pdo()->prepare("UPDATE `$table` SET active=0,updated_at=NOW() WHERE id=? AND workspace_id=? AND company_id=? AND active=1");
         $st->execute([$id, $wid, $cid]);
         if ($st->rowCount() !== 1) {
             throw new RuntimeException('record_not_in_scope');
         }
         Audit::log('shell.master.archive', $table, $id, 'بایگانی نرم اطلاعات پایه', null, ['active' => 0], ['entity' => $entity, 'company_id' => $cid]);
+    }
+
+    /**
+     * Guards for chart accounts and fiscal years. Used ledger structure is frozen; only labels may change.
+     *
+     * @return array<string, mixed> derived columns
+     */
+    private static function ledgerRules(PDO $db, string $entity, int $wid, int $cid, array $row, ?array $current): array
+    {
+        if (!in_array($entity, ['accounts', 'fiscal_years'], true)) {
+            return [];
+        }
+        $id = (int) ($current['id'] ?? 0);
+        $exists = static function (string $sql, array $args) use ($db): bool {
+            $st = $db->prepare($sql);
+            $st->execute($args);
+
+            return (bool) $st->fetchColumn();
+        };
+        $changed = static function (array $cols) use ($row, $current): bool {
+            foreach ($cols as $c) {
+                if ($current && (string) ($row[$c] ?? '') !== (string) ($current[$c] ?? '')) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+
+        if ($entity === 'fiscal_years') {
+            if ($row['end_date'] <= $row['start_date']) {
+                throw new RuntimeException('تاریخ پایان سال مالی باید پس از شروع باشد.');
+            }
+            if ($current && $current['status'] !== 'open') {
+                throw new RuntimeException('سال مالی بسته قابل ویرایش نیست.');
+            }
+            if ($changed(['start_date', 'end_date']) && (
+                $exists('SELECT 1 FROM acc_vouchers WHERE workspace_id=? AND company_id=? AND (fiscal_year_id=? OR voucher_date BETWEEN ? AND ?) LIMIT 1', [$wid, $cid, $id, $current['start_date'], $current['end_date']])
+                || $exists('SELECT 1 FROM acc_period_closes WHERE workspace_id=? AND company_id=? AND fiscal_year_id=? LIMIT 1', [$wid, $cid, $id])
+            )) {
+                throw new RuntimeException('بازه سال مالی دارای سند قابل تغییر نیست.');
+            }
+            if (!$current || $changed(['start_date', 'end_date'])) {
+                $st = $db->prepare('SELECT id FROM acc_fiscal_years WHERE workspace_id=? AND company_id=? AND id<>? AND start_date<=? AND end_date>=? LIMIT 1 FOR UPDATE');
+                $st->execute([$wid, $cid, $id, $row['end_date'], $row['start_date']]);
+                if ($st->fetchColumn()) {
+                    throw new RuntimeException('بازه سال مالی با سال مالی دیگری هم‌پوشانی دارد.');
+                }
+            }
+
+            return $current ? [] : ['status' => 'open'];
+        }
+
+        if ($current && !$changed(['code', 'parent_id', 'account_type', 'nature'])) {
+            return [];
+        }
+        if ($current) {
+            $used = $exists('SELECT 1 FROM acc_voucher_lines WHERE workspace_id=? AND account_id=? LIMIT 1', [$wid, $id])
+                || $exists('SELECT 1 FROM acc_cash_accounts WHERE workspace_id=? AND company_id=? AND gl_account_id=? LIMIT 1', [$wid, $cid, $id])
+                || $exists('SELECT 1 FROM erp_ar_company_maps WHERE workspace_id=? AND company_id=? AND ? IN (receivable_account_id,revenue_account_id,tax_account_id,cash_gl_account_id)', [$wid, $cid, $id])
+                || $exists('SELECT 1 FROM erp_ap_company_maps WHERE workspace_id=? AND company_id=? AND ? IN (payable_account_id,purchase_account_id,clearing_account_id,input_vat_account_id,ppv_account_id)', [$wid, $cid, $id])
+                || $exists('SELECT 1 FROM acc_accounts WHERE workspace_id=? AND company_id=? AND parent_id=? LIMIT 1', [$wid, $cid, $id]);
+            if ($used) {
+                throw new RuntimeException('برای حساب استفاده‌شده فقط نام قابل ویرایش است.');
+            }
+        }
+        $level = 1;
+        $parent = (int) ($row['parent_id'] ?? 0);
+        $seen = [$id];
+        $st = $db->prepare('SELECT parent_id,level_no FROM acc_accounts WHERE id=? AND workspace_id=? AND company_id=?');
+        while ($parent > 0) {
+            if (in_array($parent, $seen, true) || count($seen) > 20) {
+                throw new RuntimeException('ساختار حساب والد حلقه دارد.');
+            }
+            $seen[] = $parent;
+            $st->execute([$parent, $wid, $cid]);
+            $p = $st->fetch();
+            if (!$p) {
+                throw new RuntimeException('حساب والد متعلق به شرکت فعال نیست.');
+            }
+            if ($level === 1) {
+                $level = (int) $p['level_no'] + 1;
+            }
+            $parent = (int) $p['parent_id'];
+        }
+
+        return ['level_no' => $level];
     }
 
     private static function assertFormRules(string $entity, array $row, ?int $id): void

@@ -1,0 +1,452 @@
+<?php
+/**
+ * Catalog of operational domain operations that ShellProposalWorkflow may execute.
+ * Proposing only stores an ai_action_proposals row. Execution calls the owning domain service
+ * with the mapped actor and keeps that service's own Maker/Checker and validation rules.
+ */
+final class ShellPostingDomain
+{
+    /**
+     * tool => [table, label, permissions, module, effect, atomic]
+     * atomic: the domain method joins an open transaction.
+     */
+    public const OPERATIONS = [
+        'shell_confirm_sales_order' => ['acc_sales_docs', 'تأیید سفارش فروش', ['accounting.sales.manage'], 'finance', 'sales_order', false],
+        'shell_reserve_sales_stock' => ['acc_sales_docs', 'رزرو موجودی فروش', ['accounting.sales.manage'], 'finance', 'stock_reservation', true],
+        'shell_deliver_sales_stock' => ['acc_sales_docs', 'حواله خروج فروش', ['accounting.sales.manage'], 'finance', 'stock', true],
+        'shell_post_sales_invoice' => ['acc_sales_docs', 'ثبت قطعی فاکتور فروش', ['accounting.vouchers.manage'], 'finance', 'gl', false],
+        'shell_validate_purchase_invoice' => ['acc_purchase_docs', 'اعتبارسنجی فاکتور خرید', ['accounting.purchase.manage'], 'finance', 'ap_workflow', false],
+        'shell_approve_purchase_invoice' => ['acc_purchase_docs', 'تأیید فاکتور خرید', ['accounting.purchase.manage'], 'finance', 'ap_workflow', false],
+        'shell_post_purchase_invoice' => ['acc_purchase_docs', 'ثبت قطعی فاکتور خرید', ['accounting.vouchers.manage'], 'finance', 'gl', false],
+        'shell_post_ar_receipt' => ['erp_ar_receipts', 'ثبت قطعی دریافت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
+        'shell_post_ap_payment' => ['erp_ap_payments', 'ثبت قطعی پرداخت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
+        'shell_inventory_receipt' => ['acc_purchase_docs', 'رسید انبار خرید', ['inventory.manage'], 'inventory', 'stock', true],
+        'shell_create_check' => ['acc_cash_accounts', 'ثبت چک', ['accounting.treasury.manage'], 'finance', 'check', true],
+    ];
+
+    private static array $stockLocks = [];
+
+    public static function releaseStockLocks(PDO $db): void
+    {
+        foreach (array_unique(self::$stockLocks) as $name) {
+            self::unlock($db, $name);
+        }
+        self::$stockLocks = [];
+    }
+
+    public static function applied(array $proposal): bool
+    {
+        $tool = (string) $proposal['tool_name'];
+        $args = json_decode((string) $proposal['arguments_json'], true) ?: [];
+        $wid = (int) $proposal['workspace_id'];
+        $cid = (int) $proposal['company_id'];
+        $row = self::record(self::OPERATIONS[$tool][0], $wid, $cid, (int) ($args['record_id'] ?? 0));
+
+        return self::completed($tool, $wid, $cid, $row) !== null;
+    }
+
+    public static function has(string $tool): bool
+    {
+        return isset(self::OPERATIONS[$tool]);
+    }
+
+    public static function permissions(string $tool): array
+    {
+        return self::OPERATIONS[$tool][2] ?? [];
+    }
+
+    public static function propose(string $tool, int $wid, int $cid, int $uid, int $id, array $input): int
+    {
+        [$table, $label, $permissions, $module] = self::OPERATIONS[$tool] ?? throw new RuntimeException('invalid_action');
+        foreach ([...$permissions, 'ai.use'] as $permission) {
+            ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        }
+        self::assertModule($module, $wid);
+        $row = self::record($table, $wid, $cid, $id);
+        self::assertEligible($tool, $wid, $cid, $row);
+        $data = self::data($tool, $wid, $cid, $row, $input);
+        $args = [
+            'entity' => $table,
+            'operation' => $tool,
+            'record_id' => $id,
+            'fingerprint' => self::fingerprint($table, $wid, $row),
+            'data' => $data,
+            'proposed_by' => $uid,
+        ];
+
+        $db = pdo();
+        $lock = 'spp_'.substr(hash('sha256', "$wid:$cid:$tool:$id"), 0, 40);
+        self::lock($db, $lock);
+        try {
+            $st = $db->prepare("SELECT id,arguments_json FROM ai_action_proposals WHERE workspace_id=? AND company_id=? AND tool_name=? AND status IN ('proposed','approved') ORDER BY id DESC");
+            $st->execute([$wid, $cid, $tool]);
+            foreach ($st->fetchAll() as $open) {
+                $prev = json_decode((string) $open['arguments_json'], true) ?: [];
+                if ((int) ($prev['record_id'] ?? 0) !== $id) {
+                    continue;
+                }
+                if ($tool === 'shell_create_check' && ($prev['data']['check_no'] ?? '') !== $data['check_no']) {
+                    continue;
+                }
+                if (($prev['fingerprint'] ?? '') === $args['fingerprint'] && self::canonical($prev['data'] ?? []) === self::canonical($data)) {
+                    return (int) $open['id'];
+                }
+                throw new RuntimeException('برای این رکورد پیشنهاد باز دیگری (#'.(int) $open['id'].') وجود دارد.');
+            }
+            $number = $row['document_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? ($data['check_no'] ?? '#'.$id);
+            $db->prepare("INSERT INTO ai_action_proposals (workspace_id,company_id,job_id,tool_name,idempotency_key,arguments_json,summary,risk_level,requires_approval,status,proposed_at,row_version)
+                VALUES (?,?,0,?,?,?,?,'high',1,'proposed',NOW(),1)")
+                ->execute([$wid, $cid, $tool, 'shell-post-'.bin2hex(random_bytes(16)), json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), mb_substr($label.' — '.$number, 0, 500)]);
+            $proposalId = (int) $db->lastInsertId();
+            Audit::logForWorkspace($wid, 'shell.proposal.create', 'ai_action_proposals', $proposalId, 'ایجاد پیشنهاد عملیات', null, null, ['tool' => $tool, 'record_id' => $id, 'company_id' => $cid]);
+
+            return $proposalId;
+        } finally {
+            self::unlock($db, $lock);
+        }
+    }
+
+    /** Validates a stored proposal against the current record before execution. */
+    public static function prepare(array $proposal): array
+    {
+        $tool = (string) $proposal['tool_name'];
+        [$table, , , $module] = self::OPERATIONS[$tool] ?? throw new RuntimeException('shell_domain_not_in_slice');
+        $wid = (int) $proposal['workspace_id'];
+        $cid = (int) $proposal['company_id'];
+        $args = json_decode((string) $proposal['arguments_json'], true);
+        if (!is_array($args) || ($args['operation'] ?? '') !== $tool || ($args['entity'] ?? '') !== $table || (int) ($args['record_id'] ?? 0) < 1) {
+            throw new RuntimeException('invalid_transition');
+        }
+        self::assertModule($module, $wid);
+        $row = self::record($table, $wid, $cid, (int) $args['record_id'], pdo()->inTransaction());
+        if (!hash_equals((string) ($args['fingerprint'] ?? ''), self::fingerprint($table, $wid, $row))) {
+            throw new RuntimeException('record_changed');
+        }
+
+        return [$tool, $wid, $cid, $row, (array) ($args['data'] ?? [])];
+    }
+
+    public static function execute(array $proposal, int $uid, bool $resuming = false): array
+    {
+        [$tool, $wid, $cid, $row, $data] = self::prepare($proposal);
+        foreach (self::permissions($tool) as $permission) {
+            ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        }
+        $id = (int) $row['id'];
+        if (in_array($tool, ['shell_reserve_sales_stock', 'shell_deliver_sales_stock'], true)) {
+            $st = pdo()->prepare('SELECT DISTINCT item_id FROM acc_sales_lines WHERE workspace_id=? AND sales_doc_id=?');
+            $st->execute([$wid, $id]);
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $item) {
+                self::$stockLocks[] = sprintf('o2c_res_%d_%d_%d_%d', $wid, $cid, (int) $data['warehouse_id'], (int) $item);
+            }
+        }
+        $key = hash('sha256', 'shell-post:'.$wid.':'.$cid.':'.(int) $proposal['id'].':'.$tool.':'.$id);
+
+        if ($resuming && ($done = self::completed($tool, $wid, $cid, $row))) {
+            $out = $done;
+        } else {
+            self::assertEligible($tool, $wid, $cid, $row);
+            $out = match ($tool) {
+                'shell_confirm_sales_order' => self::confirmSales($wid, $cid, $uid, $id),
+                'shell_reserve_sales_stock' => SalesDomain::reserveStock($wid, $cid, $uid, ['sales_doc_id' => $id] + $data),
+                'shell_deliver_sales_stock' => SalesDomain::deliverStock($wid, $cid, $uid, ['sales_doc_id' => $id, 'idempotency_key' => $key] + $data),
+                'shell_post_sales_invoice' => AccountingPostingDomain::postCustomerInvoice($wid, $cid, $uid, $id, $key),
+                'shell_validate_purchase_invoice' => ApPostingDomain::validateInvoice($wid, $cid, $uid, $id),
+                'shell_approve_purchase_invoice' => ApPostingDomain::approveInvoice($wid, $cid, $uid, $id),
+                'shell_post_purchase_invoice' => ApPostingDomain::postSupplierInvoice($wid, $cid, $uid, $id, $key),
+                'shell_post_ar_receipt' => self::postReceipt($wid, $cid, $uid, $row, $key),
+                'shell_post_ap_payment' => self::postPayment($wid, $cid, $uid, $row),
+                'shell_inventory_receipt' => InventoryDomain::createReceipt($wid, $cid, $uid, ['purchase_doc_id' => $id] + $data),
+                'shell_create_check' => AiToolRegistry::executeProposal([
+                    'workspace_id' => $wid,
+                    'company_id' => $cid,
+                    'tool_name' => 'create_check',
+                    'arguments_json' => json_encode(['cash_account_id' => $id] + $data, JSON_UNESCAPED_UNICODE),
+                ], $uid),
+            };
+        }
+
+        [$route, $resultId] = match ($tool) {
+            'shell_deliver_sales_stock' => ['sales-deliveries', (int) ($out['id'] ?? 0)],
+            'shell_inventory_receipt' => ['inventory-receipts', (int) ($out['id'] ?? 0)],
+            'shell_create_check' => ['acc-checks', (int) ($out['id'] ?? 0)],
+            'shell_post_sales_invoice', 'shell_post_purchase_invoice', 'shell_post_ar_receipt', 'shell_post_ap_payment' => ['vouchers', (int) ($out['voucher_id'] ?? 0)],
+            'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice' => ['purchase-docs', $id],
+            default => ['sales-docs', $id],
+        };
+
+        return ['domain' => 'posting', 'operation' => $tool, 'record_id' => $id, 'route' => '/'.$route.'/'.$resultId] + $out;
+    }
+
+    private static function confirmSales(int $wid, int $cid, int $uid, int $id): array
+    {
+        OrderToCashDomain::confirmOrder($wid, $cid, $uid, $id);
+
+        return ['id' => $id, 'status' => 'approved'];
+    }
+
+    private static function postReceipt(int $wid, int $cid, int $uid, array $row, string $key): array
+    {
+        $id = (int) $row['id'];
+        self::assertSettlementReady($wid, $cid, $row, (string) $row['receipt_date'], AccountingPostingDomain::companyMap($wid, $cid));
+        if ($row['status'] === 'draft') {
+            ArSettlementDomain::approveReceipt($wid, $cid, $uid, $id);
+        }
+
+        return ArSettlementDomain::postReceipt($wid, $cid, $uid, $id, $key);
+    }
+
+    private static function postPayment(int $wid, int $cid, int $uid, array $row): array
+    {
+        $id = (int) $row['id'];
+        self::assertSettlementReady($wid, $cid, $row, (string) $row['payment_date'], ApPostingDomain::companyMap($wid, $cid));
+        if ($row['status'] === 'draft') {
+            ApSettlementDomain::approvePayment($wid, $cid, $uid, $id);
+        }
+
+        return ApSettlementDomain::postPayment($wid, $cid, $uid, $id);
+    }
+
+    /** Fails before the domain approval step when the posting itself cannot succeed. */
+    private static function assertSettlementReady(int $wid, int $cid, array $row, string $date, ?array $map): void
+    {
+        if (!$map) {
+            throw new RuntimeException('نگاشت حساب‌های شرکت تنظیم نشده است.');
+        }
+        ArSettlementDomain::resolveCashGl($wid, $cid, (int) $row['cash_account_id']);
+        // Read-only pre-check; the lock itself needs an open transaction.
+        ShellFormSupport::transaction(static function (PDO $db) use ($wid, $cid, $date) {
+            AccountingPostingDomain::assertFiscalOpen($wid, $cid, $date, $db);
+
+            return null;
+        });
+    }
+
+    private static function completed(string $tool, int $wid, int $cid, array $row): ?array
+    {
+        $id = (int) $row['id'];
+        $status = (string) ($row['workflow_status'] ?? $row['status'] ?? '');
+        switch ($tool) {
+            case 'shell_confirm_sales_order':
+                return $status === 'approved' ? ['id' => $id, 'status' => 'approved', 'existing' => true] : null;
+            case 'shell_post_ar_receipt':
+            case 'shell_post_ap_payment':
+                return $status === 'posted' ? ['id' => $id, 'status' => 'posted', 'voucher_id' => (int) $row['voucher_id'], 'existing' => true] : null;
+            case 'shell_post_sales_invoice':
+            case 'shell_post_purchase_invoice':
+                $table = $tool === 'shell_post_sales_invoice' ? 'erp_ar_postings' : 'erp_ap_postings';
+                $st = pdo()->prepare("SELECT voucher_id FROM `$table` WHERE workspace_id=? AND company_id=? AND invoice_doc_id=?");
+                $st->execute([$wid, $cid, $id]);
+                $voucher = (int) $st->fetchColumn();
+
+                return $voucher ? ['invoice_doc_id' => $id, 'voucher_id' => $voucher, 'status' => 'posted', 'existing' => true] : null;
+            case 'shell_validate_purchase_invoice':
+            case 'shell_approve_purchase_invoice':
+                $target = $tool === 'shell_validate_purchase_invoice' ? 'validated' : 'approved';
+
+                return ApPostingDomain::workflowStatus($wid, $cid, $id)['status'] === $target ? ['invoice_doc_id' => $id, 'status' => $target, 'existing' => true] : null;
+        }
+
+        return null;
+    }
+
+    public static function eligible(string $tool, int $wid, int $cid, array $row): bool
+    {
+        try {
+            self::assertEligible($tool, $wid, $cid, $row);
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** Creates the draft O2C billing invoice for the uninvoiced part of a delivery. No GL effect. */
+    public static function draftInvoiceFromDelivery(int $wid, int $cid, int $uid, int $deliveryId): array
+    {
+        $delivery = self::record('acc_sales_deliveries', $wid, $cid, $deliveryId);
+        $st = pdo()->prepare("SELECT dl.sales_line_id,dl.quantity,
+            COALESCE((SELECT SUM(l.quantity) FROM erp_o2c_invoice_links l WHERE l.workspace_id=dl.workspace_id AND l.company_id=? AND l.delivery_id=dl.delivery_id AND l.sales_line_id=dl.sales_line_id AND COALESCE(l.status,'active')='active'),0) invoiced
+            FROM acc_sales_delivery_lines dl WHERE dl.workspace_id=? AND dl.delivery_id=?");
+        $st->execute([$cid, $wid, $deliveryId]);
+        $lines = [];
+        foreach ($st->fetchAll() as $l) {
+            $open = OrderToCashDomain::scaledQty((string) $l['quantity']) - OrderToCashDomain::scaledQty((string) $l['invoiced']);
+            if ($open > 0) {
+                $lines[(int) $l['sales_line_id']] = ['quantity' => OrderToCashDomain::fixedQty($open)];
+            }
+        }
+        if (!$lines) {
+            throw new RuntimeException('این تحویل به‌طور کامل فاکتور شده است.');
+        }
+        $key = hash('sha256', 'shell-o2c-invoice:'.$wid.':'.$cid.':'.$deliveryId.':'.json_encode($lines));
+
+        return OrderToCashDomain::createInvoiceFromDelivery($wid, $cid, $uid, (int) $delivery['sales_doc_id'], $deliveryId, $lines, $key);
+    }
+
+    private static function assertEligible(string $tool, int $wid, int $cid, array $row): void
+    {
+        $id = (int) $row['id'];
+        $status = (string) ($row['workflow_status'] ?? $row['status'] ?? '');
+        $type = (string) ($row['doc_type'] ?? '');
+        $ok = match ($tool) {
+            'shell_confirm_sales_order' => $status === 'draft' && in_array($type, ['preinvoice', 'invoice'], true) && !OrderToCashDomain::isBillingDocument($wid, $cid, $id),
+            'shell_reserve_sales_stock', 'shell_deliver_sales_stock' => in_array($status, ['approved', 'final'], true) && in_array($type, ['preinvoice', 'invoice'], true) && !OrderToCashDomain::isBillingDocument($wid, $cid, $id),
+            'shell_post_sales_invoice' => $type === 'invoice' && in_array($status, ['draft', 'approved'], true) && OrderToCashDomain::isBillingDocument($wid, $cid, $id),
+            'shell_validate_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'draft'),
+            'shell_approve_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'validated'),
+            'shell_post_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'approved'),
+            'shell_post_ar_receipt', 'shell_post_ap_payment' => in_array($status, ['draft', 'approved'], true),
+            'shell_inventory_receipt' => in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true) && !in_array($status, ['void', 'cancelled'], true),
+            'shell_create_check' => (int) $row['active'] === 1,
+        };
+        if (!$ok) {
+            throw new RuntimeException('وضعیت یا نوع این رکورد برای «'.self::OPERATIONS[$tool][1].'» مجاز نیست.');
+        }
+    }
+
+    private static function purchaseAt(int $wid, int $cid, array $row, string $stage): bool
+    {
+        return in_array((string) $row['doc_type'], ['purchase_invoice_goods', 'purchase_invoice_service'], true)
+            && !in_array((string) $row['workflow_status'], ['void', 'cancelled', 'final'], true)
+            && ApPostingDomain::workflowStatus($wid, $cid, (int) $row['id'])['status'] === $stage;
+    }
+
+    private static function data(string $tool, int $wid, int $cid, array $row, array $in): array
+    {
+        $S = ShellFormSupport::class;
+        $id = (int) $row['id'];
+        $warehouse = static fn () => $S::ref('acc_warehouses', (int) ($in['warehouse_id'] ?? 0) ?: ($row['warehouse_id'] ?? 0), $wid, $cid, true, 'انبار');
+        $notes = static fn (int $max = 500) => $S::text($in['notes'] ?? '', $max);
+
+        switch ($tool) {
+            case 'shell_inventory_receipt':
+                $lines = [];
+                foreach (InventoryDomain::purchasePipeline($wid, $cid, ['purchase_doc_id' => $id, 'limit' => 300])['rows'] as $l) {
+                    $lines[] = ['purchase_line_id' => (int) $l['purchase_line_id'], 'accepted_qty' => number_format((float) $l['expected_inbound'], 4, '.', ''), 'rejected_qty' => '0'];
+                }
+                if (!$lines) {
+                    throw new RuntimeException('ردیف دریافت‌نشده‌ای برای این سند خرید وجود ندارد.');
+                }
+                $data = ['warehouse_id' => $warehouse(), 'receipt_date' => $S::date(($in['receipt_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ رسید'), 'lines' => $lines, 'notes' => $notes(1000)];
+                InventoryDomain::validateReceiptArgs($wid, $cid, ['purchase_doc_id' => $id] + $data);
+
+                return $data;
+            case 'shell_reserve_sales_stock':
+            case 'shell_deliver_sales_stock':
+                $wh = $warehouse();
+                $deliver = $tool === 'shell_deliver_sales_stock';
+                $lines = [];
+                foreach (SalesDomain::fulfillment($wid, $cid, ['sales_doc_id' => $id, 'warehouse_id' => $wh])['rows'] as $l) {
+                    $qty = (float) ($deliver ? $l['reserved_qty'] : $l['outstanding_qty']);
+                    if ($qty > 0) {
+                        $lines[] = ['sales_line_id' => (int) $l['sales_line_id'], 'quantity' => number_format($qty, 4, '.', '')];
+                    }
+                }
+                if (!$lines) {
+                    throw new RuntimeException($deliver ? 'موجودی رزروشده‌ای برای تحویل وجود ندارد.' : 'مقدار باقیمانده‌ای برای رزرو وجود ندارد.');
+                }
+                $data = ['warehouse_id' => $wh, 'lines' => $lines, 'notes' => $notes()];
+                if ($deliver) {
+                    $data['delivery_date'] = $S::date(($in['delivery_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ تحویل');
+                    SalesDomain::normalizeDeliveryArgs($wid, $cid, ['sales_doc_id' => $id] + $data);
+                } else {
+                    SalesDomain::normalizeReservationArgs($wid, $cid, ['sales_doc_id' => $id] + $data);
+                }
+
+                return $data;
+            case 'shell_create_check':
+                $data = [
+                    'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),
+                    'check_no' => $S::text($in['check_no'] ?? '', 100, true, 'شماره چک'),
+                    'amount' => number_format($S::number($in['amount'] ?? 0, 0.01, null, 'مبلغ'), 2, '.', ''),
+                    'due_date' => $S::date($in['due_date'] ?? '', true, 'سررسید'),
+                    'party_id' => $S::ref('acc_parties', $in['party_id'] ?? 0, $wid, $cid, false, 'طرف حساب'),
+                    'notes' => $notes() ?: 'ثبت‌شده پس از تأیید و اجرای پیشنهاد',
+                ];
+                $st = pdo()->prepare('SELECT 1 FROM acc_checks WHERE workspace_id=? AND company_id=? AND direction=? AND check_no=? LIMIT 1');
+                $st->execute([$wid, $cid, $data['direction'], $data['check_no']]);
+                if ($st->fetchColumn()) {
+                    throw new RuntimeException('چکی با این شماره و نوع قبلاً ثبت شده است.');
+                }
+
+                return $data;
+        }
+
+        return [];
+    }
+
+    private static function record(string $table, int $wid, int $cid, int $id, bool $lock = false): array
+    {
+        $st = pdo()->prepare("SELECT * FROM `$table` WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1".($lock ? ' FOR UPDATE' : ''));
+        $st->execute([$id, $wid, $cid]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new RuntimeException('record_not_in_scope');
+        }
+
+        return $row;
+    }
+
+    /** Content fingerprint. Workflow status columns are excluded and checked by assertEligible. */
+    private static function fingerprint(string $table, int $wid, array $row): string
+    {
+        $columns = match ($table) {
+            'acc_sales_docs', 'acc_purchase_docs' => ['doc_type', 'document_no', 'party_invoice_no', 'document_date', 'party_id', 'warehouse_id', 'total_before_discount', 'discount_total', 'tax_total', 'net_total', 'created_by'],
+            'erp_ar_receipts' => ['receipt_no', 'receipt_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
+            'erp_ap_payments' => ['payment_no', 'payment_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
+            default => ['id', 'name'],
+        };
+        $payload = [];
+        foreach ($columns as $c) {
+            $payload[$c] = (string) ($row[$c] ?? '');
+        }
+        $lines = ['acc_sales_docs' => ['acc_sales_lines', 'sales_doc_id'], 'acc_purchase_docs' => ['acc_purchase_lines', 'purchase_doc_id']][$table] ?? null;
+        if ($lines) {
+            $st = pdo()->prepare("SELECT * FROM `{$lines[0]}` WHERE workspace_id=? AND `{$lines[1]}`=? ORDER BY id");
+            $st->execute([$wid, (int) $row['id']]);
+            $payload['lines'] = array_map(static fn ($l) => array_map(static fn ($v) => (string) $v, $l), $st->fetchAll(PDO::FETCH_ASSOC));
+        }
+
+        return hash('sha256', json_encode($payload, JSON_UNESCAPED_UNICODE));
+    }
+
+    private static function canonical(array $data): string
+    {
+        $sort = static function (array $a) use (&$sort): array {
+            ksort($a);
+            foreach ($a as $k => $v) {
+                if (is_array($v)) {
+                    $a[$k] = $sort($v);
+                }
+            }
+
+            return $a;
+        };
+
+        return json_encode($sort($data), JSON_UNESCAPED_UNICODE);
+    }
+
+    private static function assertModule(string $module, int $wid): void
+    {
+        foreach ([$module, 'ai'] as $m) {
+            if (!ModuleRegistry::enabled($m, $wid)) {
+                throw new RuntimeException('ماژول «'.(ModuleRegistry::definitions()[$m]['title'] ?? $m).'» در این فضای کاری غیرفعال است.');
+            }
+        }
+    }
+
+    public static function lock(PDO $db, string $name): void
+    {
+        $st = $db->prepare('SELECT GET_LOCK(?, 15)');
+        $st->execute([$name]);
+        if ((int) $st->fetchColumn() !== 1) {
+            throw new RuntimeException('write_in_progress');
+        }
+    }
+
+    public static function unlock(PDO $db, string $name): void
+    {
+        $db->prepare('SELECT RELEASE_LOCK(?)')->execute([$name]);
+    }
+}

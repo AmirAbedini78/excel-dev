@@ -25,6 +25,8 @@ class SorForms
         'acc_cost_centers' => ['master', 'cost_centers'],
         'acc_projects' => ['master', 'projects'],
         'acc_warehouses' => ['master', 'warehouses'],
+        'acc_accounts' => ['master', 'accounts'],
+        'acc_fiscal_years' => ['master', 'fiscal_years'],
         'acc_sales_docs' => ['draft', 'sales'],
         'acc_purchase_docs' => ['draft', 'purchase'],
         'acc_vouchers' => ['draft', 'voucher'],

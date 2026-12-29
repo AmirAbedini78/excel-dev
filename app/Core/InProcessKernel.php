@@ -133,9 +133,13 @@ final class InProcessKernel
             AiSchema::migrate(pdo());
             ModuleRegistry::ensureSchema();
             RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
+        } elseif (!RuntimeCache::schemaPatchReady()) {
+            EnterpriseDomain::migrate(pdo());
+            RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
         }
 
         require_once APP_ROOT.'/app/Core/ShellActorMap.php';
+        require_once APP_ROOT.'/app/Core/ShellPostingDomain.php';
         require_once APP_ROOT.'/app/Core/ShellProposalWorkflow.php';
         require_once APP_ROOT.'/app/Core/ShellFormSupport.php';
         require_once APP_ROOT.'/app/Core/ShellDraftDomain.php';

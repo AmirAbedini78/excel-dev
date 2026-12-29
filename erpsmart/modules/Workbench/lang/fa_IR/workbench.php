@@ -46,6 +46,8 @@ return [
         'ext_appointments' => 'قرارهای ملاقات',
         'ext_service_contracts' => 'قراردادهای خدمات',
         'ext_campaigns' => 'کمپین‌های بازاریابی',
+        'ext_events' => 'رویدادها',
+        'ext_event_attendees' => 'ثبت‌نام رویداد',
         'ext_surveys' => 'فرم‌های نظرسنجی',
         'ext_survey_responses' => 'پاسخ نظرسنجی',
         'ext_documents' => 'ثبت و متادیتای مدارک',

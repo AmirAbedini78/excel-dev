@@ -392,7 +392,13 @@ class AiBridgeController extends Controller
         try {
             $permissions = ['ai.use', 'ai.actions.approve'];
             if ($action === 'execute') {
-                $permissions[] = 'accounting.master.manage';
+                // Master-data proposals keep the previous check even when the id is outside the scope.
+                $needed = ['accounting.master.manage'];
+                try {
+                    $needed = $root->proposalExecutePermissions($id, $this->actor($request, 'ai.use', 'ai.actions.approve')) ?: $needed;
+                } catch (Throwable) {
+                }
+                array_push($permissions, ...$needed);
             }
             $result = $root->transitionProposal(
                 $action,
@@ -490,7 +496,7 @@ class AiBridgeController extends Controller
             'proposal_not_scoped', 'proposal_not_found' => 404,
             'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied' => 403,
             'scope_required', 'idempotency_required', 'version_required' => 422,
-            'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict' => 409,
+            'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,
             'root_not_mounted' => 503,
             default => 422,
         };

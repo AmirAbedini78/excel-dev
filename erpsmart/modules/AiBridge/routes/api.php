@@ -6,7 +6,7 @@ use Modules\AiBridge\Http\Controllers\SorController;
 
 /*
 | AiBridge API. Reads and proposal transitions require an explicit actor binding.
-| GL, stock, and cash execute stay off this shell slice.
+| GL, stock, and cash execute only through approved ShellProposalWorkflow tools.
 */
 Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/status', [AiBridgeController::class, 'status'])->name('aibridge.api.status');

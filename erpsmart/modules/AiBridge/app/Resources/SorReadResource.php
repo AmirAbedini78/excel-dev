@@ -506,7 +506,101 @@ abstract class SorReadResource extends Resource implements Exportable
             }
         }
 
+        array_push($actions, ...self::postingActions($table, $record, $when));
+
         return $actions;
+    }
+
+    /**
+     * Operational actions. Posting only opens a proposal; approval and execution happen in the proposal inbox.
+     */
+    private static function postingActions(string $table, $record, callable $when): array
+    {
+        $A = SorAction::class;
+        $scope = ShellCompanyScope::current();
+        $ready = $scope && SorForms::boot();
+        $status = $record?->getAttribute('workflow_status') ?? $record?->getAttribute('status');
+        $type = (string) $record?->getAttribute('doc_type');
+        $today = ['required' => true, 'default' => now()->toDateString()];
+        $warehouse = ['ref', 'انبار', ['table' => 'acc_warehouses', 'required' => true]];
+        $gl = ['ref', 'حساب دارایی دفتر کل', ['table' => 'acc_accounts', 'required' => true, 'filter' => "active=1 AND allow_posting=1 AND account_type='asset'"]];
+        $propose = function (string $tool, array $spec = [], ?string $also = null) use ($A, $record, $scope, $ready) {
+            if ($record && $ready) {
+                try {
+                    $row = ['id' => $record->getKey()] + $record->getAttributes();
+                    if (! \ShellPostingDomain::eligible($tool, $scope['workspace_id'], $scope['company_id'], $row)) {
+                        return null;
+                    }
+                } catch (\Throwable) {
+                    return null;
+                }
+            }
+            [, $label, $permissions, $module] = \ShellPostingDomain::OPERATIONS[$tool];
+
+            return $A::domain('sor-'.str_replace('_', '-', $tool), 'پیشنهاد '.$label, 'posting.propose', $permissions[0], $module, $tool, $also ?? 'ai.use')
+                ->with($spec)
+                ->confirmed('این عملیات فقط پیشنهاد می‌سازد. اجرا تنها پس از تأیید در صندوق پیشنهاد و با دکمه اجرا انجام می‌شود.')
+                ->then(fn ($o) => '/ai-proposals/'.$o['id']);
+        };
+        $actions = [];
+        if ($table === 'acc_sales_docs') {
+            $actions = [
+                (! $record || $status === 'draft') ? $propose('shell_confirm_sales_order') : null,
+                (! $record || in_array($status, ['approved', 'final'], true)) ? $propose('shell_reserve_sales_stock', ['warehouse_id' => $warehouse, 'notes' => ['text', 'شرح', []]]) : null,
+                (! $record || in_array($status, ['approved', 'final'], true)) ? $propose('shell_deliver_sales_stock', ['warehouse_id' => $warehouse, 'delivery_date' => ['date', 'تاریخ تحویل', $today], 'notes' => ['text', 'شرح', []]]) : null,
+                (! $record || in_array($status, ['draft', 'approved'], true)) ? $propose('shell_post_sales_invoice') : null,
+            ];
+        } elseif ($table === 'acc_sales_deliveries' && $when('posted')) {
+            $actions[] = $A::domain('sor-sales-invoice-draft', 'صدور پیش‌نویس فاکتور از تحویل', 'sales.invoice_draft', 'accounting.sales.manage', 'finance')
+                ->then(fn ($o) => '/sales-docs/'.$o['id']);
+        } elseif ($table === 'acc_purchase_docs') {
+            if (! $record || str_starts_with($type, 'purchase_invoice_')) {
+                $wf = 'draft';
+                if ($record && $ready) {
+                    $wf = \ApPostingDomain::workflowStatus($scope['workspace_id'], $scope['company_id'], (int) $record->getKey())['status'];
+                }
+                $actions[] = (! $record || $wf === 'draft') ? $propose('shell_validate_purchase_invoice') : null;
+                $actions[] = (! $record || $wf === 'validated') ? $propose('shell_approve_purchase_invoice') : null;
+                $actions[] = (! $record || $wf === 'approved') ? $propose('shell_post_purchase_invoice') : null;
+            }
+            if (! $record || in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true)) {
+                $actions[] = $propose('shell_inventory_receipt', ['warehouse_id' => $warehouse, 'receipt_date' => ['date', 'تاریخ رسید', $today], 'notes' => ['text', 'شرح', []]], 'inventory.view');
+            }
+        } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
+            $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
+        } elseif ($table === 'erp_ap_payments' && $when('draft', 'approved')) {
+            $actions[] = $propose('shell_post_ap_payment', [], 'accounting.treasury.manage');
+        } elseif ($table === 'acc_cash_accounts' && (! $record || $record->getAttribute('active'))) {
+            $actions[] = $propose('shell_create_check', [
+                'direction' => ['choice', 'نوع چک', ['required' => true, 'options' => ['receivable' => 'دریافتنی', 'payable' => 'پرداختنی']]],
+                'check_no' => ['text', 'شماره چک', ['required' => true, 'max' => 100]],
+                'amount' => ['number', 'مبلغ', ['required' => true]],
+                'due_date' => ['date', 'سررسید', $today],
+                'party_id' => ['ref', 'طرف حساب', ['table' => 'acc_parties']],
+                'notes' => ['text', 'توضیحات', ['max' => 500]],
+            ]);
+            $actions[] = $A::domain('sor-cash-gl', 'نگاشت به حساب دفتر کل', 'treasury.cash_gl', 'accounting.settings.manage', 'finance')->with(['gl_account_id' => $gl]);
+        } elseif ($table === 'acc_accounts' && $record && $record->getAttribute('active') && $ready && ShellCompanyScope::rootCan('accounting.settings.manage')) {
+            $acc = fn (string $label, bool $required, ?string $accType = null) => ['ref', $label, ['table' => 'acc_accounts', 'required' => $required, 'filter' => "active=1 AND allow_posting=1 AND account_type='".($accType ?? $record->getAttribute('account_type'))."'"]];
+            if (in_array($record->getAttribute('account_type'), ['income', 'revenue'], true)) {
+                $actions[] = $A::domain('sor-ar-map', 'تنظیم نگاشت حساب‌های دریافتنی (این حساب درآمد)', 'treasury.ar_map', 'accounting.settings.manage', 'finance')->with([
+                    'receivable_account_id' => $acc('حساب دریافتنی', true, 'asset'),
+                    'revenue_account_id' => $acc('حساب درآمد', true),
+                    'tax_account_id' => $acc('حساب مالیات فروش', false, 'liability'),
+                ])->confirmed('نگاشت فعلی حساب‌های دریافتنی شرکت جایگزین می‌شود.');
+            }
+            if (in_array($record->getAttribute('account_type'), ['expense', 'asset'], true)) {
+                $actions[] = $A::domain('sor-ap-map', 'تنظیم نگاشت حساب‌های پرداختنی (این حساب خرید/موجودی)', 'treasury.ap_map', 'accounting.settings.manage', 'finance')->with([
+                    'payable_account_id' => $acc('حساب پرداختنی', true, 'liability'),
+                    'purchase_account_id' => $acc('حساب خرید/موجودی', true),
+                    'clearing_account_id' => ['ref', 'حساب واسط', ['table' => 'acc_accounts', 'filter' => "active=1 AND allow_posting=1 AND account_type IN ('liability','asset','expense')"]],
+                    'input_vat_account_id' => ['ref', 'حساب مالیات ورودی', ['table' => 'acc_accounts', 'filter' => "active=1 AND allow_posting=1 AND account_type IN ('asset','liability')"]],
+                    'ppv_account_id' => ['ref', 'حساب انحراف قیمت خرید', ['table' => 'acc_accounts', 'filter' => "active=1 AND allow_posting=1 AND account_type IN ('expense','income','revenue')"]],
+                ])->confirmed('نگاشت فعلی حساب‌های پرداختنی شرکت جایگزین می‌شود.');
+            }
+        }
+
+        return array_values(array_filter($actions));
     }
 
     public function resolveFilters(ResourceRequest $request)

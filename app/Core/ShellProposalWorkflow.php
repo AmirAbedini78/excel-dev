@@ -2,14 +2,39 @@
 /**
  * Shell proposal transitions on ai_action_proposals.
  * Approve and execute are separate. Model text is not an input.
- * Execute in this slice is limited to master-data proposals.
+ * Execute is limited to master-data proposals and the tested ShellPostingDomain operations.
  */
 final class ShellProposalWorkflow
 {
     /** @var list<string> */
     public const SHELL_EXECUTE_TOOLS = [
         'propose_master_data_operation',
+        'shell_confirm_sales_order',
+        'shell_reserve_sales_stock',
+        'shell_deliver_sales_stock',
+        'shell_post_sales_invoice',
+        'shell_validate_purchase_invoice',
+        'shell_approve_purchase_invoice',
+        'shell_post_purchase_invoice',
+        'shell_post_ar_receipt',
+        'shell_post_ap_payment',
+        'shell_inventory_receipt',
+        'shell_create_check',
     ];
+
+    /** Permissions required to execute a tool. */
+    public static function executePermissions(string $tool): array
+    {
+        return self::isPosting($tool) ? ShellPostingDomain::permissions($tool) : ['accounting.master.manage'];
+    }
+
+    private static function isPosting(string $tool): bool
+    {
+        return str_starts_with($tool, 'shell_')
+            && in_array($tool, self::SHELL_EXECUTE_TOOLS, true)
+            && class_exists('ShellPostingDomain')
+            && ShellPostingDomain::has($tool);
+    }
 
     public static function ensureSchema(PDO $pdo): void
     {
@@ -97,10 +122,14 @@ final class ShellProposalWorkflow
         if ($expectedVersion < 1) {
             throw new RuntimeException('version_required');
         }
-        $permission = $action === 'execute' ? 'accounting.master.manage' : 'ai.actions.approve';
         self::requirePermission($scope, 'ai.actions.approve');
+        $peek = self::fetch($pdo, $scope, $proposalId, false);
+        $peekTool = (string) ($peek['tool_name'] ?? '');
+        $posting = self::isPosting($peekTool);
         if ($action === 'execute') {
-            self::requirePermission($scope, $permission);
+            foreach (self::executePermissions($peekTool) as $permission) {
+                self::requirePermission($scope, $permission);
+            }
         }
         self::bindScope($scope);
         if (class_exists('Audit')) {
@@ -109,6 +138,13 @@ final class ShellProposalWorkflow
 
         $previousSession = $_SESSION['user_id'] ?? null;
         $_SESSION['user_id'] = (int) $scope['excel_user_id'];
+        if ($posting && $action === 'execute' && !ShellPostingDomain::OPERATIONS[$peekTool][5]) {
+            try {
+                return self::executeDetached($pdo, $scope, $proposalId, $expectedVersion, $idempotencyKey);
+            } finally {
+                self::restoreSession($previousSession);
+            }
+        }
         $owns = !$pdo->inTransaction();
         if ($owns) {
             $pdo->beginTransaction();
@@ -133,6 +169,14 @@ final class ShellProposalWorkflow
                 throw new RuntimeException('proposal_not_scoped');
             }
             $version = (int) ($row['row_version'] ?? 1);
+            if ($action === 'execute' && $posting && (string) $row['status'] === 'executed') {
+                $replay = self::executedReplay($pdo, $scope, $proposalId);
+                if ($owns) {
+                    $pdo->commit();
+                }
+
+                return $replay;
+            }
             if ($version !== $expectedVersion) {
                 throw new RuntimeException('version_conflict');
             }
@@ -144,15 +188,17 @@ final class ShellProposalWorkflow
 
             $updated = null;
             if ($action === 'reject') {
-                if ((string) $row['status'] !== 'proposed') {
+                $from = (string) $row['status'];
+                $withdraw = $posting && $from === 'approved' && empty($row['result_json']);
+                if ($from !== 'proposed' && !$withdraw) {
                     throw new RuntimeException('invalid_transition');
                 }
                 $updated = $pdo->prepare(
                     "UPDATE ai_action_proposals
                      SET status='rejected', rejected_by=?, rejected_at=?, row_version=?
-                     WHERE id=? AND workspace_id=? AND company_id=? AND status='proposed' AND row_version=?"
+                     WHERE id=? AND workspace_id=? AND company_id=? AND status=? AND row_version=?"
                 );
-                $updated->execute([$actor, $now, $next, $proposalId, (int) $scope['workspace_id'], (int) $scope['company_id'], $version]);
+                $updated->execute([$actor, $now, $next, $proposalId, (int) $scope['workspace_id'], (int) $scope['company_id'], $from, $version]);
                 $result['status'] = 'rejected';
                 $result['executed'] = false;
                 $result['posting'] = 'none';
@@ -181,7 +227,7 @@ final class ShellProposalWorkflow
                 if (!is_array($args)) {
                     throw new RuntimeException('invalid_transition');
                 }
-                $executed = AiToolRegistry::executeProposal($row, $actor);
+                $executed = $posting ? ShellPostingDomain::execute($row, $actor) : AiToolRegistry::executeProposal($row, $actor);
                 $encoded = json_encode($executed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 $updated = $pdo->prepare(
                     "UPDATE ai_action_proposals
@@ -200,7 +246,7 @@ final class ShellProposalWorkflow
                 ]);
                 $result['status'] = 'executed';
                 $result['executed'] = true;
-                $result['posting'] = 'master_data';
+                $result['posting'] = $posting ? ShellPostingDomain::OPERATIONS[$tool][4] : 'master_data';
                 $result['mutation'] = true;
                 $result['domain_result'] = $executed;
             }
@@ -225,12 +271,112 @@ final class ShellProposalWorkflow
             }
             throw $e;
         } finally {
-            if ($previousSession === null) {
-                unset($_SESSION['user_id']);
-            } else {
-                $_SESSION['user_id'] = $previousSession;
+            self::restoreSession($previousSession);
+            if ($posting && $action === 'execute') {
+                ShellPostingDomain::releaseStockLocks($pdo);
             }
         }
+    }
+
+    private static function restoreSession($previous): void
+    {
+        if ($previous === null) {
+            unset($_SESSION['user_id']);
+        } else {
+            $_SESSION['user_id'] = $previous;
+        }
+    }
+
+    /**
+     * Runs a domain method that owns its transaction. A named lock serializes the proposal and an
+     * in-flight marker lets a retry adopt an effect that was committed before the proposal was updated.
+     */
+    private static function executeDetached(PDO $pdo, array $scope, int $proposalId, int $expectedVersion, string $key): array
+    {
+        if ($pdo->inTransaction()) {
+            throw new RuntimeException('invalid_transition');
+        }
+        $wid = (int) $scope['workspace_id'];
+        $cid = (int) $scope['company_id'];
+        $actor = (int) $scope['excel_user_id'];
+        $lock = 'spx_'.$wid.'_'.$proposalId;
+        ShellPostingDomain::lock($pdo, $lock);
+        try {
+            if ($replay = self::findReplay($pdo, $scope, $proposalId, 'execute', $key)) {
+                return $replay;
+            }
+            $row = self::fetch($pdo, $scope, $proposalId, false) ?? throw new RuntimeException('proposal_not_scoped');
+            if ((string) $row['status'] === 'executed') {
+                return self::executedReplay($pdo, $scope, $proposalId);
+            }
+            $version = (int) $row['row_version'];
+            if ($version !== $expectedVersion) {
+                throw new RuntimeException('version_conflict');
+            }
+            if ((string) $row['status'] !== 'approved') {
+                throw new RuntimeException('invalid_transition');
+            }
+            $tool = (string) $row['tool_name'];
+            $resuming = !empty($row['result_json']);
+            ShellPostingDomain::prepare($row);
+            $mark = $pdo->prepare("UPDATE ai_action_proposals SET result_json=? WHERE id=? AND workspace_id=? AND company_id=? AND status='approved' AND row_version=?");
+            $mark->execute([json_encode(['in_flight' => true, 'actor' => $actor]), $proposalId, $wid, $cid, $version]);
+            if (!$resuming && $mark->rowCount() < 1) {
+                throw new RuntimeException('version_conflict');
+            }
+            try {
+                $executed = ShellPostingDomain::execute($row, $actor, $resuming);
+            } catch (Throwable $e) {
+                if (!$resuming && !ShellPostingDomain::applied($row)) {
+                    $pdo->prepare("UPDATE ai_action_proposals SET result_json=NULL WHERE id=? AND workspace_id=? AND company_id=? AND status='approved' AND row_version=?")
+                        ->execute([$proposalId, $wid, $cid, $version]);
+                }
+                throw $e;
+            }
+
+            $now = date('Y-m-d H:i:s');
+            $next = $version + 1;
+            $result = [
+                'action' => 'execute', 'proposal_id' => $proposalId, 'mutation' => true, 'status' => 'executed',
+                'executed' => true, 'posting' => ShellPostingDomain::OPERATIONS[$tool][4], 'domain_result' => $executed,
+                'row_version' => $next, 'actor_user_id' => $actor, 'replay' => false, 'idempotency_key' => $key,
+            ];
+            $pdo->beginTransaction();
+            try {
+                $up = $pdo->prepare("UPDATE ai_action_proposals SET status='executed', result_json=?, executed_by=?, executed_at=?, row_version=?
+                    WHERE id=? AND workspace_id=? AND company_id=? AND status='approved' AND row_version=?");
+                $up->execute([json_encode($executed, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $actor, $now, $next, $proposalId, $wid, $cid, $version]);
+                if ($up->rowCount() < 1) {
+                    throw new RuntimeException('version_conflict');
+                }
+                self::storeTransition($pdo, $scope, $proposalId, 'execute', $key, $actor, $version, $next, $result, $now);
+                self::audit($scope, 'execute', $proposalId, $result);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $e;
+            }
+
+            return $result;
+        } finally {
+            ShellPostingDomain::unlock($pdo, $lock);
+        }
+    }
+
+    private static function executedReplay(PDO $pdo, array $scope, int $proposalId): array
+    {
+        $st = $pdo->prepare("SELECT result_json FROM shell_proposal_transitions WHERE workspace_id=? AND company_id=? AND proposal_id=? AND action='execute' ORDER BY id DESC LIMIT 1");
+        $st->execute([(int) $scope['workspace_id'], (int) $scope['company_id'], $proposalId]);
+        $decoded = json_decode((string) $st->fetchColumn(), true);
+        if (!is_array($decoded)) {
+            throw new RuntimeException('invalid_transition');
+        }
+        $decoded['replay'] = true;
+        $decoded['mutation'] = false;
+
+        return $decoded;
     }
 
     /**
@@ -308,6 +454,7 @@ final class ShellProposalWorkflow
                 'shell_execute' => $shell ? 'after_approve' : 'blocked_until_domain_slice',
                 'posting' => $shell ? 'on_execute_only' : 'shell_execute_blocked',
                 'mutation' => false,
+                'execute_permissions' => $shell ? self::executePermissions($tool) : [],
             ],
             'trace' => $st->fetchAll() ?: [],
             'result' => json_decode((string) ($row['result_json'] ?? ''), true) ?: null,
@@ -330,9 +477,9 @@ final class ShellProposalWorkflow
     {
         $st = $pdo->prepare(
             'SELECT actor_user_id, result_json FROM shell_proposal_transitions
-             WHERE workspace_id=? AND proposal_id=? AND action=? AND idempotency_key=? LIMIT 1'
+             WHERE workspace_id=? AND company_id=? AND proposal_id=? AND action=? AND idempotency_key=? LIMIT 1'
         );
-        $st->execute([(int) $scope['workspace_id'], $proposalId, $action, $key]);
+        $st->execute([(int) $scope['workspace_id'], (int) $scope['company_id'], $proposalId, $action, $key]);
         $found = $st->fetch();
         if (!$found) {
             return null;

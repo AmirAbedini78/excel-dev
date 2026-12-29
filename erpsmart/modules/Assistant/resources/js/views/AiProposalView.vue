@@ -14,16 +14,16 @@
         @click="transition(resource, 'approve', reload)"
       />
       <IButton
-        v-if="resource.status === 'proposed'"
+        v-if="resource.status === 'proposed' || (resource.status === 'approved' && isPosting(resource))"
         basic
         text="رد"
         :disabled="busy"
         @click="transition(resource, 'reject', reload)"
       />
       <IButton
-        v-if="resource.status === 'approved'"
+        v-if="resource.status === 'approved' && executable(resource)"
         variant="primary"
-        text="اجرای اطلاعات پایه"
+        :text="isPosting(resource) ? 'اجرای عملیات تأییدشده' : 'اجرای اطلاعات پایه'"
         :disabled="busy"
         @click="transition(resource, 'execute', reload)"
       />
@@ -37,8 +37,8 @@
         <ILink :to="resultLink(resource)" text="مشاهده رکورد" />
       </p>
       <p class="mt-3 text-sm">
-        تأیید اجرا نیست. اجرای این پوسته فقط پیشنهاد اطلاعات پایه را پس از تأیید اعمال می‌کند.
-        ثبت سند، موجودی و صندوق از این صفحه بسته است.
+        تأیید اجرا نیست. تأیید فقط وضعیت پیشنهاد را عوض می‌کند؛ عملیات دامنه تنها با دکمه اجرا و پس از تأیید اعمال می‌شود.
+        پیشنهادهایی که اجرا در این پوسته برایشان فعال نیست، بسته می‌مانند.
       </p>
     </template>
   </SorResourceView>
@@ -60,11 +60,31 @@ const fields = [
 ]
 
 const { loadScope, scopeParams } = useShellScope()
+const MESSAGES = {
+  permission_denied: 'دسترسی لازم برای این انتقال وجود ندارد.',
+  erpsmart_permission_denied: 'دسترسی لازم برای این انتقال وجود ندارد.',
+  version_conflict: 'نسخه پیشنهاد تغییر کرده است؛ صفحه را تازه کنید.',
+  invalid_transition: 'این انتقال برای وضعیت فعلی پیشنهاد مجاز نیست.',
+  record_changed: 'رکورد پس از پیشنهاد تغییر کرده است؛ پیشنهاد را رد و دوباره پیشنهاد کنید.',
+  shell_domain_not_in_slice: 'اجرای این پیشنهاد در پوسته فعال نیست.',
+  proposal_not_scoped: 'پیشنهاد در شرکت فعال پیدا نشد.',
+}
+
 const busy = ref(false)
 const notice = ref('')
 const error = ref('')
 
-function resultLink(resource) {
+const MASTER_ROUTES = {
+  customer: 'parties',
+  supplier: 'parties',
+  product: 'items',
+  party: 'parties',
+  item: 'items',
+  parties: 'parties',
+  items: 'items',
+}
+
+function parsedResult(resource) {
   let result = resource.result_json
   if (typeof result === 'string') {
     try {
@@ -73,8 +93,39 @@ function resultLink(resource) {
       return null
     }
   }
-  if (!result?.id || result.domain !== 'master') return null
-  return `/${result.entity === 'product' ? 'items' : 'parties'}/${result.id}`
+  return result && typeof result === 'object' ? result : null
+}
+
+function isPosting(resource) {
+  return String(resource.tool_name || '').startsWith('shell_')
+}
+
+const EXECUTABLE = [
+  'propose_master_data_operation',
+  'shell_confirm_sales_order',
+  'shell_reserve_sales_stock',
+  'shell_deliver_sales_stock',
+  'shell_post_sales_invoice',
+  'shell_validate_purchase_invoice',
+  'shell_approve_purchase_invoice',
+  'shell_post_purchase_invoice',
+  'shell_post_ar_receipt',
+  'shell_post_ap_payment',
+  'shell_inventory_receipt',
+  'shell_create_check',
+]
+
+function executable(resource) {
+  return EXECUTABLE.includes(resource.tool_name)
+}
+
+function resultLink(resource) {
+  const result = parsedResult(resource)
+  if (!result) return null
+  if (result.domain === 'posting' && result.route) return result.route
+  if (!result.id || result.domain !== 'master') return null
+  const route = MASTER_ROUTES[result.entity]
+  return route ? `/${route}/${result.id}` : null
 }
 
 async function transition(resource, action, reload) {
@@ -100,7 +151,8 @@ async function transition(resource, action, reload) {
     notice.value = action === 'execute' ? 'اجرا ثبت شد.' : 'وضعیت پیشنهاد به‌روز شد.'
     await reload()
   } catch (err) {
-    error.value = err?.response?.data?.error || 'انتقال پیشنهاد انجام نشد.'
+    const code = err?.response?.data?.error
+    error.value = MESSAGES[code] || code || 'انتقال پیشنهاد انجام نشد.'
   } finally {
     busy.value = false
   }

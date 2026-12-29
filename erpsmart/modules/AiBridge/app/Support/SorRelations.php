@@ -90,6 +90,9 @@ class SorRelations
         if ($column === 'bom_id') {
             return str_starts_with($ownerTable, 'acc_') ? 'acc_boms' : 'erp_production_boms';
         }
+        if ($column === 'event_id') {
+            return 'erp_ext_business_events';
+        }
         if ($column === 'parent_id') {
             return isset(self::TABLES[$ownerTable]) ? $ownerTable : null;
         }
@@ -111,7 +114,7 @@ class SorRelations
         if (str_starts_with($table, 'erp_ext_') && class_exists('EnterpriseCatalog')) {
             foreach (\EnterpriseCatalog::records() as $key => $def) {
                 if ($def['table'] === $table && $table !== 'erp_ext_events') {
-                    return ["CONCAT_WS(' - ', code, title)", 'is_archived=0', '/ext-'.str_replace('_', '-', $key)];
+                    return ["CONCAT_WS(' - ', code, title)", $key === 'events' ? 'is_archived=0' : 'is_archived=0', '/ext-'.str_replace('_', '-', $key)];
                 }
             }
         }

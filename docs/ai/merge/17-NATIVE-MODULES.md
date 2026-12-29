@@ -39,13 +39,13 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | Module | Resource / page | Read path | Write path |
 |---|---|---|---|
 | MasterData | `/parties`, `/items`, `/item-groups`, `/acc-units`, `/cost-centers`, `/acc-projects` | Eloquent روی `exceldev`؛ طرف‌حساب/کالا با `MasterDataDomain` | `MasterDataDomain::saveForm/archiveForm`؛ پیشنهاد → تأیید → اجرا هم فعال است |
-| Assistant | `/assistant`, `/ai-proposals` | کاتالوگ و چت؛ جدول پیشنهاد | ساخت پیشنهاد اطلاعات پایه؛ `ShellProposalWorkflow`؛ اجرا فقط اطلاعات پایه |
-| Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | فقط پیش‌نویس سند حسابداری |
-| Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی | فقط `acc-warehouses` از `MasterDataDomain`؛ بقیه بسته |
-| Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | پیش‌نویس فاکتور فروش و پیش‌نویس دریافت؛ حواله بسته |
-| Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | پیش‌نویس فاکتور خرید و پیش‌نویس پرداخت؛ بقیه بسته |
-| Treasury | `/cash-accounts`, `/acc-checks`, `/cash-transactions` | خزانه و گردش | بسته |
-| MasterData (افزوده) | `/fiscal-years`, `/company-profiles` | `acc_fiscal_years`، `acc_company_profiles` | بسته |
+| Assistant | `/assistant`, `/ai-proposals` | کاتالوگ و چت؛ جدول پیشنهاد | ساخت پیشنهاد اطلاعات پایه و پیشنهاد ثبت عملیاتی؛ `ShellProposalWorkflow`؛ تأیید اجرا نیست |
+| Accounting | `/trial-balance-lines`, `/chart-accounts`, `/vouchers`, `/voucher-lines` | تراز دامنه؛ سرفصل/سند/سطر دفتر | فرم سرفصل با `MasterDataDomain`؛ پیش‌نویس سند؛ ثبت سند روش دامنه‌ای ندارد و بسته است |
+| Inventory | `/acc-warehouses`, `/inventory-positions`, `/inventory-docs`, `/stock-movements`, `/inventory-receipts`, `/inventory-reservations` | جداول انبار عملیاتی | `acc-warehouses` از `MasterDataDomain`؛ رسید خرید فقط پس از تأیید و اجرای `shell_inventory_receipt` |
+| Sales | `/sales-docs`, `/sales-deliveries`, `/ar-receipts` | اسناد فروش، حواله، دریافت مطالبات | پیش‌نویس فروش و دریافت؛ تأیید سفارش، رزرو، حواله و ثبت فاکتور فقط با پیشنهاد تأییدشده |
+| Purchasing | `/purchase-docs`, `/purchase-lines`, `/vendor-bills`, `/ap-payments` | خرید، سطر، صورتحساب P2P، پرداخت بدهی | پیش‌نویس خرید و پرداخت؛ اعتبارسنجی، تأیید، ثبت خرید، رسید و ثبت پرداخت فقط با پیشنهاد تأییدشده |
+| Treasury | `/cash-accounts`, `/acc-checks`, `/cash-transactions` | خزانه و گردش | چک باز فقط با پیشنهاد `shell_create_check`؛ گردش نقد بسته است |
+| MasterData (افزوده) | `/fiscal-years`, `/company-profiles` | `acc_fiscal_years`، `acc_company_profiles` | فرم سال مالی با نگهبان هم‌پوشانی و سند؛ پروفایل شرکت خواندنی |
 | Accounting (افزوده) | `/employees`, `/payroll-runs`, `/payroll-lines`, `/fixed-assets`, `/asset-events`, `/period-closes`, `/tax-submissions` | `AccountingExtendedSchema`؛ payload مالیاتی و شناسه/شبای کارمند پنهان | بسته |
 | Accounting reports | `/costing-reports`, `/bi-reports` | `CostingAccountingDomain`، `BusinessIntelligenceDomain` | بسته |
 | Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain` | ایجاد BOM، برنامه و دستور ساخت؛ تأیید BOM |
@@ -71,7 +71,7 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - `tests/php_shell_scope_proposal_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
 - مرورگر با `admin@example.test`: `dir=rtl`؛ فهرست/جزئیات طرف‌حساب، کالا، واحد، سرفصل، تراز، انبار، موجودی، فروش، خزانه، چک؛ وضعیت خالی خرید/انبار/فروش/دفتر؛ `/ai-proposals/1` دکمه‌های تأیید/رد؛ `/settings/fields/parties`؛ `/excel/master` → `/parties`؛ `/operations/master` → `/parties`؛ `/operations/snapshot` شمارش ریشه را نشان داد.
-- افزودن ستون SoR از مسیر ErpSmart SettingsFields کار می‌کند. نوشتن رکورد GL/موجودی/صندوق همچنان بسته است.
+- افزودن ستون SoR از مسیر ErpSmart SettingsFields کار می‌کند. ثبت دفتر، موجودی و صندوق فقط پس از تأیید و اجرای پیشنهاد انجام می‌شود.
 
 ## Verification of the remaining-domain slice
 
@@ -88,7 +88,7 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 
 | Entity | Operations | Service |
 |---|---|---|
-| parties, items, item-groups, acc-units, cost-centers, acc-projects, acc-warehouses | create, edit, soft archive | `MasterDataDomain::saveForm/archiveForm` |
+| parties, items, item-groups, acc-units, cost-centers, acc-projects, acc-warehouses, chart-accounts, fiscal-years | create, edit; archive except accounts and fiscal years | `MasterDataDomain::saveForm/archiveForm` |
 | sales-docs, purchase-docs, vouchers | draft create | `AiToolRegistry::createShellDraft` |
 | ar-receipts, ap-payments | draft create | `ArSettlementDomain::createDraftReceipt`, `ApSettlementDomain::createDraftPayment` |
 | production-boms, production-plans | create; BOM approve | `ProductionDomain` |
@@ -107,18 +107,20 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - کلیدهای خارجی با `SorSelect` و `SorRelations` نام رکورد را نشان می‌دهند و گزینه‌ها به همان شرکت محدودند.
 - خروجی گرفتن، فیلتر و کارت‌های داشبورد (`SorRecentCard`) از همان کوئری محدود به شرکت استفاده می‌کنند.
 - `TenantScope` فقط برای `SorModel` روی اتصال `exceldev` کنار می‌رود، چون این جداول `tenant_id` ندارند و `shellCompany` آن‌ها را محدود می‌کند.
-- ثبت قطعی، حرکت موجودی، گردش خزانه و دفتر کل از فرم‌ها انجام نمی‌شود. `SHELL_EXECUTE_TOOLS` گسترش نیافت.
+- فرم‌ها دفتر، موجودی یا صندوق را مستقیم جابه‌جا نمی‌کنند. ثبت عملیاتی فقط پیشنهاد می‌سازد. تأیید وضعیت پیشنهاد را عوض می‌کند و اجرا پس از تأیید، متد دامنه را صدا می‌زند.
+- ابزارهای اجرایی این برش: `shell_confirm_sales_order` → `OrderToCashDomain::confirmOrder`؛ `shell_reserve_sales_stock` → `SalesDomain::reserveStock`؛ `shell_deliver_sales_stock` → `SalesDomain::deliverStock`؛ `shell_post_sales_invoice` → `AccountingPostingDomain::postCustomerInvoice`؛ `shell_validate_purchase_invoice` / `shell_approve_purchase_invoice` / `shell_post_purchase_invoice` → `ApPostingDomain`؛ `shell_post_ar_receipt` → `ArSettlementDomain::approveReceipt` سپس `postReceipt`؛ `shell_post_ap_payment` → `ApSettlementDomain::approvePayment` سپس `postPayment`؛ `shell_inventory_receipt` → `InventoryDomain::createReceipt`؛ `shell_create_check` → مجری موجود `create_check`.
+- صدور حواله مستقل انبار به `InventoryDomain::issueMaterial` وصل نشد، چون آن متد خروج تولید است و نویسنده امن سند انبار عمومی نیست. گردش نقد مستقل هم نویسنده دامنه ندارد.
 
 ### Read-only resources
 
-- fiscal-years, company-profiles, chart-accounts, cash-accounts: سرویس نوشتن اعتبارسنجی‌شده و مستقل از صفحه ریشه ندارند.
-- inventory-docs, inventory-receipts, inventory-reservations, stock-movements, sales-deliveries, vendor-bills, cash-transactions, acc-checks, mf-material-issues, mf-fg-receipts, mf-qc-events, mf-scrap-events, mf-work-ops: اثر موجودی، خزانه یا اجرای تولید دارند.
-- employees, payroll-runs, fixed-assets, period-closes, tax-submissions, acc-boms, acc-production-orders: نوشتن آن‌ها داخل ماژول صفحه ریشه است یا اثر مالی دارد.
+- company-profiles, cash-accounts, cash-transactions: پروفایل و صندوق فرم ایجاد ندارند؛ گردش نقد فقط اثر تسویه دریافت/پرداخت است.
+- inventory-docs, inventory-reservations, stock-movements, sales-deliveries, vendor-bills, mf-material-issues, mf-fg-receipts, mf-qc-events, mf-scrap-events, mf-work-ops: فهرست خواندنی‌اند. رسید و حواله فروش نتیجه اجرای پیشنهادند، نه فرم مستقیم.
+- acc employees, payroll-runs, acc fixed-assets, period-closes, tax-submissions, vouchers posting, acc-boms, acc-production-orders: نویسنده دامنه امن ندارند یا اثر مالی/قانونی دارند. نرخ حقوق و مالیات ساخته نشد. کارکنان و دارایی مجموعه `suite-*` روی جداول خودشان قابل نوشتن‌اند.
 - trial-balance-lines, inventory-positions: گزارش محاسبه‌شده‌اند.
 - portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
 - trade-shipments, trade-costs, trade-milestones و جدول‌های سطر: روی جزئیات والد نمایش داده می‌شوند.
 - ai-conversations, ai-jobs, ai-rag-sources: فراداده دستیار.
-- enterprise events و event_attendees: نام جدول با `erp_ext_events` تداخل دارد و در دسترس نیست.
+- رویدادهای کسب‌وکار روی `erp_ext_business_events` هستند. `erp_ext_events` دفترچه تاریخچه می‌ماند.
 
 ## Root page mapping
 
@@ -159,14 +161,15 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 
 ## Navigation
 
-`SorNavigation` منو را در گروه‌های میزکار، اطلاعات پایه، حسابداری، انبار، فروش، خرید، خزانه، تولید، بازرگانی، گردش کار، ماژول‌های سازمانی، دستیار و مدیریت هسته می‌چیند. جدول‌های سطر در منو نیستند و از جزئیات والد باز می‌شوند.
+`SorNavigation` منو را در گروه‌های میزکار، اطلاعات پایه، حسابداری، انبار، فروش، خرید، خزانه، تولید، بازرگانی، گردش کار، ماژول‌های سازمانی، دستیار و مدیریت هسته می‌چیند. موقعیت این گروه‌ها از ۶۰ شروع می‌شود تا بعد از آیتم‌های بومی ErpSmart و پیش از Settings پشت‌سرهم بمانند. جدول‌های سطر در منو نیستند و از جزئیات والد باز می‌شوند.
 
 ## Verification of the form slice
 
 - `tests/php_sor_form_writes_test.php`: PASS. ایجاد و ویرایش، تکرار idempotent، پیش‌نویس فروش بدون اثر دفتر و خزانه، رد بدون مجوز Spatie و ریشه، و رد دسترسی بین شرکت‌ها.
+- `tests/php_shell_posting_proposal_test.php`: PASS. پیش‌نویس اثر ندارد، تأیید به‌تنهایی اثر ندارد، اجرا یک‌بار ثبت می‌کند، اجرای دوباره idempotent است، و نبود مجوز و شرکت دیگر رد می‌شود.
 - `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
-- مرورگر: منوی گروه‌بندی‌شده، ایجاد و ویرایش طرف‌حساب و کالا با انتخاب واحد، پیش‌نویس فروش، پیشنهاد → تأیید → اجرا و مشاهده رکورد نتیجه، تقویم میزکار، `/settings/ai` و redirectهای `/excel` و `/operations/snapshot`.
+- مرورگر: رسید خرید از پیش‌نویس تا پیشنهاد، تأیید بدون حرکت موجودی، سپس اجرا؛ ایجاد سرفصل؛ ترتیب منو؛ `/ext-events` با ماژول رشد خاموش.
 
 ## Sidecar
 

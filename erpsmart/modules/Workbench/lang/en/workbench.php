@@ -46,6 +46,8 @@ return [
         'ext_appointments' => 'Appointments',
         'ext_service_contracts' => 'Service Contracts',
         'ext_campaigns' => 'Campaigns',
+        'ext_events' => 'Business events',
+        'ext_event_attendees' => 'Event registrations',
         'ext_surveys' => 'Surveys',
         'ext_survey_responses' => 'Survey Responses',
         'ext_documents' => 'Documents',

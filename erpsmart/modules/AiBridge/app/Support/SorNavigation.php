@@ -22,9 +22,9 @@ class SorNavigation
             ['/workbench/choices', 'choices', 'choices.manage'],
             ['/workbench/shares', 'shares', 'shares.view'],
         ]],
-        'master' => ['Collection', ['parties', 'items', 'item-groups', 'acc-units', 'cost-centers', 'acc-projects', 'acc-warehouses', 'fiscal-years', 'company-profiles',
+        'master' => ['Collection', ['parties', 'items', 'item-groups', 'acc-units', 'cost-centers', 'acc-projects', 'acc-warehouses', 'chart-accounts', 'fiscal-years', 'company-profiles',
             ['/workbench/profile', 'profile', 'accounting.view']]],
-        'accounting' => ['Scale', ['vouchers', 'chart-accounts', 'trial-balance-lines', 'period-closes', 'tax-submissions', 'fixed-assets', 'employees', 'payroll-runs',
+        'accounting' => ['Scale', ['vouchers', 'trial-balance-lines', 'period-closes', 'tax-submissions', 'fixed-assets', 'employees', 'payroll-runs',
             ['/costing-reports', 'costing', 'accounting.reports.view'], ['/bi-reports', 'bi', 'accounting.reports.view']]],
         'inventory' => ['ArchiveBox', ['inventory-positions', 'inventory-docs', 'inventory-receipts', 'inventory-reservations', 'stock-movements']],
         'sales' => ['CurrencyDollar', ['sales-docs', 'sales-deliveries', 'crm-opportunities', 'crm-activities', 'crm-party-contacts']],
@@ -61,7 +61,8 @@ class SorNavigation
         }
 
         $out = [];
-        $position = 20;
+        // Domain groups follow the native CrmSmart items, whose positions top out at 55.
+        $position = 60;
         foreach (self::GROUPS as $key => [$icon, $entries]) {
             $children = [];
             foreach ($entries as $entry) {

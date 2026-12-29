@@ -129,6 +129,9 @@ if (file_exists($configFile)) {
         AiSchema::migrate(pdo());
         ModuleRegistry::ensureSchema();
         RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
+    } elseif (!RuntimeCache::schemaPatchReady()) {
+        EnterpriseDomain::migrate(pdo());
+        RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
     }
 
     enforce_data_persistence_guard();

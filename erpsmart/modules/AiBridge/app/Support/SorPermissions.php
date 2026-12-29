@@ -45,6 +45,7 @@ class SorPermissions
             'cache.manage' => 'مدیریت کارایی',
             'settings.manage' => 'مدیریت مرکز ماژول‌ها',
             'operations.view' => 'مشاهده مرکز عملیات',
+            'inventory.manage' => 'ثبت رسید و موجودی انبار',
         ];
 
         try {

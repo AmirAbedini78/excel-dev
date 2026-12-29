@@ -51,6 +51,8 @@ class WorkbenchServiceProvider extends ModuleServiceProvider
         \Modules\Workbench\Resources\ExtAppointments::class,
         \Modules\Workbench\Resources\ExtServiceContracts::class,
         \Modules\Workbench\Resources\ExtCampaigns::class,
+        \Modules\Workbench\Resources\ExtEvents::class,
+        \Modules\Workbench\Resources\ExtEventAttendees::class,
         \Modules\Workbench\Resources\ExtSurveys::class,
         \Modules\Workbench\Resources\ExtSurveyResponses::class,
         \Modules\Workbench\Resources\ExtDocuments::class,

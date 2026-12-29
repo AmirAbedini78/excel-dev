@@ -14,7 +14,7 @@ final class ShellFormDomain
         'master_proposal' => 'ai',
     ];
 
-    public const UNAVAILABLE_ENTERPRISE = ['events', 'event_attendees'];
+    public const UNAVAILABLE_ENTERPRISE = [];
 
     public static function module(string $family, string $entity): string
     {
@@ -31,7 +31,7 @@ final class ShellFormDomain
     public static function permission(string $family, string $entity, string $verb): ?string
     {
         return match ($family) {
-            'master' => 'accounting.master.manage',
+            'master' => $verb === 'delete' && !empty(MasterDataDomain::formEntities()[$entity]['no_archive']) ? null : 'accounting.master.manage',
             'draft' => $verb === 'create' ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null) : null,
             'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
             'legacy_field' => 'custom_fields.manage',
@@ -74,7 +74,18 @@ final class ShellFormDomain
 
     public static function action(string $action, string $entity, int $wid, int $cid, int $uid, int $id, array $input): array
     {
+        if ($action === 'posting.propose') {
+            if (!in_array($entity, ShellProposalWorkflow::SHELL_EXECUTE_TOOLS, true) || !ShellPostingDomain::has($entity)) {
+                throw new RuntimeException('invalid_action');
+            }
+
+            return ['id' => ShellPostingDomain::propose($entity, $wid, $cid, $uid, $id, $input)];
+        }
         [$module, $permission] = match ($action) {
+            'sales.invoice_draft' => ['finance', 'accounting.sales.manage'],
+            'treasury.cash_gl' => ['finance', 'accounting.settings.manage'],
+            'treasury.ar_map' => ['finance', 'accounting.settings.manage'],
+            'treasury.ap_map' => ['finance', 'accounting.settings.manage'],
             'bom.approve' => ['production', 'production.manage'],
             'crm.complete', 'crm.move' => ['crm', 'crm.manage'],
             'workflow.step', 'workflow.activate', 'workflow.retire', 'workflow.open' => ['workflows', 'workflow.manage'],
@@ -89,6 +100,19 @@ final class ShellFormDomain
         self::assertModule($module, $wid);
 
         switch ($action) {
+            case 'sales.invoice_draft':
+                return ShellPostingDomain::draftInvoiceFromDelivery($wid, $cid, $uid, $id);
+            case 'treasury.cash_gl':
+                ArSettlementDomain::setCashAccountGl($wid, $cid, $uid, $id, ShellFormSupport::ref('acc_accounts', $input['gl_account_id'] ?? 0, $wid, $cid, true, 'حساب معین'));
+                break;
+            case 'treasury.ar_map':
+                ShellFormSupport::ref('acc_accounts', $id, $wid, $cid, true, 'حساب');
+                AccountingPostingDomain::setCompanyMap($wid, $cid, $uid, $input);
+                break;
+            case 'treasury.ap_map':
+                ShellFormSupport::ref('acc_accounts', $id, $wid, $cid, true, 'حساب');
+                ApPostingDomain::setCompanyMap($wid, $cid, $uid, $input);
+                break;
             case 'bom.approve':
                 ProductionDomain::approveBom($wid, $cid, $uid, $id);
                 break;

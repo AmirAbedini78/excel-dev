@@ -85,6 +85,18 @@ class RootAppGateway
      * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
      * @return array<string, mixed>
      */
+    /** Spatie permissions the caller must hold, read from the scoped proposal. */
+    public function proposalExecutePermissions(int $id, array $actor): array
+    {
+        $out = $this->call($actor, static function (array $scope) use ($id): array {
+            $detail = \ShellProposalWorkflow::detail(pdo(), $scope, $id);
+
+            return ['permissions' => (array) ($detail['effect']['execute_permissions'] ?? [])];
+        });
+
+        return (array) ($out['permissions'] ?? []);
+    }
+
     public function transitionProposal(string $action, int $id, array $actor, int $expectedVersion, string $idempotencyKey): array
     {
         return $this->call($actor, static function (array $scope) use ($action, $id, $expectedVersion, $idempotencyKey): array {

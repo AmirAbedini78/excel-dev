@@ -32,6 +32,8 @@ class TrialBalanceLine extends SorReadResource implements Tableable, WithResourc
 
     protected static string $permission = 'accounting.reports.view';
 
+    protected static bool $reportOnly = true;
+
     public function menu(): array
     {
         return [

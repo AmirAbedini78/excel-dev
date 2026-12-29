@@ -43,6 +43,8 @@ export default [
   ['ext-appointments', 'قرارهای ملاقات'],
   ['ext-service-contracts', 'قراردادهای خدمات'],
   ['ext-campaigns', 'کمپین‌های بازاریابی'],
+  ['ext-events', 'رویدادها'],
+  ['ext-event-attendees', 'ثبت‌نام رویداد'],
   ['ext-surveys', 'فرم‌های نظرسنجی'],
   ['ext-survey-responses', 'پاسخ نظرسنجی'],
   ['ext-documents', 'ثبت و متادیتای مدارک'],
