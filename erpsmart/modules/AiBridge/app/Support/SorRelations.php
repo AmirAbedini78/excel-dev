@@ -77,6 +77,7 @@ class SorRelations
         'delivery_id' => 'acc_sales_deliveries',
         'purchase_doc_id' => 'acc_purchase_docs',
         'purchase_order_id' => 'acc_purchase_docs',
+        'canonical_doc_id' => 'acc_purchase_docs',
         'bill_id' => 'erp_p2p_vendor_bills',
         'production_order_id' => 'erp_mf_production_orders',
         'issue_id' => 'erp_mf_material_issues',

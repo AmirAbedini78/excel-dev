@@ -54,7 +54,7 @@ abstract class SorReadResource extends Resource implements Exportable
         'acc_checks' => ['party_id' => 'طرف حساب', 'cash_account_id' => 'صندوق/بانک'],
         'acc_inventory_docs' => ['source_warehouse_id' => 'انبار مبدأ', 'target_warehouse_id' => 'انبار مقصد'],
         'acc_inventory_receipts' => ['supplier_id' => 'تأمین‌کننده', 'purchase_doc_id' => 'سند خرید'],
-        'erp_p2p_vendor_bills' => ['supplier_id' => 'تأمین‌کننده'],
+        'erp_p2p_vendor_bills' => ['supplier_id' => 'تأمین‌کننده', 'canonical_doc_id' => 'فاکتور خرید پیش‌نویس'],
         'erp_workflow_cases' => ['definition_id' => 'فرآیند'],
         'acc_trade_cases' => ['supplier_id' => 'تأمین‌کننده'],
         'acc_sales_deliveries' => ['warehouse_id' => 'انبار'],

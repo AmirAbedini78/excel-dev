@@ -144,6 +144,14 @@ $invitationForm = (string) file_get_contents($root.'/erpsmart/modules/Users/reso
 if (! str_contains($invitationForm, "scriptConfig('locale')") || str_contains($invitationForm, "locale: 'en'")) {
     nd_fail('invitation accept must default locale from the rendered app locale');
 }
+$vendorBillResource = (string) file_get_contents($root.'/erpsmart/modules/Purchasing/app/Resources/VendorBill.php');
+$sorRelations = (string) file_get_contents($root.'/erpsmart/modules/AiBridge/app/Support/SorRelations.php');
+$sorRead = (string) file_get_contents($root.'/erpsmart/modules/AiBridge/app/Resources/SorReadResource.php');
+if (! str_contains($vendorBillResource, "canonical_doc_id")
+    || ! str_contains($sorRelations, "'canonical_doc_id' => 'acc_purchase_docs'")
+    || ! str_contains($sorRead, "'canonical_doc_id' => 'فاکتور خرید پیش‌نویس'")) {
+    nd_fail('matched vendor bills must link canonical_doc_id to the draft purchase invoice');
+}
 
 $gateway = file_get_contents($root.'/erpsmart/modules/AiBridge/app/Services/RootAppGateway.php');
 if (! str_contains($gateway, 'function domainSurface')) {

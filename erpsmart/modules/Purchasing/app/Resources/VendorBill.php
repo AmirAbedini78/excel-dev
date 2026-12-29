@@ -51,6 +51,7 @@ class VendorBill extends SorReadResource implements AcceptsCustomFields, Tableab
                 ->tapIndexColumn(fn (Column $column) => $column->width('280px')->minWidth('180px')->primary()->route('/vendor-bills/{id}')),
             Date::make('invoice_date', __('purchasing::purchasing.fields.invoice_date')),
             Numeric::make('purchase_order_id', __('purchasing::purchasing.fields.purchase_order_id')),
+            Numeric::make('canonical_doc_id', 'فاکتور خرید پیش‌نویس'),
             Numeric::make('total_amount', __('purchasing::purchasing.fields.total_amount')),
             Text::make('status', __('purchasing::purchasing.fields.status')),
             CreatedAt::make()->hidden(),
