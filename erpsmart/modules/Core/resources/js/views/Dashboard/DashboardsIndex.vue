@@ -100,6 +100,7 @@
             @pointermove="previewCardDrop"
             @pointerup="finishCardDrag"
             @lostpointercapture="clearCardDrag"
+            @keydown="onCardHandleKeydown($event, index)"
           >
             <Icon icon="Selector" class="size-4" />
           </button>
@@ -263,6 +264,69 @@ function clearCardDrag() {
   dropIndex.value = null
 }
 
+async function persistCardOrder(previous, dashboardId) {
+  savingCards.value = true
+
+  try {
+    const { data } = await saveCardsOrder(dashboardId)
+    store.commit('users/UPDATE_DASHBOARD', data)
+    if (dashboard.value.id === dashboardId) setActiveDashboard(data)
+  } catch {
+    if (dashboard.value.id === dashboardId) mutableCards.value = previous
+  } finally {
+    savingCards.value = false
+  }
+}
+
+async function moveCardByKeyboard(index, delta) {
+  if (savingCards.value || delta === 0) return
+
+  const target = index + delta
+  if (target < 0 || target >= mutableCards.value.length) return
+
+  const previous = mutableCards.value
+  const dashboardId = dashboard.value.id
+  const reordered = previous.slice()
+  const [card] = reordered.splice(index, 1)
+  reordered.splice(target, 0, card)
+  mutableCards.value = reordered
+  await persistCardOrder(previous, dashboardId)
+  await nextTick()
+  insightsGrid.value
+    ?.querySelector(`[data-insight-index="${target}"] [data-sortable-handle="insights"]`)
+    ?.focus()
+}
+
+function onCardHandleKeydown(event, index) {
+  if (savingCards.value || draggingIndex.value !== null) return
+
+  const rtl = document.documentElement.getAttribute('dir') === 'rtl'
+  let delta = 0
+
+  if (event.key === 'ArrowUp') {
+    delta = -1
+  } else if (event.key === 'ArrowDown') {
+    delta = 1
+  } else if (event.key === 'ArrowLeft') {
+    delta = rtl ? 1 : -1
+  } else if (event.key === 'ArrowRight') {
+    delta = rtl ? -1 : 1
+  } else if (event.key === 'Home') {
+    event.preventDefault()
+    moveCardByKeyboard(index, -index)
+    return
+  } else if (event.key === 'End') {
+    event.preventDefault()
+    moveCardByKeyboard(index, mutableCards.value.length - 1 - index)
+    return
+  } else {
+    return
+  }
+
+  event.preventDefault()
+  moveCardByKeyboard(index, delta)
+}
+
 async function finishCardDrag(event) {
   if (event.pointerId !== dragPointerId) return
 
@@ -277,17 +341,7 @@ async function finishCardDrag(event) {
   const [card] = reordered.splice(source, 1)
   reordered.splice(target, 0, card)
   mutableCards.value = reordered
-  savingCards.value = true
-
-  try {
-    const { data } = await saveCardsOrder(dashboardId)
-    store.commit('users/UPDATE_DASHBOARD', data)
-    if (dashboard.value.id === dashboardId) setActiveDashboard(data)
-  } catch {
-    if (dashboard.value.id === dashboardId) mutableCards.value = previous
-  } finally {
-    savingCards.value = false
-  }
+  await persistCardOrder(previous, dashboardId)
 }
 
 function saveCardsOrder(dashboardId) {
