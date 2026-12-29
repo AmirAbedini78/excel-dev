@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" dir="{{ app_html_dir($document->locale) }}">
 
 <head>
     <meta charset="utf-8">
@@ -13,6 +13,10 @@
     <style>
         body {
             font-family: {{ $document->pdfFont()['font-family'] }};
+            @if (app_is_rtl($document->locale))
+                direction: rtl;
+                text-align: right;
+            @endif
         }
 
         @page {

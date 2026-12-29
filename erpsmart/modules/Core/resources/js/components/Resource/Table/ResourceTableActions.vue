@@ -57,9 +57,34 @@ function updateWidth() {
 
   let firstColumnEl = parentEl.value.querySelector('thead>tr>th:first-child')
 
-  let checkboxSeparator = firstColumnEl.querySelector(
+  let checkboxSeparator = firstColumnEl?.querySelector(
     '[data-slot="checkbox-separator"]'
   )
+
+  if (!firstColumnEl || !checkboxSeparator || !wrapperRef.value || !innerRef.value) {
+    return
+  }
+
+  const rtl = getComputedStyle(document.documentElement).direction === 'rtl'
+  const parentRect = parentEl.value.getBoundingClientRect()
+  const columnRect = firstColumnEl.getBoundingClientRect()
+  const separatorRect = checkboxSeparator.getBoundingClientRect()
+
+  wrapperRef.value.style.right = 'auto'
+  wrapperRef.value.style.left = 'auto'
+  wrapperRef.value.style.width = ''
+
+  if (rtl) {
+    // Cover the start-side primary column from its outer edge up to the checkbox.
+    const left = Math.max(0, columnRect.left - parentRect.left)
+    const width = Math.max(0, separatorRect.left - columnRect.left)
+
+    wrapperRef.value.style.left = `${left}px`
+    wrapperRef.value.style.width = `${width}px`
+    innerRef.value.style.maxWidth = `${width}px`
+
+    return
+  }
 
   wrapperRef.value.style.left = checkboxSeparator.offsetLeft + 'px'
 
