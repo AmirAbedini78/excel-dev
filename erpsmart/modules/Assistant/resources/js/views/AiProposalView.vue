@@ -123,6 +123,8 @@ const EXECUTABLE = [
   'shell_mf_record_scrap',
   'shell_mf_receive_fg',
   'shell_mf_close_order',
+  'shell_mf_record_work_op',
+  'shell_approve_bom',
 ]
 
 function executable(resource) {
