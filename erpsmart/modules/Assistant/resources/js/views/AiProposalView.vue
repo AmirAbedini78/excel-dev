@@ -127,6 +127,8 @@ const EXECUTABLE = [
   'shell_mf_close_order',
   'shell_mf_record_work_op',
   'shell_approve_bom',
+  'shell_post_voucher',
+  'shell_close_fiscal_year',
 ]
 
 function executable(resource) {

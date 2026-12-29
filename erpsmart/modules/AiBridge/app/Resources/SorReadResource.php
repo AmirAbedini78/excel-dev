@@ -601,6 +601,10 @@ abstract class SorReadResource extends Resource implements Exportable
             ]) : null;
         } elseif ($table === 'erp_production_boms') {
             $actions[] = (! $record || $status === 'draft') ? $propose('shell_approve_bom') : null;
+        } elseif ($table === 'acc_vouchers' && $when('draft')) {
+            $actions[] = $propose('shell_post_voucher');
+        } elseif ($table === 'acc_fiscal_years' && $when('open')) {
+            $actions[] = $propose('shell_close_fiscal_year');
         } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
             $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
         } elseif ($table === 'erp_ar_receipts' && $when('posted')) {

@@ -36,7 +36,7 @@ final class ShellDraftDomain
             $out = match ($kind) {
                 'sales' => AiToolRegistry::createShellDraft('create_sales_invoice_draft', $wid, $cid, $uid, $args),
                 'purchase' => AiToolRegistry::createShellDraft('create_purchase_invoice_draft', $wid, $cid, $uid, $args),
-                'voucher' => AiToolRegistry::createShellDraft('create_voucher_draft', $wid, $cid, $uid, $args),
+                'voucher' => VoucherDomain::save($wid, $cid, $uid, $args + ['status' => 'draft']),
                 'ar_receipt' => ArSettlementDomain::createDraftReceipt($wid, $cid, $uid, $args + ['idempotency_key' => $hex]),
                 'ap_payment' => ApSettlementDomain::createDraftPayment($wid, $cid, $uid, $args + ['idempotency_key' => $hex]),
                 'bom' => ProductionDomain::createBom($wid, $cid, $uid, $args),
@@ -90,12 +90,21 @@ final class ShellDraftDomain
 
                 return $args;
             case 'voucher':
+                $voucherNo = $S::text($in['voucher_no'] ?? '', 100);
+                if ($voucherNo === '') {
+                    $voucherNo = VoucherDomain::nextNumber($wid, $cid);
+                }
+
                 return [
+                    'voucher_no' => $voucherNo,
                     'voucher_date' => $S::date($in['voucher_date'] ?? '', true, 'تاریخ سند'),
+                    'voucher_type' => $S::choice($in['voucher_type'] ?? '', ['general', 'opening', 'closing', 'adjustment'], 'general', 'نوع سند'),
                     'description' => $notes('description', 500),
                     'lines' => self::lines($in['lines'] ?? [], static fn (array $l) => [
                         'account_id' => $S::ref('acc_accounts', $l['account_id'] ?? 0, $wid, $cid, true, 'حساب'),
                         'party_id' => $S::ref('acc_parties', $l['party_id'] ?? 0, $wid, $cid, false, 'طرف حساب'),
+                        'cost_center_id' => $S::ref('acc_cost_centers', $l['cost_center_id'] ?? 0, $wid, $cid, false, 'مرکز هزینه'),
+                        'project_id' => $S::ref('acc_projects', $l['project_id'] ?? 0, $wid, $cid, false, 'پروژه'),
                         'debit' => $S::number($l['debit'] ?? 0, 0, null, 'بدهکار'),
                         'credit' => $S::number($l['credit'] ?? 0, 0, null, 'بستانکار'),
                         'description' => $S::text($l['description'] ?? '', 255),

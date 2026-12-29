@@ -194,6 +194,8 @@ try {
         'shell_mf_close_order' => ['ManufacturingExecutionDomain', 'closeOrder'],
         'shell_mf_record_work_op' => ['ManufacturingExecutionDomain', 'recordWorkOp'],
         'shell_approve_bom' => ['ProductionDomain', 'approveBom'],
+        'shell_post_voucher' => ['VoucherDomain', 'postDraft'],
+        'shell_close_fiscal_year' => ['FiscalYearDomain', 'close'],
     ];
     foreach (ShellProposalWorkflow::SHELL_EXECUTE_TOOLS as $tool) {
         if ($tool === 'propose_master_data_operation') {
@@ -592,11 +594,103 @@ try {
         sp_fail('AP invoice reverse did not execute once');
     }
 
-    // Voucher drafts have no posting method and stay blocked.
-    sp_expect('shell_domain_not_in_slice', static function () use ($pdo, $checker, $cid): void {
-        $pdo->prepare("INSERT INTO ai_action_proposals (workspace_id,company_id,job_id,tool_name,arguments_json,summary,risk_level,requires_approval,status,proposed_at,row_version) VALUES (1,?,0,'create_voucher_draft','{}','x','high',1,'approved',NOW(),1)")->execute([$cid]);
-        ShellProposalWorkflow::transition($pdo, $checker, 'execute', (int) $pdo->lastInsertId(), 1, 'sptest-voucher-0001');
-    });
+    InProcessKernel::useScope($maker);
+    sp_expect('سند حسابداری بالانس نیست', static fn () => ShellFormDomain::save('draft', 'voucher', 1, $cid, 1, [
+        'voucher_date' => date('Y-m-d'), 'description' => $tag.' unbalanced',
+        'lines' => [
+            ['account_id' => $acc('1101'), 'debit' => 100, 'credit' => 0],
+            ['account_id' => $acc('4101'), 'debit' => 0, 'credit' => 40],
+        ],
+    ], null, 'sptest-vch-bad-'.strtolower($tag)));
+    $voucher = ShellFormDomain::save('draft', 'voucher', 1, $cid, 1, [
+        'voucher_date' => date('Y-m-d'), 'description' => $tag.' balanced',
+        'lines' => [
+            ['account_id' => $acc('1101'), 'debit' => 100, 'credit' => 0],
+            ['account_id' => $acc('4101'), 'debit' => 0, 'credit' => 100],
+        ],
+    ], null, 'sptest-vch-ok-'.strtolower($tag));
+    if ($pdo->query("SELECT status FROM acc_vouchers WHERE id=$voucher")->fetchColumn() !== 'draft') {
+        sp_fail('manual voucher was not stored as draft');
+    }
+    $vchProposal = ShellFormDomain::action('posting.propose', 'shell_post_voucher', 1, $cid, 1, $voucher, [])['id'];
+    if ($pdo->query("SELECT status FROM acc_vouchers WHERE id=$voucher")->fetchColumn() !== 'draft') {
+        sp_fail('voucher proposal posted the draft');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $vchProposal, 1, 'sptest-vch-appr');
+    if ($pdo->query("SELECT status FROM acc_vouchers WHERE id=$voucher")->fetchColumn() !== 'draft') {
+        sp_fail('approval alone posted the voucher');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $vchProposal, 2, 'sptest-vch-view'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $vchProposal, 2, 'sptest-vch-xco'));
+    $vchExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $vchProposal, 2, 'sptest-vch-exec');
+    $vchReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $vchProposal, 2, 'sptest-vch-exec');
+    $vchRepeat = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $vchProposal, 3, 'sptest-vch-rep2');
+    if (($vchExec['executed'] ?? false) !== true || ($vchReplay['replay'] ?? false) !== true || ($vchRepeat['replay'] ?? false) !== true
+        || $pdo->query("SELECT status FROM acc_vouchers WHERE id=$voucher")->fetchColumn() !== 'final') {
+        sp_fail('voucher post did not execute once');
+    }
+
+    $pdo->prepare("INSERT INTO acc_vouchers (workspace_id,company_id,voucher_no,voucher_date,voucher_type,status,description,total_debit,total_credit,created_by,created_at,updated_at) VALUES (1,?,?,?,'general','draft',?,100,40,1,NOW(),NOW())")
+        ->execute([$cid, $tag.'-UNB', date('Y-m-d'), $tag.' raw unbalanced']);
+    $unbalanced = (int) $pdo->lastInsertId();
+    $pdo->prepare('INSERT INTO acc_voucher_lines (workspace_id,voucher_id,line_no,account_id,description,debit,credit,created_at) VALUES (1,?,1,?, ?,100,0,NOW()),(1,?,2,?, ?,0,40,NOW())')
+        ->execute([$unbalanced, $acc('1101'), $tag, $unbalanced, $acc('4101'), $tag]);
+    InProcessKernel::useScope($maker);
+    $badPost = ShellFormDomain::action('posting.propose', 'shell_post_voucher', 1, $cid, 1, $unbalanced, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $badPost, 1, 'sptest-vch-bad-ap');
+    sp_expect('سند حسابداری بالانس نیست', static fn () => ShellProposalWorkflow::transition($pdo, $checker, 'execute', $badPost, 2, 'sptest-vch-bad-ex'));
+    if ($pdo->query("SELECT status FROM acc_vouchers WHERE id=$unbalanced")->fetchColumn() !== 'draft') {
+        sp_fail('unbalanced voucher was posted');
+    }
+    VoucherDomain::deleteDraft(1, $cid, 1, $unbalanced);
+
+    $fy = (int) $pdo->query("SELECT id FROM acc_fiscal_years WHERE company_id=$cid AND status='open' ORDER BY id LIMIT 1")->fetchColumn();
+    InProcessKernel::useScope($maker);
+    $hold = ShellFormDomain::save('draft', 'voucher', 1, $cid, 1, [
+        'voucher_date' => date('Y-m-d'), 'description' => $tag.' hold-close',
+        'lines' => [
+            ['account_id' => $acc('1101'), 'debit' => 10, 'credit' => 0],
+            ['account_id' => $acc('4101'), 'debit' => 0, 'credit' => 10],
+        ],
+    ], null, 'sptest-vch-hold-'.strtolower($tag));
+    $closeProposal = ShellFormDomain::action('posting.propose', 'shell_close_fiscal_year', 1, $cid, 1, $fy, [])['id'];
+    if ($pdo->query("SELECT status FROM acc_fiscal_years WHERE id=$fy")->fetchColumn() !== 'open') {
+        sp_fail('fiscal close proposal closed the year');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $closeProposal, 1, 'sptest-fy-appr01');
+    if ($pdo->query("SELECT status FROM acc_fiscal_years WHERE id=$fy")->fetchColumn() !== 'open') {
+        sp_fail('approval alone closed the fiscal year');
+    }
+    sp_expect('اسناد موقت این دوره را تعیین تکلیف کنید', static fn () => ShellProposalWorkflow::transition($pdo, $checker, 'execute', $closeProposal, 2, 'sptest-fy-block1'));
+    VoucherDomain::deleteDraft(1, $cid, 1, $hold);
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $closeProposal, 2, 'sptest-fy-view01'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $closeProposal, 2, 'sptest-fy-xco001'));
+    $fyExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $closeProposal, 2, 'sptest-fy-exec01');
+    $fyReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $closeProposal, 2, 'sptest-fy-exec01');
+    if (($fyExec['executed'] ?? false) !== true || ($fyReplay['replay'] ?? false) !== true
+        || $pdo->query("SELECT status FROM acc_fiscal_years WHERE id=$fy")->fetchColumn() !== 'closed') {
+        sp_fail('fiscal year close did not execute once');
+    }
+
+    InProcessKernel::useScope($maker);
+    $profileId = ShellFormDomain::save('profile', 'company_profile', 1, $cid, 1, [
+        'trade_name' => $tag.' trade', 'activity_type' => 'بازرگانی', 'tax_office_name' => $tag,
+    ], null, 'sptest-prof-'.strtolower($tag));
+    $again = ShellFormDomain::save('profile', 'company_profile', 1, $cid, 1, [
+        'trade_name' => $tag.' trade', 'activity_type' => 'بازرگانی', 'tax_office_name' => $tag,
+    ], null, 'sptest-prof-'.strtolower($tag));
+    if ($profileId !== $again || $pdo->query('SELECT trade_name FROM acc_company_profiles WHERE id='.$profileId)->fetchColumn() !== $tag.' trade') {
+        sp_fail('company profile save was not idempotent');
+    }
+    InProcessKernel::useScope($viewer);
+    sp_expect('permission_denied', static fn () => ShellFormDomain::save('profile', 'company_profile', 1, $cid, $ids['viewer'], [
+        'trade_name' => 'nope',
+    ], $profileId, ''));
+    InProcessKernel::useScope($maker);
+    InProcessKernel::useScope($scope(1, $otherCompany));
+    sp_expect('record_not_in_scope', static fn () => ShellFormDomain::save('profile', 'company_profile', 1, $otherCompany, 1, [
+        'trade_name' => 'hijack',
+    ], $profileId, ''));
 } catch (Throwable $e) {
     $cleanup();
     InProcessKernel::clearScope();

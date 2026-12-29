@@ -12,6 +12,13 @@ return [
     'fields' => [
         'active' => 'فعال',
         'activity_type' => 'نوع فعالیت',
+        'business_license_date' => 'تاریخ پروانه کسب',
+        'business_license_no' => 'شماره پروانه کسب',
+        'email' => 'ایمیل',
+        'fax' => 'فکس',
+        'messenger' => 'پیام‌رسان',
+        'tax_case_class' => 'کلاسه پرونده',
+        'tax_office_code' => 'کد اداره مالیاتی',
         'barcode' => 'بارکد',
         'code' => 'کد',
         'credit_limit' => 'سقف اعتبار',

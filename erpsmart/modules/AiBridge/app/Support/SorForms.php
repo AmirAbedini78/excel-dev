@@ -27,6 +27,7 @@ class SorForms
         'acc_warehouses' => ['master', 'warehouses'],
         'acc_accounts' => ['master', 'accounts'],
         'acc_fiscal_years' => ['master', 'fiscal_years'],
+        'acc_company_profiles' => ['profile', 'company_profile'],
         'acc_sales_docs' => ['draft', 'sales'],
         'acc_purchase_docs' => ['draft', 'purchase'],
         'acc_vouchers' => ['draft', 'voucher'],
@@ -101,6 +102,7 @@ class SorForms
 
         $spec = match ($family) {
             'master' => \MasterDataDomain::formSpec($entity)['fields'],
+            'profile' => self::profileSpec(),
             'draft' => self::draftSpec($entity),
             'workbench' => self::workbenchSpec($entity),
             'legacy_field' => \WorkbenchDomain::legacyFieldSpec(),
@@ -239,6 +241,8 @@ class SorForms
             'voucher' => [
                 'account_id' => ['ref', 'حساب', ['table' => 'acc_accounts', 'required' => true]],
                 'party_id' => ['ref', 'طرف حساب', ['table' => 'acc_parties']],
+                'cost_center_id' => ['ref', 'مرکز هزینه', ['table' => 'acc_cost_centers']],
+                'project_id' => ['ref', 'پروژه', ['table' => 'acc_projects']],
                 'debit' => ['number', 'بدهکار', ['default' => 0]],
                 'credit' => ['number', 'بستانکار', ['default' => 0]],
                 'description' => ['text', 'شرح ردیف', []],
@@ -279,7 +283,9 @@ class SorForms
                 'notes' => $notes,
             ],
             'voucher' => [
+                'voucher_no' => ['text', 'شماره سند', ['help' => 'خالی = خودکار']],
                 'voucher_date' => ['date', 'تاریخ', $today],
+                'voucher_type' => ['choice', 'نوع', ['options' => ['general' => 'عمومی', 'opening' => 'افتتاحیه', 'closing' => 'اختتامیه', 'adjustment' => 'اصلاحی']]],
                 'description' => ['textarea', 'شرح', []],
             ],
             'ar_receipt' => [
@@ -372,6 +378,25 @@ class SorForms
             ],
             default => [],
         };
+    }
+
+    private static function profileSpec(): array
+    {
+        $text = fn (string $label, int $max = 190) => ['text', $label, ['max' => $max]];
+
+        return [
+            'trade_name' => $text('نام تجاری'),
+            'activity_type' => ['choice', 'نوع فعالیت', ['options' => ['خدماتی' => 'خدماتی', 'بازرگانی' => 'بازرگانی', 'تولیدی' => 'تولیدی', 'پیمانکاری' => 'پیمانکاری']]],
+            'tax_office_code' => $text('کد اداره مالیاتی', 80),
+            'tax_office_name' => $text('نام اداره مالیاتی'),
+            'tax_case_class' => $text('کلاسه پرونده', 120),
+            'business_license_no' => $text('شماره پروانه کسب', 120),
+            'business_license_date' => ['date', 'تاریخ پروانه کسب', []],
+            'fax' => $text('فکس', 80),
+            'mobile' => $text('موبایل', 120),
+            'email' => $text('ایمیل', 190),
+            'messenger' => $text('پیام‌رسان', 500),
+        ];
     }
 
     public static function crmStages(): array

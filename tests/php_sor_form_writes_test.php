@@ -94,6 +94,9 @@ $ledger = fn () => [
 ];
 $before = $ledger();
 $failure = null;
+$existingProfile = 0;
+$originalTradeName = '';
+$originalActivity = '';
 
 try {
     foreach (Innoclapps::registeredResources() as $r) {
@@ -143,6 +146,20 @@ try {
     [$status] = $api($admin, 'POST', '/cash-transactions', ['idempotency_key' => "$tag-cash"]);
     fw_check($status === 403, "read-only cash transaction create returned $status");
 
+    $existingProfile = (int) $one('SELECT id FROM acc_company_profiles WHERE workspace_id=? AND company_id=?', [$wid, $cid]);
+    $originalTradeName = $existingProfile > 0 ? (string) $one('SELECT trade_name FROM acc_company_profiles WHERE id=?', [$existingProfile]) : '';
+    $originalActivity = $existingProfile > 0 ? (string) $one('SELECT activity_type FROM acc_company_profiles WHERE id=?', [$existingProfile]) : '';
+    $profilePayload = ['trade_name' => "$tag profile", 'activity_type' => 'بازرگانی', 'idempotency_key' => "$tag-profile"];
+    if ($existingProfile > 0) {
+        [$status, $body] = $api($admin, 'PUT', "/company-profiles/$existingProfile", $profilePayload);
+        fw_check($status < 300 && $one('SELECT trade_name FROM acc_company_profiles WHERE id=?', [$existingProfile]) === "$tag profile", 'company profile update failed: '.json_encode($body, JSON_UNESCAPED_UNICODE));
+    } else {
+        [$status, $body] = $api($admin, 'POST', '/company-profiles', $profilePayload);
+        fw_check($status < 300 && ! empty($body['id']), 'company profile create failed: '.json_encode($body, JSON_UNESCAPED_UNICODE));
+        $existingProfile = (int) $body['id'];
+        $originalTradeName = null;
+    }
+
     // ErpSmart permission denial with the same mapped actor.
     $limited = clone $admin;
     $limited->forceFill(['super_admin' => false]);
@@ -181,6 +198,13 @@ try {
     $db->prepare('DELETE FROM acc_parties WHERE workspace_id=? AND code=?')->execute([$wid, $tag]);
     $db->prepare('DELETE FROM shell_form_writes WHERE workspace_id=? AND idempotency_key LIKE ?')->execute([$wid, "$tag-%"]);
     $db->prepare("DELETE FROM audit_logs WHERE workspace_id=? AND id>? AND action LIKE 'shell.%'")->execute([$wid, $auditStart]);
+    if (isset($existingProfile) && $existingProfile > 0) {
+        if ($originalTradeName === null) {
+            $db->prepare('DELETE FROM acc_company_profiles WHERE id=? AND workspace_id=? AND company_id=?')->execute([$existingProfile, $wid, $cid]);
+        } else {
+            $db->prepare('UPDATE acc_company_profiles SET trade_name=?, activity_type=? WHERE id=?')->execute([$originalTradeName, $originalActivity, $existingProfile]);
+        }
+    }
 }
 
 if ($failure !== null) {

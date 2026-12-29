@@ -36,6 +36,8 @@ final class ShellPostingDomain
         'shell_mf_close_order' => ['erp_mf_production_orders', 'بستن دستور تولید', ['production.manage'], 'production', 'mf_order', false],
         'shell_mf_record_work_op' => ['erp_mf_production_orders', 'ثبت عملیات کارگاهی', ['production.manage'], 'production', 'mf_work_op', false],
         'shell_approve_bom' => ['erp_production_boms', 'تأیید فرمول ساخت', ['production.manage'], 'production', 'mf_bom', false],
+        'shell_post_voucher' => ['acc_vouchers', 'ثبت قطعی سند دستی', ['accounting.vouchers.manage'], 'finance', 'gl', false],
+        'shell_close_fiscal_year' => ['acc_fiscal_years', 'بستن سال مالی', ['accounting.settings.manage'], 'finance', 'period', true],
     ];
 
     private static array $stockLocks = [];
@@ -200,6 +202,8 @@ final class ShellPostingDomain
                 'shell_mf_close_order' => ManufacturingExecutionDomain::closeOrder($wid, $cid, $uid, $id),
                 'shell_mf_record_work_op' => ManufacturingExecutionDomain::recordWorkOp($wid, $cid, $uid, $id, $data, $key),
                 'shell_approve_bom' => ProductionDomain::approveBom($wid, $cid, $uid, $id),
+                'shell_post_voucher' => VoucherDomain::postDraft($wid, $cid, $uid, $id),
+                'shell_close_fiscal_year' => FiscalYearDomain::close($wid, $cid, $uid, $id),
             };
         }
 
@@ -215,6 +219,8 @@ final class ShellPostingDomain
             'shell_p2p_approve_bill' => ['purchase-docs', (int) ($out['id'] ?? 0)],
             'shell_mf_approve_order', 'shell_mf_release_order', 'shell_mf_issue_materials', 'shell_mf_record_qc', 'shell_mf_record_scrap', 'shell_mf_receive_fg', 'shell_mf_close_order', 'shell_mf_record_work_op' => ['mf-production-orders', $id],
             'shell_approve_bom' => ['production-boms', $id],
+            'shell_post_voucher' => ['vouchers', $id],
+            'shell_close_fiscal_year' => ['fiscal-years', $id],
             default => ['sales-docs', $id],
         };
 
@@ -352,6 +358,10 @@ final class ShellPostingDomain
                 return self::mfOpReplay($wid, $cid, 'mf_work_op', $id, $key);
             case 'shell_approve_bom':
                 return $status === 'approved' ? ['id' => $id, 'status' => 'approved', 'existing' => true] : null;
+            case 'shell_post_voucher':
+                return $status === 'final' ? ['id' => $id, 'status' => 'final', 'voucher_id' => $id, 'existing' => true] : null;
+            case 'shell_close_fiscal_year':
+                return $status === 'closed' ? ['id' => $id, 'status' => 'closed', 'existing' => true] : null;
         }
 
         return null;
@@ -420,6 +430,8 @@ final class ShellPostingDomain
             'shell_mf_close_order' => in_array($status, ['finished', 'qc'], true),
             'shell_mf_record_work_op' => !in_array($status, ['draft', 'approved', 'closed'], true),
             'shell_approve_bom' => $status === 'draft',
+            'shell_post_voucher' => $status === 'draft',
+            'shell_close_fiscal_year' => $status === 'open',
         };
         if (!$ok) {
             throw new RuntimeException('وضعیت یا نوع این رکورد برای «'.self::OPERATIONS[$tool][1].'» مجاز نیست.');
@@ -603,13 +615,15 @@ final class ShellPostingDomain
             'erp_p2p_vendor_bills' => ['purchase_order_id', 'supplier_id', 'supplier_invoice_no', 'invoice_date', 'payload_hash', 'total_amount', 'submitted_by'],
             'erp_mf_production_orders' => ['order_no', 'bom_id', 'planned_qty', 'raw_warehouse_id', 'fg_warehouse_id', 'output_item_id', 'received_fg_qty', 'accepted_qc_qty', 'rejected_qc_qty', 'scrap_qty', 'created_by'],
             'erp_production_boms' => ['code', 'revision', 'output_item_id', 'output_qty', 'notes', 'created_by'],
+            'acc_vouchers' => ['voucher_no', 'voucher_date', 'voucher_type', 'description', 'total_debit', 'total_credit', 'created_by'],
+            'acc_fiscal_years' => ['title', 'start_date', 'end_date'],
             default => ['id', 'name'],
         };
         $payload = [];
         foreach ($columns as $c) {
             $payload[$c] = (string) ($row[$c] ?? '');
         }
-        $lines = ['acc_sales_docs' => ['acc_sales_lines', 'sales_doc_id'], 'acc_purchase_docs' => ['acc_purchase_lines', 'purchase_doc_id'], 'erp_production_boms' => ['erp_production_bom_lines', 'bom_id']][$table] ?? null;
+        $lines = ['acc_sales_docs' => ['acc_sales_lines', 'sales_doc_id'], 'acc_purchase_docs' => ['acc_purchase_lines', 'purchase_doc_id'], 'erp_production_boms' => ['erp_production_bom_lines', 'bom_id'], 'acc_vouchers' => ['acc_voucher_lines', 'voucher_id']][$table] ?? null;
         if ($lines) {
             $st = pdo()->prepare("SELECT * FROM `{$lines[0]}` WHERE workspace_id=? AND `{$lines[1]}`=? ORDER BY id");
             $st->execute([$wid, (int) $row['id']]);

@@ -19,7 +19,7 @@ final class ShellFormDomain
     public static function module(string $family, string $entity): string
     {
         return match ($family) {
-            'master' => 'finance',
+            'master', 'profile' => 'finance',
             'draft' => self::DRAFT_MODULES[$entity] ?? throw new RuntimeException('shell_draft_not_allowed'),
             'workbench', 'legacy_field' => 'core_workbench',
             'suite' => ErpSuiteDomain::spec($entity)['module'],
@@ -32,6 +32,7 @@ final class ShellFormDomain
     {
         return match ($family) {
             'master' => $verb === 'delete' && !empty(MasterDataDomain::formEntities()[$entity]['no_archive']) ? null : 'accounting.master.manage',
+            'profile' => $verb === 'delete' ? null : 'accounting.master.manage',
             'draft' => $verb === 'create' ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null) : null,
             'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
             'legacy_field' => 'custom_fields.manage',
@@ -51,6 +52,7 @@ final class ShellFormDomain
 
         return match ($family) {
             'master' => MasterDataDomain::saveForm($entity, $wid, $cid, $uid, $input, $id, $key, $custom, $registered),
+            'profile' => self::saveProfile($wid, $cid, $uid, $input, $id, $key),
             'draft' => ShellDraftDomain::create($entity, $wid, $cid, $uid, $input, $key),
             'workbench' => WorkbenchDomain::save($entity, $wid, $cid, $uid, $input, $id, $key, $extra),
             'legacy_field' => WorkbenchDomain::saveLegacyField($wid, $cid, $uid, $input, $id, $key),
@@ -172,6 +174,21 @@ final class ShellFormDomain
             $title = ModuleRegistry::definitions()[$module]['title'] ?? $module;
             throw new RuntimeException('ماژول «'.$title.'» در این فضای کاری غیرفعال است.');
         }
+    }
+
+    private static function saveProfile(int $wid, int $cid, int $uid, array $input, ?int $id, string $key): int
+    {
+        if ($id !== null) {
+            $st = pdo()->prepare('SELECT id FROM acc_company_profiles WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1');
+            $st->execute([$id, $wid, $cid]);
+            if (!(int) $st->fetchColumn()) {
+                throw new RuntimeException('record_not_in_scope');
+            }
+
+            return (int) CompanyProfileDomain::save($wid, $cid, $uid, $input, true)['id'];
+        }
+
+        return ShellFormSupport::once($wid, $cid, $uid, 'profile.company_profile', $key, $input, static fn () => (int) CompanyProfileDomain::save($wid, $cid, $uid, $input, true)['id']);
     }
 
     private static function saveSuite(string $entity, int $wid, int $cid, int $uid, array $input, ?int $id, string $key): int
