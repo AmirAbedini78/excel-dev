@@ -38,6 +38,16 @@
             {{ connection.sor_configured ? 'تنظیم‌شده' : 'تنظیم‌نشده' }}
           </li>
           <li>MCP: {{ connection.mcp_default }}</li>
+          <li v-if="connection.engine">
+            ارائه‌دهنده فعلی: {{ connection.engine.provider || '—' }}
+            — مدل: {{ connection.engine.model || '—' }}
+          </li>
+        </ul>
+
+        <ul v-if="connection.engine?.models" class="mb-4 space-y-1 text-sm">
+          <li v-for="(models, provider) in connection.engine.models" :key="provider">
+            {{ provider }}: {{ (models || []).join('، ') }}
+          </li>
         </ul>
 
         <IButton

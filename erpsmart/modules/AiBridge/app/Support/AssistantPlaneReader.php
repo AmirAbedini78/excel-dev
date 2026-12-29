@@ -1,0 +1,387 @@
+<?php
+
+namespace Modules\AiBridge\Support;
+
+use RuntimeException;
+
+/**
+ * Read-only Assistant plane over the in-process root kernel.
+ * Never returns provider secrets. Never posts GL, stock, or cash.
+ */
+class AssistantPlaneReader
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public static function overview(): array
+    {
+        self::requireAiUse();
+
+        return [
+            'ok' => true,
+            'mutation' => false,
+            'llm_round' => false,
+            'mcp_default' => 'off',
+            'conversations' => self::conversations(),
+            'jobs' => self::jobs(),
+            'suggestions' => self::suggestions(),
+            'feedback' => self::feedback(),
+            'rag_sources' => self::ragSources(),
+            'engine' => self::engine(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function conversation(int $id): array
+    {
+        self::requireAiUse();
+        $wid = (int) \Tenant::id();
+        $uid = self::actorId();
+        $st = pdo()->prepare(
+            'SELECT id, title, status, company_id, created_at, updated_at
+             FROM ai_conversations
+             WHERE id=? AND workspace_id=? AND user_id=?
+             LIMIT 1'
+        );
+        $st->execute([$id, $wid, $uid]);
+        $row = $st->fetch();
+        if (! $row) {
+            throw new RuntimeException('conversation_not_found');
+        }
+
+        $jobsSt = pdo()->prepare(
+            'SELECT id, prompt, status, result_text, error_text, created_at, completed_at
+             FROM ai_jobs
+             WHERE workspace_id=? AND requested_by=? AND conversation_id=?
+             ORDER BY id ASC
+             LIMIT 40'
+        );
+        $jobsSt->execute([$wid, $uid, $id]);
+        $jobs = $jobsSt->fetchAll() ?: [];
+        $messages = [];
+        foreach ($jobs as $job) {
+            $messages[] = [
+                'job_id' => (int) $job['id'],
+                'status' => (string) $job['status'],
+                'prompt' => self::redact((string) ($job['prompt'] ?? '')),
+                'result_text' => self::redact((string) ($job['result_text'] ?? '')),
+                'error_text' => self::redact((string) ($job['error_text'] ?? '')),
+                'created_at' => (string) ($job['created_at'] ?? ''),
+                'completed_at' => (string) ($job['completed_at'] ?? ''),
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'mutation' => false,
+            'conversation' => $row,
+            'messages' => $messages,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function job(int $id): array
+    {
+        self::requireAiUse();
+        $live = self::liveJob($id);
+        if ($live === null) {
+            throw new RuntimeException('job_not_found');
+        }
+
+        $proposals = [];
+        foreach ((array) ($live['proposals'] ?? []) as $proposal) {
+            $proposals[] = [
+                'id' => (int) ($proposal['id'] ?? 0),
+                'tool_name' => (string) ($proposal['tool_name'] ?? ''),
+                'summary' => (string) ($proposal['summary'] ?? ''),
+                'status' => (string) ($proposal['status'] ?? ''),
+                'risk_level' => (string) ($proposal['risk_level'] ?? ''),
+                'execute' => false,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'mutation' => false,
+            'execute' => false,
+            'job' => [
+                'id' => (int) $live['id'],
+                'status' => (string) $live['status'],
+                'worker_name' => (string) ($live['worker_name'] ?? ''),
+                'company_name' => (string) ($live['company_name'] ?? ''),
+                'created_at' => (string) ($live['created_at'] ?? ''),
+                'started_at' => (string) ($live['started_at'] ?? ''),
+                'completed_at' => (string) ($live['completed_at'] ?? ''),
+                'updated_at' => (string) ($live['updated_at'] ?? ''),
+                'live' => [
+                    'stage' => (string) (($live['live']['stage'] ?? '') ?: $live['status']),
+                    'message' => self::redact((string) ($live['live']['message'] ?? '')),
+                    'trace' => array_values(array_map(static function ($event): array {
+                        $event = (array) $event;
+
+                        return [
+                            'stage' => (string) ($event['stage'] ?? ''),
+                            'message' => self::redact((string) ($event['message'] ?? '')),
+                        ];
+                    }, (array) ($live['live']['trace'] ?? []))),
+                ],
+                'mode' => (string) ($live['mode'] ?? ''),
+                'model' => (string) ($live['model'] ?? ''),
+                'tools_used' => (array) ($live['tools_used'] ?? []),
+                'result_text' => self::redact((string) ($live['result_text'] ?? '')),
+                'error_text' => self::redact((string) ($live['error_text'] ?? '')),
+                'terminal' => (bool) ($live['terminal'] ?? false),
+                'awaiting_human_approval' => (bool) ($live['awaiting_human_approval'] ?? false),
+                'proposals' => $proposals,
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function engine(): array
+    {
+        $choice = ['provider' => '', 'model' => ''];
+        $models = [];
+        $mode = 'auto';
+        try {
+            $choice = \AiEnginePreferences::current();
+            $models = \AiEnginePreferences::models();
+            $mode = \AiEnginePreferences::engineMode();
+        } catch (\Throwable) {
+        }
+
+        return [
+            'provider' => (string) ($choice['provider'] ?? ''),
+            'model' => (string) ($choice['model'] ?? ''),
+            'models' => $models,
+            'engine_mode' => $mode,
+            'secrets' => 'hidden',
+        ];
+    }
+
+    private static function requireAiUse(): void
+    {
+        \InProcessKernel::context();
+        \Tenant::requirePermission('ai.use');
+        self::actorId();
+    }
+
+    private static function actorId(): int
+    {
+        $id = (int) \Tenant::actorId();
+        if ($id < 1) {
+            throw new RuntimeException('scope_required');
+        }
+
+        return $id;
+    }
+
+    /**
+     * Shell-scoped live job state. Does not use the root-app session.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function liveJob(int $id): ?array
+    {
+        $st = pdo()->prepare(
+            'SELECT j.id, j.status, j.result_text, j.result_json, j.error_text,
+                    j.created_at, j.started_at, j.completed_at, j.updated_at,
+                    n.node_name worker_name, c.name company_name
+             FROM ai_jobs j
+             LEFT JOIN ai_worker_nodes n ON n.id=j.worker_node_id
+             LEFT JOIN companies c ON c.id=j.company_id
+             WHERE j.id=? AND j.workspace_id=? AND j.requested_by=?
+             LIMIT 1'
+        );
+        $st->execute([$id, (int) \Tenant::id(), self::actorId()]);
+        $row = $st->fetch();
+        if (! $row) {
+            return null;
+        }
+        $meta = json_decode((string) ($row['result_json'] ?? ''), true);
+        if (! is_array($meta)) {
+            $meta = [];
+        }
+        $live = (array) ($meta['live'] ?? []);
+        $trace = (array) ($live['trace'] ?? ($meta['trace'] ?? []));
+        $status = (string) $row['status'];
+        if (empty($live['stage'])) {
+            $live['stage'] = $status;
+        }
+        if (empty($live['message'])) {
+            $live['message'] = match ($status) {
+                'queued' => 'در صف پردازش',
+                'leased' => 'Worker تخصیص داده شد',
+                'running' => 'در حال پردازش',
+                'succeeded' => 'پردازش با موفقیت پایان یافت',
+                'failed' => 'پردازش ناموفق بود',
+                default => $status,
+            };
+        }
+        $live['trace'] = array_slice($trace, -30);
+
+        return [
+            'id' => (int) $row['id'],
+            'status' => $status,
+            'worker_name' => (string) ($row['worker_name'] ?? ''),
+            'company_name' => (string) ($row['company_name'] ?? ''),
+            'result_text' => (string) ($row['result_text'] ?? ''),
+            'error_text' => (string) ($row['error_text'] ?? ''),
+            'created_at' => (string) ($row['created_at'] ?? ''),
+            'started_at' => (string) ($row['started_at'] ?? ''),
+            'completed_at' => (string) ($row['completed_at'] ?? ''),
+            'updated_at' => (string) ($row['updated_at'] ?? ''),
+            'live' => $live,
+            'mode' => (string) ($meta['mode'] ?? ''),
+            'model' => (string) ($meta['model'] ?? ''),
+            'tools_used' => \AiRepository::safeToolNames($meta['tools_used'] ?? []),
+            'awaiting_human_approval' => (bool) ($meta['awaiting_human_approval'] ?? false),
+            'proposals' => \AiRepository::proposalsForJob((int) $row['id']),
+            'terminal' => in_array($status, ['succeeded', 'failed'], true),
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function conversations(): array
+    {
+        $st = pdo()->prepare(
+            'SELECT id, title, status, company_id, updated_at
+             FROM ai_conversations
+             WHERE workspace_id=? AND user_id=?
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 20'
+        );
+        $st->execute([(int) \Tenant::id(), self::actorId()]);
+
+        return $st->fetchAll() ?: [];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function jobs(): array
+    {
+        $st = pdo()->prepare(
+            'SELECT j.id, j.status, j.job_type, j.conversation_id, j.result_json, j.created_at
+             FROM ai_jobs j
+             WHERE j.workspace_id=? AND j.requested_by=?
+             ORDER BY j.id DESC
+             LIMIT 20'
+        );
+        $st->execute([(int) \Tenant::id(), self::actorId()]);
+        $rows = [];
+        foreach ($st->fetchAll() ?: [] as $job) {
+            $meta = json_decode((string) ($job['result_json'] ?? ''), true);
+            $live = is_array($meta) ? (array) ($meta['live'] ?? []) : [];
+            $rows[] = [
+                'id' => (int) $job['id'],
+                'status' => (string) ($job['status'] ?? ''),
+                'job_type' => (string) ($job['job_type'] ?? ''),
+                'conversation_id' => (int) ($job['conversation_id'] ?? 0),
+                'stage' => (string) (($live['stage'] ?? '') ?: ($job['status'] ?? '')),
+                'message' => self::redact((string) ($live['message'] ?? '')),
+                'model' => is_array($meta) ? (string) ($meta['model'] ?? '') : '',
+                'created_at' => (string) ($job['created_at'] ?? ''),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function suggestions(): array
+    {
+        $st = pdo()->prepare(
+            "SELECT s.id, s.title, s.body, s.suggestion_type, s.score, s.status, c.name company_name
+             FROM ai_suggestions s
+             LEFT JOIN companies c ON c.id=s.company_id
+             WHERE s.workspace_id=? AND (s.user_id IS NULL OR s.user_id=?) AND s.status='new'
+             ORDER BY COALESCE(s.due_at,'2999-12-31'), s.id DESC
+             LIMIT 20"
+        );
+        $st->execute([(int) \Tenant::id(), self::actorId()]);
+        $rows = [];
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $rows[] = [
+                'id' => (int) $row['id'],
+                'title' => (string) ($row['title'] ?? ''),
+                'body' => (string) ($row['body'] ?? ''),
+                'suggestion_type' => (string) ($row['suggestion_type'] ?? ''),
+                'score' => $row['score'],
+                'company_name' => (string) ($row['company_name'] ?? ''),
+                'status' => (string) ($row['status'] ?? ''),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function feedback(): array
+    {
+        $st = pdo()->prepare(
+            'SELECT id, job_id, proposal_id, suggestion_id, rating, feedback_type, comment, created_at
+             FROM ai_feedback
+             WHERE workspace_id=? AND user_id=?
+             ORDER BY id DESC
+             LIMIT 20'
+        );
+        $st->execute([(int) \Tenant::id(), self::actorId()]);
+        $rows = [];
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $rows[] = [
+                'id' => (int) $row['id'],
+                'job_id' => (int) ($row['job_id'] ?? 0),
+                'proposal_id' => (int) ($row['proposal_id'] ?? 0),
+                'suggestion_id' => (int) ($row['suggestion_id'] ?? 0),
+                'rating' => $row['rating'],
+                'feedback_type' => (string) ($row['feedback_type'] ?? ''),
+                'comment' => self::redact((string) ($row['comment'] ?? '')),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function ragSources(): array
+    {
+        try {
+            \Tenant::requirePermission('ai.rag.retrieve');
+        } catch (\Throwable) {
+            return [];
+        }
+        $st = pdo()->prepare(
+            'SELECT id, title, source_type, source_key, status, company_id
+             FROM ai_rag_sources
+             WHERE workspace_id=?
+             ORDER BY id DESC
+             LIMIT 30'
+        );
+        $st->execute([(int) \Tenant::id()]);
+
+        return $st->fetchAll() ?: [];
+    }
+
+    private static function redact(string $text): string
+    {
+        $text = preg_replace('/((?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*)\S+/i', '$1[redacted]', $text) ?? $text;
+
+        return preg_replace('/\b(sk-|xai-|AIza)[A-Za-z0-9_\-]{8,}\b/', '[redacted]', $text) ?? $text;
+    }
+}

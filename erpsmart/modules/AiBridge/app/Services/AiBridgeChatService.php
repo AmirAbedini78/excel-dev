@@ -56,7 +56,28 @@ class AiBridgeChatService
             'mcp_default' => (string) config('aibridge.mcp_default', 'off'),
             'mutations' => 'forbidden_on_bridge',
             'contract' => CapabilityCatalog::CONTRACT_VERSION,
+            'engine' => $this->engineDisplay(),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function engineDisplay(): array
+    {
+        if (! $this->root->available()) {
+            return ['provider' => '', 'model' => '', 'models' => [], 'secrets' => 'hidden'];
+        }
+        try {
+            $actor = $this->actor ?? \Modules\AiBridge\Support\ShellCompanyScope::actor() ?? $this->singleMappedActor();
+            if ($actor === null) {
+                return ['provider' => '', 'model' => '', 'models' => [], 'secrets' => 'hidden'];
+            }
+
+            return $this->root->scoped($actor, static fn (): array => \Modules\AiBridge\Support\AssistantPlaneReader::engine() + ['mutation' => false]);
+        } catch (Throwable) {
+            return ['provider' => '', 'model' => '', 'models' => [], 'secrets' => 'hidden'];
+        }
     }
 
     /**
@@ -89,6 +110,19 @@ class AiBridgeChatService
         $connection = $this->connection();
         $tools = $this->tools();
         $toolResult = null;
+
+        if (preg_match('/ثبت قطعی|ثبت سند|اجرا کن|execute|post voucher|پرداخت نقد|تغییر موجودی/u', $message)) {
+            return [
+                'ok' => true,
+                'reply' => 'این دستور داده کسب‌وکار را عوض می‌کند. دستیار فقط پیشنهاد می‌سازد؛ تأیید پیشنهاد اجرا نیست و ثبت از این صفحه انجام نمی‌شود.',
+                'tools' => $tools,
+                'connection' => $connection,
+                'tool_result' => ['ok' => false, 'error' => 'proposal_required', 'llm_round' => false],
+                'mutation' => false,
+                'llm_round' => false,
+                'proposal_required' => true,
+            ];
+        }
 
         if ($message === '' || preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
             $reply = $this->greeting($connection, $tools);
@@ -471,5 +505,33 @@ class AiBridgeChatService
     private function secretPresent(string $key): bool
     {
         return trim((string) env($key, '')) !== '';
+    }
+
+    /**
+     * Display-only mapping when the session has no remembered company and the user has one usable binding.
+     *
+     * @return array{erpsmart_user_id:int,workspace_id:int,company_id:int}|null
+     */
+    private function singleMappedActor(): ?array
+    {
+        $userId = (int) (auth()->id() ?? 0);
+        if ($userId < 1) {
+            return null;
+        }
+        $usable = [];
+        foreach ($this->root->bindings($userId) as $row) {
+            if (! empty($row['usable'])) {
+                $usable[] = $row;
+            }
+        }
+        if (count($usable) !== 1) {
+            return null;
+        }
+
+        return [
+            'erpsmart_user_id' => $userId,
+            'workspace_id' => (int) $usable[0]['workspace_id'],
+            'company_id' => (int) $usable[0]['company_id'],
+        ];
     }
 }

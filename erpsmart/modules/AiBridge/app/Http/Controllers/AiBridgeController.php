@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\AiBridge\Database\State\EnsureAiBridgeBuilderDefinitionIsPresent;
+use Modules\AiBridge\Support\AssistantPlaneReader;
 use Modules\AiBridge\Services\AiBridgeChatService;
 use Modules\AiBridge\Services\CapabilityCatalog;
 use Modules\AiBridge\Services\RootAppGateway;
@@ -37,6 +38,47 @@ class AiBridgeController extends Controller
     public function catalog(CapabilityCatalog $catalog): JsonResponse
     {
         return response()->json(['ok' => true] + $catalog->payload());
+    }
+
+    public function assistantPlane(Request $request, RootAppGateway $root): JsonResponse
+    {
+        return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::overview());
+    }
+
+    public function assistantConversation(Request $request, RootAppGateway $root, int $id): JsonResponse
+    {
+        return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::conversation($id));
+    }
+
+    public function assistantJob(Request $request, RootAppGateway $root, int $id): JsonResponse
+    {
+        return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::job($id));
+    }
+
+    /**
+     * @param  callable(): array<string, mixed>  $reader
+     */
+    private function assistantRead(Request $request, RootAppGateway $root, callable $reader): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+            if ($request->filled('workspace_id') && $request->filled('company_id')) {
+                $actor = $this->actor($request, 'ai.use');
+            } else {
+                $actor = \Modules\AiBridge\Support\ShellCompanyScope::actor();
+                if ($actor === null) {
+                    $actor = $this->actor($request, 'ai.use');
+                }
+            }
+
+            return response()->json($root->scoped($actor, static fn (): array => $reader()));
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
     }
 
     public function masterDataSearch(Request $request, RootAppGateway $root): JsonResponse
@@ -493,7 +535,7 @@ class AiBridgeController extends Controller
     {
         $code = $e->getMessage();
         $status = match ($code) {
-            'proposal_not_scoped', 'proposal_not_found' => 404,
+            'proposal_not_scoped', 'proposal_not_found', 'conversation_not_found', 'job_not_found' => 404,
             'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied' => 403,
             'scope_required', 'idempotency_required', 'version_required' => 422,
             'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,

@@ -16,6 +16,13 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::put('/connection', [AiBridgeController::class, 'updateConnection'])->name('aibridge.api.connection.update');
     Route::post('/chat', [AiBridgeController::class, 'chat'])->name('aibridge.api.chat');
     Route::get('/catalog', [AiBridgeController::class, 'catalog'])->name('aibridge.api.catalog');
+    Route::get('/assistant/plane', [AiBridgeController::class, 'assistantPlane'])->name('aibridge.api.assistant_plane');
+    Route::get('/assistant/conversations/{id}', [AiBridgeController::class, 'assistantConversation'])
+        ->whereNumber('id')
+        ->name('aibridge.api.assistant_conversation');
+    Route::get('/assistant/jobs/{id}', [AiBridgeController::class, 'assistantJob'])
+        ->whereNumber('id')
+        ->name('aibridge.api.assistant_job');
     Route::get('/master-data/search', [AiBridgeController::class, 'masterDataSearch'])->name('aibridge.api.master_data_search');
     Route::get('/proposals/inbox', [AiBridgeController::class, 'proposalsInbox'])->name('aibridge.api.proposals_inbox');
     Route::get('/operations/proposals/{id}', [AiBridgeController::class, 'proposalDetail'])
