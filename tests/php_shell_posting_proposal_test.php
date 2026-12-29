@@ -35,7 +35,7 @@ function sp_expect(string $needle, callable $fn): void
 }
 
 $tag = 'SPTEST'.strtoupper(bin2hex(random_bytes(3)));
-$ids = ['company' => 0, 'checker' => 0, 'viewer' => 0, 'role' => 0, 'docs' => []];
+$ids = ['company' => 0, 'checker' => 0, 'viewer' => 0, 'role' => 0, 'docs' => [], 'production' => null];
 
 $cleanup = static function () use ($pdo, &$ids, $tag): void {
     $cid = (int) $ids['company'];
@@ -63,6 +63,9 @@ $cleanup = static function () use ($pdo, &$ids, $tag): void {
     if ($ids['role']) {
         $pdo->exec('DELETE FROM workspace_role_permissions WHERE role_id='.(int) $ids['role']);
         $pdo->exec('DELETE FROM workspace_roles WHERE id='.(int) $ids['role']);
+    }
+    if ($ids['production'] !== null) {
+        $pdo->exec('UPDATE workspace_modules SET enabled='.(int) $ids['production'].' WHERE workspace_id=1 AND module_key=\'production\'');
     }
 };
 
@@ -179,6 +182,13 @@ try {
         'shell_p2p_approve_order' => ['PurchaseMatchingDomain', 'approveOrder'],
         'shell_p2p_submit_bill' => ['PurchaseMatchingDomain', 'submit'],
         'shell_p2p_approve_bill' => ['PurchaseMatchingDomain', 'approve'],
+        'shell_mf_approve_order' => ['ManufacturingExecutionDomain', 'approveOrder'],
+        'shell_mf_release_order' => ['ManufacturingExecutionDomain', 'releaseOrder'],
+        'shell_mf_issue_materials' => ['ManufacturingExecutionDomain', 'issueMaterials'],
+        'shell_mf_record_qc' => ['ManufacturingExecutionDomain', 'recordQc'],
+        'shell_mf_record_scrap' => ['ManufacturingExecutionDomain', 'recordScrap'],
+        'shell_mf_receive_fg' => ['ManufacturingExecutionDomain', 'receiveFinishedGoods'],
+        'shell_mf_close_order' => ['ManufacturingExecutionDomain', 'closeOrder'],
     ];
     foreach (ShellProposalWorkflow::SHELL_EXECUTE_TOOLS as $tool) {
         if ($tool === 'propose_master_data_operation') {
@@ -307,6 +317,132 @@ try {
     }
     if ($cashMoves() !== 0) {
         sp_fail('P2P match moved cash');
+    }
+
+    $ids['production'] = (int) $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='production'")->fetchColumn();
+    $pdo->exec("UPDATE workspace_modules SET enabled=1 WHERE workspace_id=1 AND module_key='production'");
+    $pdo->prepare("INSERT INTO acc_items (workspace_id,company_id,code,name,item_type,purchase_price_1,active,created_at,updated_at) VALUES (1,?,'SKU-A',?,'goods',0,1,NOW(),NOW())")->execute([$cid, $tag.' جزء الف']);
+    $compA = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO acc_items (workspace_id,company_id,code,name,item_type,purchase_price_1,active,created_at,updated_at) VALUES (1,?,'SKU-B',?,'goods',0,1,NOW(),NOW())")->execute([$cid, $tag.' جزء ب']);
+    $compB = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO acc_items (workspace_id,company_id,code,name,item_type,purchase_price_1,active,created_at,updated_at) VALUES (1,?,'SKU-FG',?,'goods',0,1,NOW(),NOW())")->execute([$cid, $tag.' ساخته']);
+    $fgItem = (int) $pdo->lastInsertId();
+    InProcessKernel::useScope($maker);
+    $compDoc = ShellFormDomain::save('draft', 'purchase', 1, $cid, 1, [
+        'party_id' => $party, 'document_date' => date('Y-m-d'), 'doc_type' => 'purchase_invoice_goods',
+        'lines' => [
+            ['item_id' => $compA, 'quantity' => 2, 'unit_price' => 100, 'discount_amount' => 0],
+            ['item_id' => $compB, 'quantity' => 2, 'unit_price' => 100, 'discount_amount' => 0],
+        ],
+    ], null, 'sptest-mf-po-'.strtolower($tag));
+    $compReceipt = ShellFormDomain::action('posting.propose', 'shell_inventory_receipt', 1, $cid, 1, $compDoc, ['warehouse_id' => $warehouse])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $compReceipt, 1, 'sptest-mf-rcpt-ap');
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $compReceipt, 2, 'sptest-mf-rcpt-ex');
+    InProcessKernel::useScope($maker);
+    $bom = ShellFormDomain::save('draft', 'bom', 1, $cid, 1, [
+        'code' => 'BOM-'.substr($tag, -6), 'output_item_id' => $fgItem, 'output_qty' => 1,
+        'lines' => [
+            ['component_item_id' => $compA, 'quantity_per' => 1, 'scrap_percent' => 0],
+            ['component_item_id' => $compB, 'quantity_per' => 1, 'scrap_percent' => 0],
+        ],
+    ], null, 'sptest-mf-bom-'.strtolower($tag));
+    sp_expect('production_bom_maker_checker_violation', static fn () => ShellFormDomain::action('bom.approve', 'erp_production_boms', 1, $cid, 1, $bom, []));
+    InProcessKernel::useScope($checker);
+    ShellFormDomain::action('bom.approve', 'erp_production_boms', 1, $cid, $ids['checker'], $bom, []);
+    InProcessKernel::useScope($maker);
+    if ($pdo->query("SELECT status FROM erp_production_boms WHERE id=$bom")->fetchColumn() !== 'approved') {
+        sp_fail('BOM approve did not use ProductionDomain');
+    }
+    $order = ShellFormDomain::save('draft', 'mf_order', 1, $cid, 1, [
+        'bom_id' => $bom, 'raw_warehouse_id' => $warehouse, 'fg_warehouse_id' => $warehouse, 'planned_qty' => 1, 'notes' => $tag,
+    ], null, 'sptest-mf-ord-'.strtolower($tag));
+    $mfStatus = static fn (): string => (string) $pdo->query("SELECT status FROM erp_mf_production_orders WHERE id=$order")->fetchColumn();
+    $run = static function (string $tool, int $record, array $input, string $approveKey, string $execKey, ?array $actor = null) use ($pdo, $maker, $checker, $cid): array {
+        InProcessKernel::useScope($maker);
+        $proposal = ShellFormDomain::action('posting.propose', $tool, 1, $cid, 1, $record, $input)['id'];
+        ShellProposalWorkflow::transition($pdo, $checker, 'approve', $proposal, 1, $approveKey);
+        $who = $actor ?? $checker;
+
+        return ShellProposalWorkflow::transition($pdo, $who, 'execute', $proposal, 2, $execKey) + ['proposal' => $proposal];
+    };
+    InProcessKernel::useScope($maker);
+    $approveProposal = ShellFormDomain::action('posting.propose', 'shell_mf_approve_order', 1, $cid, 1, $order, [])['id'];
+    if ($mfStatus() !== 'draft') {
+        sp_fail('MF approve proposal changed the order');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $approveProposal, 1, 'sptest-mf-appr-ok');
+    if ($mfStatus() !== 'draft') {
+        sp_fail('approval alone approved the production order');
+    }
+    $approveExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $approveProposal, 2, 'sptest-mf-appr-ex');
+    $approveReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $approveProposal, 2, 'sptest-mf-appr-ex');
+    if (($approveExec['executed'] ?? false) !== true || ($approveReplay['replay'] ?? false) !== true || $mfStatus() !== 'approved') {
+        sp_fail('MF order approval did not execute once');
+    }
+    $reserved = static fn (): int => $count("SELECT COUNT(*) FROM acc_inventory_reservations WHERE company_id=$cid");
+    InProcessKernel::useScope($maker);
+    $releaseProposal = ShellFormDomain::action('posting.propose', 'shell_mf_release_order', 1, $cid, 1, $order, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $releaseProposal, 1, 'sptest-mf-rel-ap');
+    if ($mfStatus() !== 'approved' || $reserved() !== 0) {
+        sp_fail('approval alone released the production order');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $releaseProposal, 2, 'sptest-mf-rel-ex');
+    if ($mfStatus() !== 'released' || $reserved() < 1) {
+        sp_fail('MF release did not reserve components');
+    }
+    $outMoves = static fn (): int => $count("SELECT COUNT(*) FROM acc_stock_movements WHERE company_id=$cid AND direction='out'");
+    InProcessKernel::useScope($maker);
+    $issueProposal = ShellFormDomain::action('posting.propose', 'shell_mf_issue_materials', 1, $cid, 1, $order, [])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $issueProposal, 1, 'sptest-mf-iss-ap');
+    if ($outMoves() !== 0 || $mfStatus() !== 'released') {
+        sp_fail('approval alone issued production materials');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $issueProposal, 2, 'sptest-mf-iss-vw'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $issueProposal, 2, 'sptest-mf-iss-xo'));
+    $issueExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $issueProposal, 2, 'sptest-mf-iss-ex');
+    $issueReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $issueProposal, 2, 'sptest-mf-iss-ex');
+    if (($issueExec['executed'] ?? false) !== true || ($issueReplay['replay'] ?? false) !== true || $outMoves() !== 2 || $mfStatus() !== 'in_progress') {
+        sp_fail('MF material issue did not execute once');
+    }
+    $qcCount = static fn (): int => $count("SELECT COUNT(*) FROM erp_mf_qc_events WHERE company_id=$cid");
+    InProcessKernel::useScope($maker);
+    $qcProposal = ShellFormDomain::action('posting.propose', 'shell_mf_record_qc', 1, $cid, 1, $order, ['decision' => 'accept', 'quantity' => 1])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $qcProposal, 1, 'sptest-mf-qc-appr');
+    if ($qcCount() !== 0) {
+        sp_fail('approval alone recorded QC');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $qcProposal, 2, 'sptest-mf-qc-exec');
+    if ($qcCount() !== 1 || $mfStatus() !== 'qc') {
+        sp_fail('MF QC did not execute');
+    }
+    InProcessKernel::useScope($maker);
+    $scrapProposal = ShellFormDomain::action('posting.propose', 'shell_mf_record_scrap', 1, $cid, 1, $order, ['quantity' => 0.1, 'reason' => $tag])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $scrapProposal, 1, 'sptest-mf-scp-ap');
+    if ((int) $pdo->query("SELECT COUNT(*) FROM erp_mf_scrap_events WHERE company_id=$cid")->fetchColumn() !== 0) {
+        sp_fail('approval alone recorded scrap');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $scrapProposal, 2, 'sptest-mf-scp-ex');
+    if ((int) $pdo->query("SELECT COUNT(*) FROM erp_mf_scrap_events WHERE company_id=$cid")->fetchColumn() !== 1) {
+        sp_fail('MF scrap did not execute');
+    }
+    $fgIn = static fn (): float => (float) $pdo->query("SELECT COALESCE(SUM(quantity),0) FROM acc_stock_movements WHERE company_id=$cid AND item_id=$fgItem AND direction='in'")->fetchColumn();
+    InProcessKernel::useScope($maker);
+    $fgProposal = ShellFormDomain::action('posting.propose', 'shell_mf_receive_fg', 1, $cid, 1, $order, ['quantity' => 1])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $fgProposal, 1, 'sptest-mf-fg-appr');
+    if ($fgIn() !== 0.0) {
+        sp_fail('approval alone received finished goods');
+    }
+    $fgExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $fgProposal, 2, 'sptest-mf-fg-exec');
+    $fgReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $fgProposal, 2, 'sptest-mf-fg-exec');
+    if (($fgExec['executed'] ?? false) !== true || ($fgReplay['replay'] ?? false) !== true || $fgIn() !== 1.0 || $mfStatus() !== 'finished') {
+        sp_fail('MF finished-goods receipt did not execute once');
+    }
+    $run('shell_mf_close_order', $order, [], 'sptest-mf-cls-ap', 'sptest-mf-cls-ex');
+    if ($mfStatus() !== 'closed') {
+        sp_fail('MF close did not execute');
+    }
+    if ($cashMoves() !== 0) {
+        sp_fail('manufacturing proposals moved cash');
     }
 
     // Voucher drafts have no posting method and stay blocked.

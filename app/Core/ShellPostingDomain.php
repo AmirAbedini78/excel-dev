@@ -25,6 +25,13 @@ final class ShellPostingDomain
         'shell_p2p_approve_order' => ['acc_purchase_docs', 'تأیید سفارش خرید', ['accounting.purchase.manage'], 'finance', 'p2p_order', false],
         'shell_p2p_submit_bill' => ['acc_purchase_docs', 'ارسال صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_bill', false],
         'shell_p2p_approve_bill' => ['erp_p2p_vendor_bills', 'تأیید صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_match', false],
+        'shell_mf_approve_order' => ['erp_mf_production_orders', 'تأیید دستور تولید', ['production.manage'], 'production', 'mf_order', false],
+        'shell_mf_release_order' => ['erp_mf_production_orders', 'آزادسازی دستور تولید', ['production.manage'], 'production', 'stock_reservation', false],
+        'shell_mf_issue_materials' => ['erp_mf_production_orders', 'صدور مواد تولید', ['production.manage'], 'production', 'stock', false],
+        'shell_mf_record_qc' => ['erp_mf_production_orders', 'ثبت کنترل کیفیت', ['production.manage'], 'production', 'mf_qc', false],
+        'shell_mf_record_scrap' => ['erp_mf_production_orders', 'ثبت ضایعات تولید', ['production.manage'], 'production', 'mf_scrap', false],
+        'shell_mf_receive_fg' => ['erp_mf_production_orders', 'رسید کالای ساخته‌شده', ['production.manage'], 'production', 'stock', false],
+        'shell_mf_close_order' => ['erp_mf_production_orders', 'بستن دستور تولید', ['production.manage'], 'production', 'mf_order', false],
     ];
 
     private static array $stockLocks = [];
@@ -45,7 +52,7 @@ final class ShellPostingDomain
         $cid = (int) $proposal['company_id'];
         $row = self::record(self::OPERATIONS[$tool][0], $wid, $cid, (int) ($args['record_id'] ?? 0));
 
-        return self::completed($tool, $wid, $cid, $row) !== null;
+        return self::completed($tool, $wid, $cid, $row, (array) ($args['data'] ?? [])) !== null;
     }
 
     public static function has(string $tool): bool
@@ -94,12 +101,15 @@ final class ShellPostingDomain
                 if ($tool === 'shell_p2p_submit_bill' && ($prev['data']['invoice_no'] ?? '') !== $data['invoice_no']) {
                     continue;
                 }
+                if (in_array($tool, ['shell_mf_record_qc', 'shell_mf_record_scrap'], true) && self::canonical($prev['data'] ?? []) !== self::canonical($data)) {
+                    continue;
+                }
                 if (($prev['fingerprint'] ?? '') === $args['fingerprint'] && self::canonical($prev['data'] ?? []) === self::canonical($data)) {
                     return (int) $open['id'];
                 }
                 throw new RuntimeException('برای این رکورد پیشنهاد باز دیگری (#'.(int) $open['id'].') وجود دارد.');
             }
-            $number = $row['document_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? $row['supplier_invoice_no'] ?? ($data['check_no'] ?? $data['invoice_no'] ?? '#'.$id);
+            $number = $row['document_no'] ?? $row['order_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? $row['supplier_invoice_no'] ?? ($data['check_no'] ?? $data['invoice_no'] ?? '#'.$id);
             $db->prepare("INSERT INTO ai_action_proposals (workspace_id,company_id,job_id,tool_name,idempotency_key,arguments_json,summary,risk_level,requires_approval,status,proposed_at,row_version)
                 VALUES (?,?,0,?,?,?,?,'high',1,'proposed',NOW(),1)")
                 ->execute([$wid, $cid, $tool, 'shell-post-'.bin2hex(random_bytes(16)), json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), mb_substr($label.' — '.$number, 0, 500)]);
@@ -148,7 +158,7 @@ final class ShellPostingDomain
         }
         $key = hash('sha256', 'shell-post:'.$wid.':'.$cid.':'.(int) $proposal['id'].':'.$tool.':'.$id);
 
-        if ($resuming && ($done = self::completed($tool, $wid, $cid, $row))) {
+        if ($resuming && ($done = self::completed($tool, $wid, $cid, $row, $data))) {
             $out = $done;
         } else {
             self::assertEligible($tool, $wid, $cid, $row);
@@ -172,6 +182,13 @@ final class ShellPostingDomain
                 'shell_p2p_approve_order' => self::approveP2pOrder($wid, $cid, $uid, $id),
                 'shell_p2p_submit_bill' => PurchaseMatchingDomain::submit($wid, $cid, $uid, $id, (string) $data['invoice_no'], (string) $data['invoice_date'], (array) $data['lines']),
                 'shell_p2p_approve_bill' => PurchaseMatchingDomain::approve($wid, $cid, $uid, $id) + ['bill_id' => $id],
+                'shell_mf_approve_order' => ManufacturingExecutionDomain::approveOrder($wid, $cid, $uid, $id),
+                'shell_mf_release_order' => ManufacturingExecutionDomain::releaseOrder($wid, $cid, $uid, $id, $key),
+                'shell_mf_issue_materials' => ManufacturingExecutionDomain::issueMaterials($wid, $cid, $uid, $id, (array) $data['lines'], $key),
+                'shell_mf_record_qc' => ManufacturingExecutionDomain::recordQc($wid, $cid, $uid, $id, (string) $data['decision'], $data['quantity'], (string) ($data['reason'] ?? '')),
+                'shell_mf_record_scrap' => ManufacturingExecutionDomain::recordScrap($wid, $cid, $uid, $id, $data),
+                'shell_mf_receive_fg' => ManufacturingExecutionDomain::receiveFinishedGoods($wid, $cid, $uid, $id, $data['quantity'], $key),
+                'shell_mf_close_order' => ManufacturingExecutionDomain::closeOrder($wid, $cid, $uid, $id),
             };
         }
 
@@ -183,6 +200,7 @@ final class ShellPostingDomain
             'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice', 'shell_p2p_approve_order' => ['purchase-docs', $id],
             'shell_p2p_submit_bill' => ['vendor-bills', (int) ($out['id'] ?? 0)],
             'shell_p2p_approve_bill' => ['purchase-docs', (int) ($out['id'] ?? 0)],
+            'shell_mf_approve_order', 'shell_mf_release_order', 'shell_mf_issue_materials', 'shell_mf_record_qc', 'shell_mf_record_scrap', 'shell_mf_receive_fg', 'shell_mf_close_order' => ['mf-production-orders', $id],
             default => ['sales-docs', $id],
         };
 
@@ -251,7 +269,7 @@ final class ShellPostingDomain
         });
     }
 
-    private static function completed(string $tool, int $wid, int $cid, array $row): ?array
+    private static function completed(string $tool, int $wid, int $cid, array $row, array $data = []): ?array
     {
         $id = (int) $row['id'];
         $status = (string) ($row['workflow_status'] ?? $row['status'] ?? '');
@@ -279,6 +297,33 @@ final class ShellPostingDomain
             case 'shell_p2p_approve_bill':
                 return $status === 'matched' && (int) ($row['canonical_doc_id'] ?? 0) > 0
                     ? ['id' => (int) $row['canonical_doc_id'], 'bill_id' => $id, 'existing' => true] : null;
+            case 'shell_mf_approve_order':
+                return in_array($status, ['approved', 'released', 'in_progress', 'qc', 'finished', 'closed'], true)
+                    ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+            case 'shell_mf_release_order':
+                return in_array($status, ['released', 'in_progress', 'qc', 'finished', 'closed'], true)
+                    ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+            case 'shell_mf_issue_materials':
+                return self::mfIssueRemaining($wid, $cid, $id) === []
+                    ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+            case 'shell_mf_receive_fg':
+                $want = (string) ($data['quantity'] ?? '');
+                return $want !== '' && (float) ($row['received_fg_qty'] ?? 0) + 0.00001 >= (float) $want
+                    ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+            case 'shell_mf_close_order':
+                return $status === 'closed' ? ['id' => $id, 'status' => 'closed', 'existing' => true] : null;
+            case 'shell_mf_record_qc':
+                $st = pdo()->prepare('SELECT id FROM erp_mf_qc_events WHERE workspace_id=? AND company_id=? AND production_order_id=? AND decision=? AND quantity=? ORDER BY id DESC LIMIT 1');
+                $st->execute([$wid, $cid, $id, (string) ($data['decision'] ?? ''), (string) ($data['quantity'] ?? '')]);
+                $qc = (int) $st->fetchColumn();
+
+                return $qc ? ['ok' => true, 'qc_id' => $qc, 'existing' => true] : null;
+            case 'shell_mf_record_scrap':
+                $st = pdo()->prepare('SELECT id FROM erp_mf_scrap_events WHERE workspace_id=? AND company_id=? AND production_order_id=? AND quantity=? AND reason=? ORDER BY id DESC LIMIT 1');
+                $st->execute([$wid, $cid, $id, (string) ($data['quantity'] ?? ''), (string) ($data['reason'] ?? '')]);
+                $scrap = (int) $st->fetchColumn();
+
+                return $scrap ? ['ok' => true, 'scrap_id' => $scrap, 'existing' => true] : null;
         }
 
         return null;
@@ -336,6 +381,13 @@ final class ShellPostingDomain
             'shell_p2p_approve_order' => $type === 'purchase_order_goods' && $status === 'draft',
             'shell_p2p_submit_bill' => $type === 'purchase_order_goods' && in_array($status, ['approved', 'final'], true) && self::p2pInvoiceable($wid, $cid, $id),
             'shell_p2p_approve_bill' => $status === 'pending',
+            'shell_mf_approve_order' => $status === 'draft',
+            'shell_mf_release_order' => $status === 'approved',
+            'shell_mf_issue_materials' => in_array($status, ['released', 'in_progress', 'qc'], true) && self::mfIssueRemaining($wid, $cid, $id) !== [],
+            'shell_mf_record_qc' => in_array($status, ['released', 'in_progress', 'qc'], true),
+            'shell_mf_record_scrap' => !in_array($status, ['draft', 'approved', 'closed'], true),
+            'shell_mf_receive_fg' => in_array($status, ['qc', 'in_progress', 'finished'], true) && (float) ($row['accepted_qc_qty'] ?? 0) > (float) ($row['received_fg_qty'] ?? 0),
+            'shell_mf_close_order' => in_array($status, ['finished', 'qc'], true),
         };
         if (!$ok) {
             throw new RuntimeException('وضعیت یا نوع این رکورد برای «'.self::OPERATIONS[$tool][1].'» مجاز نیست.');
@@ -406,6 +458,30 @@ final class ShellPostingDomain
                 }
 
                 return ['invoice_no' => $invoiceNo, 'invoice_date' => $invoiceDate, 'lines' => $lines];
+            case 'shell_mf_issue_materials':
+                $lines = self::mfIssueRemaining($wid, $cid, $id);
+                if (!$lines) {
+                    throw new RuntimeException('مقدار باقیمانده‌ای برای صدور مواد وجود ندارد.');
+                }
+
+                return ['lines' => $lines];
+            case 'shell_mf_record_qc':
+                $decision = $S::choice($in['decision'] ?? '', ['accept', 'reject'], 'accept', 'تصمیم کیفیت');
+                $quantity = number_format($S::number($in['quantity'] ?? 0, 0.0001, null, 'مقدار'), 4, '.', '');
+                $reason = $S::text($in['reason'] ?? '', 500, $decision === 'reject', 'دلیل رد');
+
+                return ['decision' => $decision, 'quantity' => $quantity, 'reason' => $reason];
+            case 'shell_mf_record_scrap':
+                $quantity = number_format($S::number($in['quantity'] ?? 0, 0.0001, null, 'مقدار'), 4, '.', '');
+                $reason = $S::text($in['reason'] ?? '', 500, true, 'دلیل ضایعات');
+                $component = $S::ref('acc_items', $in['component_item_id'] ?? 0, $wid, $cid, false, 'جزء');
+
+                return ['quantity' => $quantity, 'reason' => $reason, 'component_item_id' => $component];
+            case 'shell_mf_receive_fg':
+                $open = max(0, (float) ($row['accepted_qc_qty'] ?? 0) - (float) ($row['received_fg_qty'] ?? 0));
+                $quantity = number_format($S::number(($in['quantity'] ?? '') !== '' ? $in['quantity'] : $open, 0.0001, $open, 'مقدار'), 4, '.', '');
+
+                return ['quantity' => $quantity];
             case 'shell_create_check':
                 $data = [
                     'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),
@@ -425,6 +501,22 @@ final class ShellPostingDomain
         }
 
         return [];
+    }
+
+    /** @return list<array{snapshot_line_id:int,quantity:string}> */
+    private static function mfIssueRemaining(int $wid, int $cid, int $orderId): array
+    {
+        $st = pdo()->prepare('SELECT id, required_qty, issued_qty FROM erp_mf_order_bom_snapshot WHERE workspace_id=? AND company_id=? AND production_order_id=? ORDER BY line_no');
+        $st->execute([$wid, $cid, $orderId]);
+        $lines = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $line) {
+            $open = (float) $line['required_qty'] - (float) $line['issued_qty'];
+            if ($open > 0.00005) {
+                $lines[] = ['snapshot_line_id' => (int) $line['id'], 'quantity' => number_format($open, 4, '.', '')];
+            }
+        }
+
+        return $lines;
     }
 
     private static function record(string $table, int $wid, int $cid, int $id, bool $lock = false): array
@@ -447,7 +539,7 @@ final class ShellPostingDomain
             'erp_ar_receipts' => ['receipt_no', 'receipt_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
             'erp_ap_payments' => ['payment_no', 'payment_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
             'erp_p2p_vendor_bills' => ['purchase_order_id', 'supplier_id', 'supplier_invoice_no', 'invoice_date', 'payload_hash', 'total_amount', 'submitted_by'],
-            'erp_mf_production_orders' => ['order_no', 'bom_id', 'planned_qty', 'raw_warehouse_id', 'fg_warehouse_id', 'output_item_id', 'created_by'],
+            'erp_mf_production_orders' => ['order_no', 'bom_id', 'planned_qty', 'raw_warehouse_id', 'fg_warehouse_id', 'output_item_id', 'received_fg_qty', 'accepted_qc_qty', 'rejected_qc_qty', 'scrap_qty', 'created_by'],
             default => ['id', 'name'],
         };
         $payload = [];

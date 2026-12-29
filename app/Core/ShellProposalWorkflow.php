@@ -23,6 +23,13 @@ final class ShellProposalWorkflow
         'shell_p2p_approve_order',
         'shell_p2p_submit_bill',
         'shell_p2p_approve_bill',
+        'shell_mf_approve_order',
+        'shell_mf_release_order',
+        'shell_mf_issue_materials',
+        'shell_mf_record_qc',
+        'shell_mf_record_scrap',
+        'shell_mf_receive_fg',
+        'shell_mf_close_order',
     ];
 
     /** Permissions required to execute a tool. */

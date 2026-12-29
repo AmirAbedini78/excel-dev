@@ -575,6 +575,24 @@ abstract class SorReadResource extends Resource implements Exportable
             }
         } elseif ($table === 'erp_p2p_vendor_bills' && $when('pending')) {
             $actions[] = $propose('shell_p2p_approve_bill');
+        } elseif ($table === 'erp_mf_production_orders') {
+            $actions[] = (! $record || $status === 'draft') ? $propose('shell_mf_approve_order') : null;
+            $actions[] = (! $record || $status === 'approved') ? $propose('shell_mf_release_order') : null;
+            $actions[] = (! $record || in_array($status, ['released', 'in_progress', 'qc'], true)) ? $propose('shell_mf_issue_materials') : null;
+            $actions[] = (! $record || in_array($status, ['released', 'in_progress', 'qc'], true)) ? $propose('shell_mf_record_qc', [
+                'decision' => ['choice', 'تصمیم', ['required' => true, 'options' => ['accept' => 'پذیرش', 'reject' => 'رد']]],
+                'quantity' => ['number', 'مقدار', ['required' => true]],
+                'reason' => ['text', 'دلیل', ['max' => 500]],
+            ]) : null;
+            $actions[] = (! $record || ! in_array($status, ['draft', 'approved', 'closed', null, ''], true)) ? $propose('shell_mf_record_scrap', [
+                'quantity' => ['number', 'مقدار', ['required' => true]],
+                'reason' => ['text', 'دلیل', ['required' => true, 'max' => 500]],
+                'component_item_id' => ['ref', 'جزء', ['table' => 'acc_items']],
+            ]) : null;
+            $actions[] = (! $record || in_array($status, ['qc', 'in_progress', 'finished'], true)) ? $propose('shell_mf_receive_fg', [
+                'quantity' => ['number', 'مقدار', ['help' => 'خالی = مقدار پذیرفته‌شده دریافت‌نشده']],
+            ]) : null;
+            $actions[] = (! $record || in_array($status, ['finished', 'qc'], true)) ? $propose('shell_mf_close_order') : null;
         } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
             $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
         } elseif ($table === 'erp_ap_payments' && $when('draft', 'approved')) {
