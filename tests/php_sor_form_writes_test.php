@@ -143,6 +143,43 @@ try {
     fw_check($status === 403, "sales update returned $status");
     fw_check($ledger() === $before, 'draft creation touched GL or cash');
 
+    [$status, $supplierBody] = $api($admin, 'POST', '/parties', ['code' => $tag.'S', 'name' => "$tag supplier", 'party_type' => 'supplier', 'idempotency_key' => "$tag-sup"]);
+    fw_check($status < 300 && ! empty($supplierBody['id']), 'supplier create failed: '.json_encode($supplierBody, JSON_UNESCAPED_UNICODE));
+    $supplierId = (int) $supplierBody['id'];
+    [$status, $poBody] = $api($admin, 'POST', '/purchase-docs', [
+        'party_id' => $supplierId, 'document_date' => date('Y-m-d'), 'doc_type' => 'purchase_order_goods',
+        'notes' => $tag, 'lines' => [['item_id' => $itemId, 'quantity' => 1, 'unit_price' => 500]],
+        'idempotency_key' => "$tag-po",
+    ]);
+    fw_check($status < 300 && ! empty($poBody['id']), 'purchase order draft failed: '.json_encode($poBody, JSON_UNESCAPED_UNICODE));
+    $poId = (int) $poBody['id'];
+    [$status, $caseBody] = $api($admin, 'POST', '/trade-cases', [
+        'purchase_doc_id' => $poId, 'incoterm' => 'FOB', 'currency_code' => 'IRR', 'fx_rate_to_irr' => 1,
+        'notes' => $tag, 'idempotency_key' => "$tag-case",
+    ]);
+    fw_check($status < 300 && ! empty($caseBody['id']), 'trade case create failed: '.json_encode($caseBody, JSON_UNESCAPED_UNICODE));
+    $caseId = (int) $caseBody['id'];
+    [$status, $shipBody] = $api($admin, 'POST', '/trade-shipments', [
+        'trade_case_id' => $caseId, 'shipment_no' => $tag, 'mode' => 'sea', 'status' => 'planned',
+        'idempotency_key' => "$tag-shp",
+    ]);
+    fw_check($status < 300 && ! empty($shipBody['id']), 'trade shipment create failed: '.json_encode($shipBody, JSON_UNESCAPED_UNICODE));
+    $shipId = (int) $shipBody['id'];
+    [$status] = $api($admin, 'PUT', "/trade-shipments/$shipId", ['status' => 'booked']);
+    fw_check($status === 403, "trade shipment update returned $status");
+    [$status, $costBody] = $api($admin, 'POST', '/trade-costs', [
+        'trade_case_id' => $caseId, 'shipment_id' => $shipId, 'cost_type' => 'freight', 'basis' => 'estimated',
+        'amount' => 1000, 'currency_code' => 'IRR', 'fx_rate_to_irr' => 1, 'idempotency_key' => "$tag-cst",
+    ]);
+    fw_check($status < 300 && ! empty($costBody['id']), 'trade cost create failed: '.json_encode($costBody, JSON_UNESCAPED_UNICODE));
+    [$status, $mileBody] = $api($admin, 'POST', '/trade-milestones', [
+        'trade_case_id' => $caseId, 'shipment_id' => $shipId, 'milestone_type' => 'booking',
+        'planned_date' => date('Y-m-d'), 'idempotency_key' => "$tag-mil",
+    ]);
+    fw_check($status < 300 && ! empty($mileBody['id']), 'trade milestone create failed: '.json_encode($mileBody, JSON_UNESCAPED_UNICODE));
+    fw_check($ledger() === $before, 'trade operational writes touched GL or cash');
+    fw_check((int) $one('SELECT COUNT(*) FROM acc_trade_shipments WHERE id=? AND trade_case_id=?', [$shipId, $caseId]) === 1, 'shipment not stored on the trade case');
+
     [$status] = $api($admin, 'POST', '/cash-transactions', ['idempotency_key' => "$tag-cash"]);
     fw_check($status === 403, "read-only cash transaction create returned $status");
 
@@ -192,10 +229,16 @@ try {
 } catch (Throwable $e) {
     $failure = $e->getMessage().' @'.$e->getFile().':'.$e->getLine();
 } finally {
+    $db->prepare('DELETE m FROM acc_trade_milestones m JOIN acc_trade_cases c ON c.id=m.trade_case_id WHERE c.workspace_id=? AND c.notes=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE t FROM acc_trade_costs t JOIN acc_trade_cases c ON c.id=t.trade_case_id WHERE c.workspace_id=? AND c.notes=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE s FROM acc_trade_shipments s JOIN acc_trade_cases c ON c.id=s.trade_case_id WHERE c.workspace_id=? AND c.notes=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE FROM acc_trade_cases WHERE workspace_id=? AND notes=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE l FROM acc_purchase_lines l JOIN acc_purchase_docs d ON d.id=l.purchase_doc_id WHERE d.workspace_id=? AND d.notes=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE FROM acc_purchase_docs WHERE workspace_id=? AND notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE l FROM acc_sales_lines l JOIN acc_sales_docs d ON d.id=l.sales_doc_id WHERE d.workspace_id=? AND d.notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE FROM acc_sales_docs WHERE workspace_id=? AND notes=?')->execute([$wid, $tag]);
     $db->prepare('DELETE FROM acc_items WHERE workspace_id=? AND code=?')->execute([$wid, $tag]);
-    $db->prepare('DELETE FROM acc_parties WHERE workspace_id=? AND code=?')->execute([$wid, $tag]);
+    $db->prepare('DELETE FROM acc_parties WHERE workspace_id=? AND (code=? OR code=?)')->execute([$wid, $tag, $tag.'S']);
     $db->prepare('DELETE FROM shell_form_writes WHERE workspace_id=? AND idempotency_key LIKE ?')->execute([$wid, "$tag-%"]);
     $db->prepare("DELETE FROM audit_logs WHERE workspace_id=? AND id>? AND action LIKE 'shell.%'")->execute([$wid, $auditStart]);
     if (isset($existingProfile) && $existingProfile > 0) {

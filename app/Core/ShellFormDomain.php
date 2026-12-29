@@ -9,7 +9,8 @@ final class ShellFormDomain
         'sales' => 'finance', 'purchase' => 'finance', 'voucher' => 'finance',
         'ar_receipt' => 'finance', 'ap_payment' => 'finance',
         'bom' => 'production', 'plan' => 'production', 'mf_order' => 'production',
-        'trade_case' => 'trade', 'workflow' => 'workflows',
+        'trade_case' => 'trade', 'trade_shipment' => 'trade', 'trade_cost' => 'trade', 'trade_milestone' => 'trade',
+        'workflow' => 'workflows',
         'crm_opportunity' => 'crm', 'crm_activity' => 'crm', 'crm_contact' => 'crm',
         'master_proposal' => 'ai',
     ];

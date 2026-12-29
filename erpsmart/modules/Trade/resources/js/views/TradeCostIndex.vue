@@ -2,7 +2,7 @@
   <SorResourceIndex
     resource-name="trade-costs"
     empty-title="هزینه‌های بازرگانی"
-    empty-description="برای این شرکت رکوردی در هسته اکسل‌دو نیست. ایجاد و ویرایش از این صفحه انجام نمی‌شود."
+    empty-description="هزینه بازرگانی ثبت عملیاتی است و ثبت دفتر ارز یا گمرک را انجام نمی‌دهد."
   />
 </template>
 

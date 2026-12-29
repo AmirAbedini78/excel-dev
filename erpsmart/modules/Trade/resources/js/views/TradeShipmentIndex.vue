@@ -2,7 +2,7 @@
   <SorResourceIndex
     resource-name="trade-shipments"
     empty-title="محموله‌ها"
-    empty-description="برای این شرکت رکوردی در هسته اکسل‌دو نیست. ایجاد و ویرایش از این صفحه انجام نمی‌شود."
+    empty-description="محموله از TradeDomain ساخته می‌شود و دفتر یا صندوق را جابه‌جا نمی‌کند."
   />
 </template>
 

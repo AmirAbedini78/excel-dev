@@ -85,7 +85,7 @@ abstract class SorReadResource extends Resource implements Exportable
 
     public static function form(): ?array
     {
-        if (static::$reportOnly || (static::$parentFilterColumn !== '' && static::tableName() !== 'erp_pos_cart_lines')) {
+        if (static::$reportOnly) {
             return null;
         }
 

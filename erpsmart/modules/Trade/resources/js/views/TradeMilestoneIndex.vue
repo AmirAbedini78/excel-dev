@@ -2,7 +2,7 @@
   <SorResourceIndex
     resource-name="trade-milestones"
     empty-title="نقاط عطف حمل"
-    empty-description="برای این شرکت رکوردی در هسته اکسل‌دو نیست. ایجاد و ویرایش از این صفحه انجام نمی‌شود."
+    empty-description="نقطه عطف حمل از TradeDomain ثبت می‌شود و دفتر را جابه‌جا نمی‌کند."
   />
 </template>
 

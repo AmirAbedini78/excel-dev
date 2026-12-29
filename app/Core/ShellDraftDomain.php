@@ -15,6 +15,9 @@ final class ShellDraftDomain
         'plan' => 'production.manage',
         'mf_order' => 'production.manage',
         'trade_case' => 'trade.manage',
+        'trade_shipment' => 'trade.manage',
+        'trade_cost' => 'trade.manage',
+        'trade_milestone' => 'trade.manage',
         'workflow' => 'workflow.manage',
         'crm_opportunity' => 'crm.manage',
         'crm_activity' => 'crm.manage',
@@ -43,6 +46,9 @@ final class ShellDraftDomain
                 'plan' => ProductionDomain::createPlan($wid, $cid, $uid, $args),
                 'mf_order' => ManufacturingExecutionDomain::createOrder($wid, $cid, $uid, $args),
                 'trade_case' => TradeDomain::createCase($wid, $cid, $uid, $args),
+                'trade_shipment' => TradeDomain::createShipment($wid, $cid, $uid, $args),
+                'trade_cost' => TradeDomain::addCost($wid, $cid, $uid, $args),
+                'trade_milestone' => TradeDomain::addMilestone($wid, $cid, $uid, $args),
                 'workflow' => WorkflowDomain::createDefinition($wid, $cid, $uid, $args),
                 'crm_opportunity' => CrmDomain::createOpportunity($wid, $cid, $uid, $args),
                 'crm_activity' => CrmDomain::createActivity($wid, $cid, $uid, $args),
@@ -161,6 +167,46 @@ final class ShellDraftDomain
                     'proforma_date' => (string) $S::date($in['proforma_date'] ?? ''),
                     'origin_country' => $S::text($in['origin_country'] ?? '', 120),
                     'destination_country' => $S::text($in['destination_country'] ?? '', 120),
+                    'notes' => $notes(),
+                ];
+            case 'trade_shipment':
+                return [
+                    'trade_case_id' => $S::ref('acc_trade_cases', $in['trade_case_id'] ?? 0, $wid, $cid, true, 'پرونده بازرگانی'),
+                    'shipment_no' => $S::text($in['shipment_no'] ?? '', 120),
+                    'mode' => $S::choice($in['mode'] ?? '', ['sea', 'air', 'road', 'rail', 'courier'], 'sea', 'روش حمل'),
+                    'carrier' => $S::text($in['carrier'] ?? '', 190),
+                    'forwarder' => $S::text($in['forwarder'] ?? '', 190),
+                    'tracking_no' => $S::text($in['tracking_no'] ?? '', 190),
+                    'origin_location' => $S::text($in['origin_location'] ?? '', 190),
+                    'destination_location' => $S::text($in['destination_location'] ?? '', 190),
+                    'etd' => (string) $S::date($in['etd'] ?? '', false, 'ETD'),
+                    'eta' => (string) $S::date($in['eta'] ?? '', false, 'ETA'),
+                    'ata' => (string) $S::date($in['ata'] ?? '', false, 'ATA'),
+                    'status' => $S::choice($in['status'] ?? '', ['planned', 'booked', 'in_transit', 'arrived', 'customs', 'cleared', 'delivered', 'canceled'], 'planned', 'وضعیت حمل'),
+                    'package_count' => (int) $S::number($in['package_count'] ?? 0, 0, null, 'تعداد بسته'),
+                    'gross_weight_kg' => $S::number($in['gross_weight_kg'] ?? 0, 0, null, 'وزن ناخالص'),
+                    'notes' => $notes(),
+                ];
+            case 'trade_cost':
+                return [
+                    'trade_case_id' => $S::ref('acc_trade_cases', $in['trade_case_id'] ?? 0, $wid, $cid, true, 'پرونده بازرگانی'),
+                    'shipment_id' => $S::ref('acc_trade_shipments', $in['shipment_id'] ?? 0, $wid, $cid, false, 'محموله'),
+                    'cost_type' => $S::choice($in['cost_type'] ?? '', ['freight', 'insurance', 'customs_duty', 'import_tax', 'brokerage', 'handling', 'storage', 'inspection', 'bank_fee', 'other'], 'freight', 'نوع هزینه'),
+                    'basis' => $S::choice($in['basis'] ?? '', ['estimated', 'actual'], 'estimated', 'مبنای هزینه'),
+                    'amount' => $S::number($in['amount'] ?? 0, 0.01, null, 'مبلغ'),
+                    'currency_code' => strtoupper($S::text($in['currency_code'] ?? 'IRR', 3, true, 'ارز')),
+                    'fx_rate_to_irr' => $S::number($in['fx_rate_to_irr'] ?? 0, 0, null, 'نرخ تبدیل'),
+                    'reference_no' => $S::text($in['reference_no'] ?? '', 190),
+                    'notes' => $notes(),
+                ];
+            case 'trade_milestone':
+                return [
+                    'trade_case_id' => $S::ref('acc_trade_cases', $in['trade_case_id'] ?? 0, $wid, $cid, true, 'پرونده بازرگانی'),
+                    'shipment_id' => $S::ref('acc_trade_shipments', $in['shipment_id'] ?? 0, $wid, $cid, false, 'محموله'),
+                    'milestone_type' => $S::choice($in['milestone_type'] ?? '', ['booking', 'departed', 'arrived', 'customs_entry', 'customs_assessment', 'customs_paid', 'customs_release', 'warehouse_received'], 'booking', 'نوع نقطه عطف'),
+                    'planned_date' => (string) $S::date($in['planned_date'] ?? '', false, 'تاریخ برنامه'),
+                    'actual_date' => (string) $S::date($in['actual_date'] ?? '', false, 'تاریخ واقعی'),
+                    'reference_no' => $S::text($in['reference_no'] ?? '', 190),
                     'notes' => $notes(),
                 ];
             case 'workflow':

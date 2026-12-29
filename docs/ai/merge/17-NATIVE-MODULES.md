@@ -49,7 +49,7 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | Accounting (افزوده) | `/employees`, `/payroll-runs`, `/payroll-lines`, `/fixed-assets`, `/asset-events`, `/period-closes`, `/tax-submissions` | `AccountingExtendedSchema`؛ payload مالیاتی و شناسه/شبای کارمند پنهان | بسته |
 | Accounting reports | `/costing-reports`, `/bi-reports` | `CostingAccountingDomain`، `BusinessIntelligenceDomain` | بسته |
 | Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain` | ایجاد BOM، برنامه و دستور ساخت؛ تأیید BOM، تأیید/آزادسازی/صدور مواد/کیفیت/ضایعات/عملیات کارگاهی/رسید محصول/بستن دستور فقط پس از پیشنهاد تأییدشده. `acc-boms` و `acc-production-orders` خواندنی می‌مانند |
-| Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده بازرگانی |
+| Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده، محموله، هزینه و نقطه عطف؛ هزینه نرخ تبدیل را از کاربر می‌گیرد و دفتر ارز/گمرک را ثبت نمی‌کند |
 | Workflow | `/workflow-studio`, `/workflow-definitions`, `/workflow-steps`, `/workflow-cases`, `/workflow-events` | `WorkflowDomain` | تعریف، مرحله، فعال‌سازی، پرونده و تصمیم؛ چرخه جدا از پیشنهاد و انتشار Builder |
 | PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | ایجاد و اقدام‌های `CrmDomain` |
 | Purchasing (افزوده) | `/p2p-match`, `/vendor-bill-lines` | `PurchaseMatchingDomain::orders/preview/bills/readPolicy` | سیاست تطبیق از `setCompanyPolicy` ذخیره می‌شود و دفتر/موجودی/صندوق را جابه‌جا نمی‌کند؛ رد، اصلاح، تأیید سفارش، ارسال و تطبیق فقط پس از پیشنهاد تأییدشده اجرا می‌شود. ثبت مالی فاکتور تطبیق‌شده روی `/purchase-docs` با مسیر AP موجود است |
@@ -97,6 +97,9 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 | production-plans | create | `ProductionDomain` |
 | mf-production-orders | create; approve, release, issue, QC, scrap, work-op, FG receipt and close only via approved proposal | `ManufacturingExecutionDomain` |
 | trade-cases | create | `TradeDomain::createCase` |
+| trade-shipments | create | `TradeDomain::createShipment` |
+| trade-costs | create | `TradeDomain::addCost` |
+| trade-milestones | create | `TradeDomain::addMilestone` |
 | workflow-definitions, workflow-cases | create, steps, activate, retire, open case, decide | `WorkflowDomain` |
 | crm-opportunities, crm-activities, crm-party-contacts | create, move stage, complete | `CrmDomain` |
 | ai-proposals | create master-data proposal | `AiToolRegistry::storeProposal` |
@@ -126,7 +129,8 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - acc employees, payroll-runs, acc fixed-assets, period-closes, tax-submissions, cash status, check status, acc-boms, acc-production-orders: حقوق، استهلاک، ارسال مالیات، گردش نقد مستقل و تغییر وضعیت چک نویسنده دامنه در `app/Core` ندارند. `acc_period_closes` نویسنده ریشه ندارد. جداول صنعتی `acc_boms` و `acc_production_orders` به ماژول ساخت نگاشت نشدند؛ نویسنده ریشه آن‌ها `AccountingIndustrialModule::saveBom` و `saveProductionOrder` است و SoR زنده ساخت `erp_production_boms` و `erp_mf_production_orders` می‌ماند، بنابراین در ErpSmart خواندنی هستند. نرخ حقوق و مالیات ساخته نشد. کارکنان و دارایی مجموعه `suite-*` روی جداول `erp_employees` و `erp_fixed_assets` قابل نوشتن‌اند.
 - trial-balance-lines, inventory-positions: گزارش محاسبه‌شده‌اند.
 - portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
-- trade-shipments, trade-costs, trade-milestones و جدول‌های سطر: روی جزئیات والد نمایش داده می‌شوند.
+- جدول‌های سطر سند: روی جزئیات والد نمایش داده می‌شوند و فرم ایجاد ندارند.
+- به‌روزرسانی محموله، هزینه و نقطه عطف بسته است چون `TradeDomain` نویسنده به‌روزرسانی ندارد. `updateClearance` هم در این برش به فرم پوسته وصل نشد. ثبت دفتر FX/گمرک آینده است.
 - ai-conversations, ai-jobs, ai-rag-sources: فراداده دستیار.
 - رویدادهای کسب‌وکار روی `erp_ext_business_events` هستند. `erp_ext_events` دفترچه تاریخچه می‌ماند.
 
@@ -217,6 +221,14 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - `tests/php_sor_form_writes_test.php`, `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`, `tests/php_voucher_domain_extract_test.php`: PASS.
 - `npm run build` در `erpsmart`: موفق.
 - مرورگر با `admin@example.test` و `dir=rtl`: `/p2p-match` سیاست شرکت ۱ را خواند؛ با ماژول تطبیق موقتاً فعال، برداشتن «اجازه فاکتور خدمات دستی» و ذخیره، `allow_service_manual=0` را نوشت. ردیف سیاست آزمایشی پاک شد و ماژول دوباره خاموش شد.
+
+## Verification of the trade shipment, cost and milestone slice
+
+- `tests/php_sor_form_writes_test.php`: PASS. ایجاد محموله، هزینه و نقطه عطف از `/trade-shipments`، `/trade-costs` و `/trade-milestones`؛ به‌روزرسانی محموله ۴۰۳؛ دفتر و صندوق بدون تغییر.
+- `tests/php_shell_posting_proposal_test.php`, `tests/php_native_remaining_domains_test.php`, `tests/php_sor_custom_field_schema_test.php`, `tests/php_shell_scope_proposal_test.php`, `tests/php_voucher_domain_extract_test.php`: PASS.
+- `npm run build` در `erpsmart`: موفق.
+- مرورگر با `admin@example.test` و `dir=rtl`: فرم ایجاد محموله با برچسب فارسی باز شد؛ محموله `BRWTR-SHP` روی پرونده `TRD-20261229-132533-0D93` ساخته شد و جزئیات `/trade-shipments/3` وضعیت برنامه‌ریزی را نشان داد. ریشه از قبل `TradeModule` را به همان متدهای `TradeDomain` وصل کرده است. ردیف‌های آزمایشی پاک شد.
+- نرخ ارز ساخته نشد. هزینه فقط ردیف عملیاتی است و `FOREIGN_TRADE_GL` همچنان `DRAFT_READ_ONLY_FUTURE` می‌ماند.
 
 ## Sidecar
 
