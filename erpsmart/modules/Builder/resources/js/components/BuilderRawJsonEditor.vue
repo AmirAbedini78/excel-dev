@@ -1,10 +1,10 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Raw JSON" />
+      <ICardHeading :text="$t('core::builder.raw_json')" />
       <ICardActions>
-        <IButton basic text="Format JSON" @click="$emit('format')" />
-        <IButton basic text="Apply Raw JSON" @click="$emit('apply')" />
+        <IButton basic :text="$t('core::builder.format_json')" @click="$emit('format')" />
+        <IButton basic :text="$t('core::builder.apply_raw_json')" @click="$emit('apply')" />
       </ICardActions>
     </ICardHeader>
 

@@ -1,20 +1,20 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Approved Candidate Preflight" />
+      <ICardHeading :text="$t('core::builder.approved_preflight')" />
     </ICardHeader>
 
     <ICardBody class="space-y-3">
       <IAlert variant="info">
         <IAlertBody>
-          Preflight only. This checks approval and candidate freshness. It does not publish or write runtime files.
+          {{ $t('core::builder.preflight_only') }}
         </IAlertBody>
       </IAlert>
 
       <IButton
         class="w-full justify-center"
         icon="CheckCircle"
-        text="Check Approved Candidate Preflight"
+        :text="$t('core::builder.check_preflight')"
         :loading="loading"
         @click="$emit('check-preflight')"
       />
@@ -41,7 +41,7 @@
 
         <IAlert v-if="report.blockers?.length" variant="danger">
           <IAlertBody>
-            <div class="mb-1 font-medium">Blockers</div>
+            <div class="mb-1 font-medium">{{ $t('core::builder.blockers') }}</div>
             <ul class="list-disc space-y-1 pl-5">
               <li v-for="blocker in report.blockers" :key="blocker">
                 {{ blocker }}
@@ -52,7 +52,7 @@
 
         <IAlert v-if="report.warnings?.length" variant="warning">
           <IAlertBody>
-            <div class="mb-1 font-medium">Warnings</div>
+            <div class="mb-1 font-medium">{{ $t('core::builder.warnings') }}</div>
             <ul class="list-disc space-y-1 pl-5">
               <li v-for="warning in report.warnings" :key="warning">
                 {{ warning }}
@@ -62,12 +62,12 @@
         </IAlert>
 
         <div>
-          <ITextDark class="font-medium" text="Approval Request" />
+          <ITextDark class="font-medium" :text="$t('core::builder.approval_request')" />
           <pre class="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(report.approval_request) }}</pre>
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Checks" />
+          <ITextDark class="font-medium" :text="$t('core::builder.checks')" />
           <ul class="mt-2 space-y-2 text-sm">
             <li v-for="check in report.checks || []" :key="check.key">
               <span class="font-medium">{{ check.key }}</span>
@@ -78,7 +78,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Forbidden Actions" />
+          <ITextDark class="font-medium" :text="$t('core::builder.forbidden_actions')" />
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li v-for="action in report.forbidden_actions || []" :key="action">
               {{ action }}
@@ -87,7 +87,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Next Allowed Actions" />
+          <ITextDark class="font-medium" :text="$t('core::builder.next_allowed')" />
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li v-for="action in report.next_allowed_actions || []" :key="action">
               {{ action }}
@@ -98,12 +98,16 @@
         <pre class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(report) }}</pre>
       </div>
 
-      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">Not checked yet.</pre>
+      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ $t('core::builder.not_checked_yet') }}</pre>
     </ICardBody>
   </ICard>
 </template>
 
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+
 defineProps({
   report: Object,
   loading: Boolean,
@@ -113,7 +117,7 @@ defineEmits(['check-preflight'])
 
 function formatJson(value) {
   if (!value) {
-    return 'Not checked yet.'
+    return t('core::builder.not_checked_yet')
   }
 
   return JSON.stringify(value, null, 2)

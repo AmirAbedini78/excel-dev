@@ -2,21 +2,21 @@
   <div class="space-y-6">
     <ICard>
       <ICardHeader>
-        <ICardHeading text="Actions" />
+        <ICardHeading :text="$t('core::builder.actions')" />
       </ICardHeader>
 
       <ICardBody class="space-y-3">
         <IButton
           class="w-full justify-center"
           icon="Check"
-          text="Save"
+          :text="$t('core::builder.save')"
           :loading="saving"
           @click="$emit('save')"
         />
         <IButton
           class="w-full justify-center"
           icon="CheckCircle"
-          text="Validate"
+          :text="$t('core::builder.validate')"
           :loading="validating"
           @click="$emit('validate')"
         />
@@ -24,28 +24,28 @@
           class="w-full justify-center"
           variant="primary"
           icon="Eye"
-          text="Preview"
+          :text="$t('core::builder.preview')"
           :loading="previewing"
           @click="$emit('preview')"
         />
         <IButton
           class="w-full justify-center"
           icon="CheckCircle"
-          text="Analyze Publish Readiness"
+          :text="$t('core::builder.analyze_readiness')"
           :loading="readinessAnalyzing"
           @click="$emit('analyze-readiness')"
         />
         <IButton
           class="w-full justify-center"
           icon="DocumentText"
-          text="Generate Publish Dry Run"
+          :text="$t('core::builder.generate_dry_run')"
           :loading="dryRunGenerating"
           @click="$emit('generate-dry-run')"
         />
         <IButton
           class="w-full justify-center"
           icon="DocumentText"
-          text="Create Publish Candidate Snapshot"
+          :text="$t('core::builder.create_candidate')"
           :loading="candidateSnapshotCreating"
           @click="$emit('create-candidate-snapshot')"
         />
@@ -54,12 +54,12 @@
 
     <ICard>
       <ICardHeader>
-        <ICardHeading text="Validation Report" />
+        <ICardHeading :text="$t('core::builder.validation_report')" />
       </ICardHeader>
 
       <ICardBody class="space-y-3">
         <div class="flex items-center justify-between gap-3">
-          <IText text="Last validation" />
+          <IText :text="$t('core::builder.last_validation')" />
           <BuilderStatusBadge :status="validationStatus" />
         </div>
 
@@ -89,12 +89,12 @@
 
     <ICard>
       <ICardHeader>
-        <ICardHeading text="Preview Output" />
+        <ICardHeading :text="$t('core::builder.preview_output')" />
       </ICardHeader>
 
       <ICardBody class="space-y-3">
         <div class="flex items-center justify-between gap-3">
-          <IText text="Last preview" />
+          <IText :text="$t('core::builder.last_preview')" />
           <BuilderStatusBadge :status="previewStatus" />
         </div>
 
@@ -110,18 +110,18 @@
 
     <ICard>
       <ICardHeader>
-        <ICardHeading text="Publish Readiness Analysis" />
+        <ICardHeading :text="$t('core::builder.readiness_analysis')" />
       </ICardHeader>
 
       <ICardBody class="space-y-3">
         <IAlert variant="info">
           <IAlertBody>
-            Analysis only. No runtime files, modules, migrations, tables, or publish actions are performed.
+            {{ $t('core::builder.readiness_only') }}
           </IAlertBody>
         </IAlert>
 
         <div class="flex items-center justify-between gap-3">
-          <IText text="Readiness status" />
+          <IText :text="$t('core::builder.readiness_status')" />
           <BuilderStatusBadge :status="publishReadinessReport?.status || 'not_run'" />
         </div>
 
@@ -147,7 +147,7 @@
 
           <IAlert v-if="publishReadinessReport.blockers?.length" variant="danger">
             <IAlertBody>
-              <div class="mb-1 font-medium">Blockers</div>
+              <div class="mb-1 font-medium">{{ $t('core::builder.blockers') }}</div>
               <ul class="list-disc space-y-1 pl-5">
                 <li v-for="blocker in publishReadinessReport.blockers" :key="blocker">
                   {{ blocker }}
@@ -158,7 +158,7 @@
 
           <IAlert v-if="publishReadinessReport.warnings?.length" variant="warning">
             <IAlertBody>
-              <div class="mb-1 font-medium">Warnings</div>
+              <div class="mb-1 font-medium">{{ $t('core::builder.warnings') }}</div>
               <ul class="list-disc space-y-1 pl-5">
                 <li v-for="warning in publishReadinessReport.warnings" :key="warning">
                   {{ warning }}
@@ -169,47 +169,47 @@
 
           <div class="grid gap-3 text-sm">
             <div>
-              <ITextDark class="font-medium" text="Identity Checks" />
+              <ITextDark class="font-medium" :text="$t('core::builder.identity_checks')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.identity_checks) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Existing App Conflicts" />
+              <ITextDark class="font-medium" :text="$t('core::builder.existing_conflicts')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.existing_app_conflicts) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Field Impact" />
+              <ITextDark class="font-medium" :text="$t('core::builder.field_impact')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.field_impact) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Relation Impact" />
+              <ITextDark class="font-medium" :text="$t('core::builder.relation_impact')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.relation_impact) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Form Layout Impact" />
+              <ITextDark class="font-medium" :text="$t('core::builder.form_layout_impact')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.form_layout_impact) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Automation Impact" />
+              <ITextDark class="font-medium" :text="$t('core::builder.automation_impact')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.automation_impact) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Conflicts" />
+              <ITextDark class="font-medium" :text="$t('core::builder.conflicts')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.conflicts) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="File plan" />
+              <ITextDark class="font-medium" :text="$t('core::builder.file_plan')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.file_plan) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Database plan" />
+              <ITextDark class="font-medium" :text="$t('core::builder.database_plan')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.database_plan) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Capability impact" />
+              <ITextDark class="font-medium" :text="$t('core::builder.capability_impact')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.capability_impact) }}</pre>
             </div>
             <div>
-              <ITextDark class="font-medium" text="Rollback requirements" />
+              <ITextDark class="font-medium" :text="$t('core::builder.rollback_requirements')" />
               <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(publishReadinessReport.rollback_requirements) }}</pre>
             </div>
           </div>
@@ -286,6 +286,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import BuilderApprovedCandidatePreflight from './BuilderApprovedCandidatePreflight.vue'
 import BuilderPublishApprovalRequests from './BuilderPublishApprovalRequests.vue'
@@ -293,6 +294,8 @@ import BuilderPublishCandidateSnapshot from './BuilderPublishCandidateSnapshot.v
 import BuilderPublishDryRunReview from './BuilderPublishDryRunReview.vue'
 import BuilderPublishExecutionRecords from './BuilderPublishExecutionRecords.vue'
 import BuilderStatusBadge from './BuilderStatusBadge.vue'
+
+const { t } = useI18n()
 
 const props = defineProps({
   saving: Boolean,
@@ -404,7 +407,7 @@ const formattedPublishReadinessReport = computed(() =>
 
 function formatJson(value) {
   if (!value) {
-    return 'Not run yet.'
+    return t('core::builder.not_run_yet')
   }
 
   return JSON.stringify(value, null, 2)

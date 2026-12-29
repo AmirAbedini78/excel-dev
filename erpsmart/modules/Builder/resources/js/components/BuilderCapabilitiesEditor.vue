@@ -1,25 +1,25 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Capabilities" />
+      <ICardHeading :text="$t('core::builder.capabilities')" />
     </ICardHeader>
 
     <ICardBody class="space-y-5">
       <div v-for="group in groups" :key="group.name">
         <div class="mb-3 flex items-center gap-2">
-          <ITextDark class="font-medium" :text="group.name" />
-          <IBadge v-if="group.future" text="Preview warning only" variant="warning" />
+          <ITextDark class="font-medium" :text="$t('core::builder.' + group.nameKey)" />
+          <IBadge v-if="group.future" :text="$t('core::builder.preview_warning_only')" variant="warning" />
         </div>
 
         <IAlert v-if="group.formLayout" class="mb-3" variant="warning">
           <IAlertBody>
-            Metadata editor available; runtime renderer is future work.
+            {{ $t('core::builder.form_layout_future') }}
           </IAlertBody>
         </IAlert>
 
         <IAlert v-if="group.automation" class="mb-3" variant="warning">
           <IAlertBody>
-            Automation metadata editor available; runtime execution is future work.
+            {{ $t('core::builder.automation_future') }}
           </IAlertBody>
         </IAlert>
 
@@ -32,7 +32,7 @@
             <IFormCheckboxLabel>
               {{ capability }}
               <span v-if="group.future" class="text-warning-600">
-                (Preview warning only)
+                ({{ $t('core::builder.preview_warning_only') }})
               </span>
             </IFormCheckboxLabel>
           </IFormCheckboxField>
@@ -51,6 +51,7 @@ const emit = defineEmits(['changed'])
 
 const groups = [
   {
+    nameKey: 'group_data_ui',
     name: 'Data/UI',
     items: [
       'tableable',
@@ -67,6 +68,7 @@ const groups = [
     ],
   },
   {
+    nameKey: 'group_collaboration',
     name: 'Collaboration/Content',
     items: [
       'notes',
@@ -78,17 +80,20 @@ const groups = [
     ],
   },
   {
+    nameKey: 'group_future',
     name: 'Future/Warning-only',
     future: true,
     items: ['documents', 'calls', 'timeline', 'softDeletes'],
   },
   {
+    nameKey: 'group_automation',
     name: 'Automation',
     future: true,
     automation: true,
     items: ['workflow', 'tasks', 'emails', 'emailSending', 'approvals', 'notifications'],
   },
   {
+    nameKey: 'group_form_layout',
     name: 'Form/Layout',
     future: true,
     formLayout: true,

@@ -1,7 +1,7 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Publish Dry Run Review" />
+      <ICardHeading :text="$t('core::builder.dry_run_review')" />
     </ICardHeader>
 
     <ICardBody class="space-y-3">
@@ -42,12 +42,12 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Artifact Summary" />
+          <ITextDark class="font-medium" :text="$t('core::builder.artifact_summary')" />
           <pre class="mt-1 max-h-52 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(report.artifact_summary) }}</pre>
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Generated Artifact List" />
+          <ITextDark class="font-medium" :text="$t('core::builder.generated_artifacts')" />
           <div class="mt-2 overflow-auto rounded-md border border-neutral-200 dark:border-neutral-700">
             <table class="min-w-full text-left text-xs">
               <thead class="bg-neutral-50 dark:bg-neutral-900">
@@ -71,7 +71,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Safety Checklist" />
+          <ITextDark class="font-medium" :text="$t('core::builder.safety_checklist')" />
           <ul class="mt-2 space-y-2 text-sm">
             <li v-for="item in report.review?.safety_checklist || []" :key="item.key">
               <span class="font-medium">{{ item.label }}</span>
@@ -81,7 +81,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Approval Checklist" />
+          <ITextDark class="font-medium" :text="$t('core::builder.approval_checklist')" />
           <ul class="mt-2 space-y-2 text-sm">
             <li v-for="item in report.review?.approval_checklist || []" :key="item.key">
               <span class="font-medium">{{ item.label }}</span>
@@ -92,7 +92,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Next Allowed Actions" />
+          <ITextDark class="font-medium" :text="$t('core::builder.next_allowed')" />
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li v-for="action in report.review?.next_allowed_actions || []" :key="action">
               {{ action }}
@@ -101,7 +101,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Forbidden Actions" />
+          <ITextDark class="font-medium" :text="$t('core::builder.forbidden_actions')" />
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li v-for="action in report.review?.forbidden_actions || []" :key="action">
               {{ action }}
@@ -112,13 +112,16 @@
         <pre class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(report) }}</pre>
       </div>
 
-      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">Not run yet.</pre>
+      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ $t('core::builder.not_run_yet') }}</pre>
     </ICardBody>
   </ICard>
 </template>
 
 <script setup>
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const props = defineProps({
   report: Object,
@@ -134,7 +137,7 @@ const manifestPath = computed(() => {
 
 function formatJson(value) {
   if (!value) {
-    return 'Not run yet.'
+    return t('core::builder.not_run_yet')
   }
 
   return JSON.stringify(value, null, 2)

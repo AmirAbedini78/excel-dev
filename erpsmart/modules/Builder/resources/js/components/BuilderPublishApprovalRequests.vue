@@ -1,7 +1,7 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Human Approval Requests" />
+      <ICardHeading :text="$t('core::builder.approval_requests')" />
     </ICardHeader>
 
     <ICardBody class="space-y-3">
@@ -14,7 +14,7 @@
       <IButton
         class="w-full justify-center"
         icon="CheckCircle"
-        text="Request Approval"
+        :text="$t('core::builder.request_approval')"
         :loading="loading"
         @click="$emit('request-approval')"
       />
@@ -42,7 +42,7 @@
           </div>
 
           <div v-if="request.audit_logs?.length" class="mt-3">
-            <ITextDark class="font-medium" text="Audit events" />
+            <ITextDark class="font-medium" :text="$t('core::builder.audit_events')" />
             <ul class="mt-1 list-disc space-y-1 pl-5 text-xs">
               <li v-for="event in request.audit_logs" :key="event.id">
                 {{ event.event_type }}
@@ -54,21 +54,21 @@
             <IButton
               size="sm"
               basic
-              text="Approve Candidate"
+              :text="$t('core::builder.approve_candidate')"
               :disabled="request.status !== 'requested'"
               @click="$emit('approve-candidate', request)"
             />
             <IButton
               size="sm"
               basic
-              text="Reject Candidate"
+              :text="$t('core::builder.reject_candidate')"
               :disabled="request.status !== 'requested'"
               @click="$emit('reject-candidate', request)"
             />
             <IButton
               size="sm"
               basic
-              text="Revoke Approval"
+              :text="$t('core::builder.revoke_approval')"
               :disabled="!['requested', 'approved'].includes(request.status)"
               @click="$emit('revoke-approval', request)"
             />
@@ -76,7 +76,7 @@
         </div>
       </div>
 
-      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">No approval requests yet.</pre>
+      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ $t('core::builder.no_approvals') }}</pre>
     </ICardBody>
   </ICard>
 </template>

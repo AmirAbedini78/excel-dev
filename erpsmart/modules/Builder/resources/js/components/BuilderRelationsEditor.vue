@@ -1,9 +1,9 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Relations" />
+      <ICardHeading :text="$t('core::builder.relations')" />
       <ICardActions>
-        <IButton basic icon="PlusSolid" text="Add relation" @click="addRelation" />
+        <IButton basic icon="PlusSolid" :text="$t('core::builder.add_relation')" @click="addRelation" />
       </ICardActions>
     </ICardHeader>
 
@@ -15,58 +15,58 @@
       >
         <div class="mb-4 flex items-center justify-between gap-3">
           <div>
-            <ITextDark class="font-medium" :text="relation.name || 'relation'" />
+            <ITextDark class="font-medium" :text="relation.name || $t('core::builder.relations')" />
             <IText class="text-sm" :text="relation.type" />
           </div>
 
-          <IButton basic icon="Trash" text="Remove" @click="removeRelation(index)" />
+          <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeRelation(index)" />
         </div>
 
         <div class="grid gap-4 md:grid-cols-3">
-          <IFormGroup label="Name">
+          <IFormGroup :label="$t('core::builder.name')">
             <IFormInput v-model="relation.name" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Type">
+          <IFormGroup :label="$t('core::builder.type')">
             <IFormSelect v-model="relation.type" @change="changed">
               <option v-for="type in relationTypes" :key="type" :value="type">
-                {{ type }}{{ futureTypes.includes(type) ? ' (future)' : '' }}
+                {{ type }}{{ futureTypes.includes(type) ? $t('core::builder.future_suffix') : '' }}
               </option>
             </IFormSelect>
           </IFormGroup>
 
-          <IFormGroup label="Target module">
+          <IFormGroup :label="$t('core::builder.target_module')">
             <IFormInput v-model="relation.targetModule" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Target model">
+          <IFormGroup :label="$t('core::builder.target_model')">
             <IFormInput v-model="relation.targetModel" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Target resource">
+          <IFormGroup :label="$t('core::builder.target_resource')">
             <IFormInput v-model="relation.targetResource" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Local key">
+          <IFormGroup :label="$t('core::builder.local_key')">
             <IFormInput v-model="relation.localKey" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Foreign key">
+          <IFormGroup :label="$t('core::builder.foreign_key')">
             <IFormInput v-model="relation.foreignKey" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Display field">
+          <IFormGroup :label="$t('core::builder.display_field')">
             <IFormInput v-model="relation.displayField" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="On delete">
+          <IFormGroup :label="$t('core::builder.on_delete')">
             <IFormInput v-model="relation.onDelete" @input="changed" />
           </IFormGroup>
         </div>
 
         <IAlert v-if="futureTypes.includes(relation.type)" class="mt-4" variant="warning">
           <IAlertBody>
-            This relation type is future/preview warning only.
+            {{ $t('core::builder.relation_future') }}
           </IAlertBody>
         </IAlert>
 
@@ -78,7 +78,7 @@
         </div>
       </div>
 
-      <IText v-if="definition.relations.length === 0" text="No relations declared." />
+      <IText v-if="definition.relations.length === 0" :text="$t('core::builder.no_relations')" />
     </ICardBody>
   </ICard>
 </template>

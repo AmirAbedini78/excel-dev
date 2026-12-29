@@ -1,13 +1,13 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Publish Candidate Snapshot" />
+      <ICardHeading :text="$t('core::builder.candidate_snapshot')" />
     </ICardHeader>
 
     <ICardBody class="space-y-3">
       <IAlert variant="info">
         <IAlertBody>
-          Snapshot only. This freezes a review artifact under storage/app/builder-publish-candidates. It does not approve or execute publish.
+          {{ $t('core::builder.candidate_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -52,7 +52,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Candidate Checklist" />
+          <ITextDark class="font-medium" :text="$t('core::builder.candidate_checklist')" />
           <ul class="mt-2 space-y-2 text-sm">
             <li v-for="item in snapshot.candidate_checklist || []" :key="item.key">
               <span class="font-medium">{{ item.key }}</span>
@@ -62,7 +62,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Next Allowed Actions" />
+          <ITextDark class="font-medium" :text="$t('core::builder.next_allowed')" />
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li v-for="action in snapshot.next_allowed_actions || []" :key="action">
               {{ action }}
@@ -71,7 +71,7 @@
         </div>
 
         <div>
-          <ITextDark class="font-medium" text="Forbidden Actions" />
+          <ITextDark class="font-medium" :text="$t('core::builder.forbidden_actions')" />
           <ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
             <li v-for="action in snapshot.forbidden_actions || []" :key="action">
               {{ action }}
@@ -82,19 +82,23 @@
         <pre class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ formatJson(snapshot) }}</pre>
       </div>
 
-      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">Not created yet.</pre>
+      <pre v-else class="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-neutral-50 p-3 text-xs dark:bg-neutral-900">{{ $t('core::builder.not_created_yet') }}</pre>
     </ICardBody>
   </ICard>
 </template>
 
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+
 defineProps({
   snapshot: Object,
 })
 
 function formatJson(value) {
   if (!value) {
-    return 'Not created yet.'
+    return t('core::builder.not_created_yet')
   }
 
   return JSON.stringify(value, null, 2)

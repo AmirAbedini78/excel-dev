@@ -1,9 +1,9 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Fields" />
+      <ICardHeading :text="$t('core::builder.fields')" />
       <ICardActions>
-        <IButton basic icon="PlusSolid" text="Add field" @click="addField" />
+        <IButton basic icon="PlusSolid" :text="$t('core::builder.add_field')" @click="addField" />
       </ICardActions>
     </ICardHeader>
 
@@ -20,11 +20,11 @@
           </div>
 
           <div class="flex gap-2">
-            <IButton basic text="Duplicate" @click="duplicateField(index)" />
+            <IButton basic :text="$t('core::builder.duplicate')" @click="duplicateField(index)" />
             <IButton
               basic
               icon="Trash"
-              text="Remove"
+              :text="$t('core::builder.remove')"
               :disabled="field.name === 'id'"
               @click="removeField(index)"
             />
@@ -32,11 +32,11 @@
         </div>
 
         <div class="grid gap-4 md:grid-cols-3">
-          <IFormGroup label="Name">
+          <IFormGroup :label="$t('core::builder.name')">
             <IFormInput v-model="field.name" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Type">
+          <IFormGroup :label="$t('core::builder.type')">
             <IFormSelect v-model="field.type" @change="changed">
               <option v-for="type in fieldTypes" :key="type" :value="type">
                 {{ type }}
@@ -44,25 +44,25 @@
             </IFormSelect>
           </IFormGroup>
 
-          <IFormGroup label="Label">
+          <IFormGroup :label="$t('core::builder.label')">
             <IFormInput v-model="field.label" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Default">
+          <IFormGroup :label="$t('core::builder.default')">
             <IFormInput v-model="field.default" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Table width">
+          <IFormGroup :label="$t('core::builder.table_width')">
             <IFormInput v-model="field.table.width" @input="changed" />
           </IFormGroup>
 
-          <IFormGroup label="Table min width">
+          <IFormGroup :label="$t('core::builder.table_min_width')">
             <IFormInput v-model="field.table.minWidth" @input="changed" />
           </IFormGroup>
         </div>
 
         <div class="mt-4 grid gap-4 md:grid-cols-3">
-          <IFormGroup label="Rules">
+          <IFormGroup :label="$t('core::builder.rules')">
             <IFormTextarea
               :model-value="rulesToText(field.rules)"
               rows="3"
@@ -70,7 +70,7 @@
             />
           </IFormGroup>
 
-          <IFormGroup label="Creation rules">
+          <IFormGroup :label="$t('core::builder.creation_rules')">
             <IFormTextarea
               :model-value="rulesToText(field.creationRules)"
               rows="3"
@@ -78,7 +78,7 @@
             />
           </IFormGroup>
 
-          <IFormGroup label="Update rules">
+          <IFormGroup :label="$t('core::builder.update_rules')">
             <IFormTextarea
               :model-value="rulesToText(field.updateRules)"
               rows="3"
@@ -90,12 +90,12 @@
         <div class="mt-4 grid gap-3 md:grid-cols-4">
           <IFormCheckboxField>
             <IFormCheckbox v-model:checked="field.required" @change="changed" />
-            <IFormCheckboxLabel text="Required" />
+            <IFormCheckboxLabel :text="$t('core::builder.required')" />
           </IFormCheckboxField>
 
           <IFormCheckboxField>
             <IFormCheckbox v-model:checked="field.primary" @change="changed" />
-            <IFormCheckboxLabel text="Primary" />
+            <IFormCheckboxLabel :text="$t('core::builder.primary')" />
           </IFormCheckboxField>
 
           <IFormCheckboxField>
@@ -103,12 +103,12 @@
               v-model:checked="field.table.primary"
               @change="changed"
             />
-            <IFormCheckboxLabel text="Table primary" />
+            <IFormCheckboxLabel :text="$t('core::builder.table_primary')" />
           </IFormCheckboxField>
         </div>
 
         <div class="mt-4">
-          <IFormGroup label="Table route">
+          <IFormGroup :label="$t('core::builder.table_route')">
             <IFormInput v-model="field.table.route" @input="changed" />
           </IFormGroup>
         </div>
@@ -119,7 +119,7 @@
               v-model:checked="field.visibility[key]"
               @change="changed"
             />
-            <IFormCheckboxLabel :text="`Visible ${key}`" />
+            <IFormCheckboxLabel :text="$t('core::builder.visible_on', { mode: key })" />
           </IFormCheckboxField>
         </div>
       </div>
@@ -128,6 +128,9 @@
 </template>
 
 <script setup>
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 const props = defineProps({
   definition: { type: Object, required: true },
 })
@@ -154,7 +157,7 @@ function addField() {
   props.definition.fields.push(normalizeField({
     name: `field_${index}`,
     type: 'text',
-    label: `Field ${index}`,
+    label: t('core::builder.field_n', { n: index }),
     required: false,
     primary: false,
     rules: ['nullable', 'string'],
@@ -172,7 +175,7 @@ function addField() {
 function duplicateField(index) {
   const copy = JSON.parse(JSON.stringify(props.definition.fields[index]))
   copy.name = nextFieldName(copy.name || 'field')
-  copy.label = `${copy.label || copy.name} Copy`
+  copy.label = t('core::builder.copy_suffix', { name: copy.label || copy.name })
   props.definition.fields.splice(index + 1, 0, normalizeField(copy))
   changed()
 }

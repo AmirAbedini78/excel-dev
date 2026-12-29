@@ -1,74 +1,74 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Module Identity" />
+      <ICardHeading :text="$t('core::builder.module_identity')" />
     </ICardHeader>
 
     <ICardBody>
       <div class="grid gap-4 md:grid-cols-2">
-        <IFormGroup label="Module name">
+        <IFormGroup :label="$t('core::builder.module_name')">
           <IFormInput v-model="definition.module.name" @input="suggestFromModuleName" />
         </IFormGroup>
 
-        <IFormGroup label="Namespace">
+        <IFormGroup :label="$t('core::builder.namespace')">
           <IFormInput
             v-model="definition.module.namespace"
             @input="markTouched('namespace')"
           />
         </IFormGroup>
 
-        <IFormGroup label="Singular label">
+        <IFormGroup :label="$t('core::builder.singular_label')">
           <IFormInput
             v-model="definition.module.singularLabel"
             @input="markTouched('singularLabel')"
           />
         </IFormGroup>
 
-        <IFormGroup label="Plural label">
+        <IFormGroup :label="$t('core::builder.plural_label')">
           <IFormInput
             v-model="definition.module.pluralLabel"
             @input="markTouched('pluralLabel')"
           />
         </IFormGroup>
 
-        <IFormGroup label="Table">
+        <IFormGroup :label="$t('core::builder.table')">
           <IFormInput v-model="definition.module.table" @input="markTouched('table')" />
         </IFormGroup>
 
-        <IFormGroup label="Route name">
+        <IFormGroup :label="$t('core::builder.route_name')">
           <IFormInput
             v-model="definition.module.routeName"
             @input="markTouched('routeName')"
           />
         </IFormGroup>
 
-        <IFormGroup label="Resource name">
+        <IFormGroup :label="$t('core::builder.resource_name')">
           <IFormInput
             v-model="definition.module.resourceName"
             @input="markTouched('resourceName')"
           />
         </IFormGroup>
 
-        <IFormGroup label="Icon">
+        <IFormGroup :label="$t('core::builder.icon')">
           <IFormInput v-model="definition.module.icon" @input="emitChanged" />
         </IFormGroup>
 
-        <IFormGroup label="Model class">
+        <IFormGroup :label="$t('core::builder.model_class')">
           <IFormInput
             v-model="definition.resource.modelClass"
             @input="markTouched('modelClass')"
           />
         </IFormGroup>
 
-        <IFormGroup label="Title field">
+        <IFormGroup :label="$t('core::builder.title_field')">
           <IFormInput v-model="definition.resource.titleField" @input="emitChanged" />
         </IFormGroup>
 
-        <IFormGroup label="Order by">
+        <IFormGroup :label="$t('core::builder.order_by')">
           <IFormInput v-model="definition.resource.orderBy" @input="emitChanged" />
         </IFormGroup>
 
-        <IFormGroup label="Global search action">
+        <IFormGroup :label="$t('core::builder.global_search_action')">
           <IFormSelect v-model="definition.resource.globalSearchAction" @change="emitChanged">
             <option value="float">float</option>
             <option value="navigate">navigate</option>
@@ -83,7 +83,7 @@
             v-model:checked="definition.resource.hasDetailView"
             @change="syncDetailCapability"
           />
-          <IFormCheckboxLabel text="Has detail view" />
+          <IFormCheckboxLabel :text="$t('core::builder.has_detail_view')" />
         </IFormCheckboxField>
       </div>
     </ICardBody>

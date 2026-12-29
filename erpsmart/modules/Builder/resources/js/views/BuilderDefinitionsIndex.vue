@@ -7,7 +7,7 @@
         <IButton
           variant="primary"
           icon="PlusSolid"
-          text="Create draft"
+          :text="$t('core::builder.create_draft')"
           :loading="creating"
           @click="createDraft"
         />
@@ -17,14 +17,14 @@
     <div class="mx-auto max-w-7xl">
       <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <ITextDisplay text="Builder Studio" />
+          <ITextDisplay :text="$t('core::builder.studio')" />
           <IText
             class="mt-2 max-w-3xl"
-            text="Create a draft, edit visually, validate, and preview. Publish is not available yet."
+            :text="$t('core::builder.intro')"
           />
           <IText
             class="mt-1 max-w-3xl"
-            text="Validate and Preview only. No runtime module will be generated from the UI in this MVP."
+            :text="$t('core::builder.intro_mvp')"
           />
         </div>
 
@@ -32,7 +32,7 @@
           class="lg:hidden"
           variant="primary"
           icon="PlusSolid"
-          text="Create draft"
+          :text="$t('core::builder.create_draft')"
           :loading="creating"
           @click="createDraft"
         />
@@ -41,25 +41,25 @@
       <div class="mb-6 grid gap-4 md:grid-cols-4">
         <ICard>
           <ICardBody>
-            <IText text="Total definitions" />
+            <IText :text="$t('core::builder.total_definitions')" />
             <ITextDark class="mt-1 text-2xl font-semibold" :text="String(summary.total)" />
           </ICardBody>
         </ICard>
         <ICard>
           <ICardBody>
-            <IText text="Draft" />
+            <IText :text="$t('core::builder.draft')" />
             <ITextDark class="mt-1 text-2xl font-semibold" :text="String(summary.draft)" />
           </ICardBody>
         </ICard>
         <ICard>
           <ICardBody>
-            <IText text="Validated" />
+            <IText :text="$t('core::builder.validated')" />
             <ITextDark class="mt-1 text-2xl font-semibold" :text="String(summary.validated)" />
           </ICardBody>
         </ICard>
         <ICard>
           <ICardBody>
-            <IText text="Archived" />
+            <IText :text="$t('core::builder.archived')" />
             <ITextDark class="mt-1 text-2xl font-semibold" :text="String(summary.archived)" />
           </ICardBody>
         </ICard>
@@ -68,17 +68,17 @@
       <div class="mb-4 flex flex-wrap gap-2">
         <IButton
           :variant="statusFilter === 'active' ? 'primary' : 'secondary'"
-          text="Active"
+          :text="$t('core::builder.active')"
           @click="statusFilter = 'active'"
         />
         <IButton
           :variant="statusFilter === 'archived' ? 'primary' : 'secondary'"
-          text="Archived"
+          :text="$t('core::builder.archived')"
           @click="statusFilter = 'archived'"
         />
         <IButton
           :variant="statusFilter === 'all' ? 'primary' : 'secondary'"
-          text="All"
+          :text="$t('core::builder.all')"
           @click="statusFilter = 'all'"
         />
       </div>
@@ -87,12 +87,12 @@
         <ITable bleed>
           <ITableHead class="bg-neutral-50 dark:bg-neutral-500/10">
             <ITableRow>
-              <ITableHeader>Name</ITableHeader>
-              <ITableHeader>Module</ITableHeader>
-              <ITableHeader>Entity</ITableHeader>
-              <ITableHeader>Resource</ITableHeader>
-              <ITableHeader>Status</ITableHeader>
-              <ITableHeader>Updated</ITableHeader>
+              <ITableHeader>{{ $t('core::builder.name') }}</ITableHeader>
+              <ITableHeader>{{ $t('core::builder.module') }}</ITableHeader>
+              <ITableHeader>{{ $t('core::builder.entity') }}</ITableHeader>
+              <ITableHeader>{{ $t('core::builder.resource') }}</ITableHeader>
+              <ITableHeader>{{ $t('core::builder.status') }}</ITableHeader>
+              <ITableHeader>{{ $t('core::builder.updated') }}</ITableHeader>
               <ITableHeader></ITableHeader>
             </ITableRow>
           </ITableHead>
@@ -118,7 +118,7 @@
                   <IButton
                     basic
                     icon="ChevronRight"
-                    text="Open"
+                    :text="$t('core::builder.open')"
                     :to="{
                       name: 'builder-definition-view',
                       params: { id: definition.id },
@@ -129,7 +129,7 @@
                     v-if="definition.status !== 'archived'"
                     basic
                     icon="ArchiveBox"
-                    text="Archive"
+                    :text="$t('core::builder.archive')"
                     :loading="lifecycleAction === `archive-${definition.id}`"
                     @click="archiveDraft(definition)"
                   />
@@ -138,7 +138,7 @@
                     v-if="definition.status === 'archived'"
                     basic
                     icon="ArrowUturnLeft"
-                    text="Restore"
+                    :text="$t('core::builder.restore')"
                     :loading="lifecycleAction === `restore-${definition.id}`"
                     @click="restoreDraft(definition)"
                   />
@@ -148,7 +148,7 @@
                     basic
                     variant="danger"
                     icon="Trash"
-                    text="Delete draft"
+                    :text="$t('core::builder.delete_draft')"
                     :loading="lifecycleAction === `delete-${definition.id}`"
                     @click="deleteDraft(definition)"
                   />
@@ -171,7 +171,7 @@
                     v-if="definitions.length === 0"
                     variant="primary"
                     icon="PlusSolid"
-                    text="Create draft"
+                    :text="$t('core::builder.create_draft')"
                     :loading="creating"
                     @click="createDraft"
                   />
@@ -188,6 +188,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 
 import { usePageTitle } from '@/Core/composables/usePageTitle'
@@ -202,6 +203,7 @@ import {
 } from '../services/builderApi'
 import { neutralDefinition } from '../fixtures/neutralDefinition'
 
+const { t } = useI18n()
 const router = useRouter()
 const loading = ref(false)
 const creating = ref(false)
@@ -226,15 +228,15 @@ const filteredDefinitions = computed(() => {
   return definitions.value.filter(definition => definition.status !== 'archived')
 })
 const emptyStateTitle = computed(() =>
-  definitions.value.length === 0 ? 'No builder definitions yet.' : 'No definitions match this filter.'
+  definitions.value.length === 0 ? t('core::builder.empty_title') : t('core::builder.empty_filter_title')
 )
 const emptyStateText = computed(() =>
   definitions.value.length === 0
-    ? 'Start with a neutral draft, then edit identity, fields, capabilities, and relations before running validation and preview.'
-    : 'Switch filters to review active, archived, or all Builder definitions.'
+    ? t('core::builder.empty_text')
+    : t('core::builder.empty_filter_text')
 )
 
-usePageTitle('Builder Studio')
+usePageTitle(t('core::builder.studio'))
 
 onMounted(loadDefinitions)
 
@@ -277,7 +279,7 @@ async function archiveDraft(definition) {
   try {
     const { data } = await archiveDefinition(definition.id)
     replaceDefinition(data.definition)
-    Innoclapps.success('Builder definition archived.')
+    Innoclapps.success(t('core::builder.archived_ok'))
   } finally {
     lifecycleAction.value = null
   }
@@ -289,16 +291,14 @@ async function restoreDraft(definition) {
   try {
     const { data } = await restoreDefinition(definition.id)
     replaceDefinition(data.definition)
-    Innoclapps.success('Builder definition restored.')
+    Innoclapps.success(t('core::builder.restored_ok'))
   } finally {
     lifecycleAction.value = null
   }
 }
 
 async function deleteDraft(definition) {
-  const confirmed = window.confirm(
-    'This deletes only the Builder draft/control-plane records. It does not delete runtime modules or database tables.'
-  )
+  const confirmed = window.confirm(t('core::builder.delete_confirm'))
 
   if (!confirmed) {
     return
@@ -309,7 +309,7 @@ async function deleteDraft(definition) {
   try {
     await deleteDefinition(definition.id)
     definitions.value = definitions.value.filter(item => item.id !== definition.id)
-    Innoclapps.success('Builder draft deleted. No runtime modules or database tables were changed.')
+    Innoclapps.success(t('core::builder.deleted_ok'))
   } finally {
     lifecycleAction.value = null
   }

@@ -1,13 +1,13 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Form Layout" />
+      <ICardHeading :text="$t('core::builder.form_layout')" />
     </ICardHeader>
 
     <ICardBody class="space-y-5">
       <IAlert variant="warning">
         <IAlertBody>
-          Form layout metadata only; runtime renderer not implemented yet.
+          {{ $t('core::builder.form_layout_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -17,10 +17,10 @@
             v-model:checked="layout.enabled"
             @change="changed"
           />
-          <IFormCheckboxLabel text="Enable form layout metadata" />
+          <IFormCheckboxLabel :text="$t('core::builder.enable_form_layout')" />
         </IFormCheckboxField>
 
-        <IFormGroup label="Mode">
+        <IFormGroup :label="$t('core::builder.mode')">
           <IFormSelect v-model="layout.mode" @change="modeChanged">
             <option value="standard">standard</option>
             <option value="stepper">stepper</option>
@@ -30,8 +30,8 @@
 
       <div>
         <div class="mb-3 flex items-center justify-between gap-3">
-          <ITextDark class="font-medium" text="Sections" />
-          <IButton basic icon="PlusSolid" text="Add section" @click="addSection" />
+          <ITextDark class="font-medium" :text="$t('core::builder.sections')" />
+          <IButton basic icon="PlusSolid" :text="$t('core::builder.add_section')" @click="addSection" />
         </div>
 
         <div class="space-y-4">
@@ -43,26 +43,26 @@
             <div class="mb-4 flex items-center justify-between gap-3">
               <div>
                 <ITextDark class="font-medium" :text="section.label || section.id" />
-                <IText class="text-sm" :text="`Order ${section.order || sectionIndex + 1}`" />
+                <IText class="text-sm" :text="$t('core::builder.order_n', { n: section.order || sectionIndex + 1 })" />
               </div>
 
               <div class="flex gap-2">
-                <IButton basic text="Up" @click="moveSection(sectionIndex, -1)" />
-                <IButton basic text="Down" @click="moveSection(sectionIndex, 1)" />
-                <IButton basic icon="Trash" text="Remove" @click="removeSection(sectionIndex)" />
+                <IButton basic :text="$t('core::builder.up')" @click="moveSection(sectionIndex, -1)" />
+                <IButton basic :text="$t('core::builder.down')" @click="moveSection(sectionIndex, 1)" />
+                <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeSection(sectionIndex)" />
               </div>
             </div>
 
             <div class="grid gap-4 md:grid-cols-3">
-              <IFormGroup label="ID">
+              <IFormGroup :label="$t('core::app.id')">
                 <IFormInput v-model="section.id" @input="changed" />
               </IFormGroup>
 
-              <IFormGroup label="Label">
+              <IFormGroup :label="$t('core::builder.label')">
                 <IFormInput v-model="section.label" @input="changed" />
               </IFormGroup>
 
-              <IFormGroup label="Columns">
+              <IFormGroup :label="$t('core::builder.columns')">
                 <IFormSelect v-model.number="section.columns" @change="changed">
                   <option :value="1">1</option>
                   <option :value="2">2</option>
@@ -70,7 +70,7 @@
                 </IFormSelect>
               </IFormGroup>
 
-              <IFormGroup label="Description" class="md:col-span-3">
+              <IFormGroup :label="$t('core::builder.description')" class="md:col-span-3">
                 <IFormTextarea v-model="section.description" rows="2" @input="changed" />
               </IFormGroup>
             </div>
@@ -81,16 +81,16 @@
                   :checked="section.modes.includes(mode)"
                   @change="toggleArrayValue(section.modes, mode)"
                 />
-                <IFormCheckboxLabel :text="`Show on ${mode}`" />
+                <IFormCheckboxLabel :text="$t('core::builder.show_on', { mode })" />
               </IFormCheckboxField>
             </div>
 
             <div class="mt-5">
               <div class="mb-3 flex items-center justify-between gap-3">
-                <ITextDark class="font-medium" text="Section fields" />
+                <ITextDark class="font-medium" :text="$t('core::builder.section_fields')" />
                 <div class="flex gap-2">
                   <IFormSelect v-model="selectedFields[section.id]">
-                    <option value="">Select field</option>
+                    <option value="">{{ $t('core::builder.select_field') }}</option>
                     <option
                       v-for="field in availableFields(section)"
                       :key="field.name"
@@ -99,7 +99,7 @@
                       {{ field.label || field.name }}
                     </option>
                   </IFormSelect>
-                  <IButton basic text="Add field" @click="addFieldToSection(section)" />
+                  <IButton basic :text="$t('core::builder.add_field')" @click="addFieldToSection(section)" />
                 </div>
               </div>
 
@@ -112,14 +112,14 @@
                   <div class="mb-3 flex items-center justify-between gap-3">
                     <ITextDark class="font-medium" :text="fieldLayout.field" />
                     <div class="flex gap-2">
-                      <IButton basic text="Up" @click="moveField(section, fieldIndex, -1)" />
-                      <IButton basic text="Down" @click="moveField(section, fieldIndex, 1)" />
-                      <IButton basic icon="Trash" text="Remove" @click="removeFieldFromSection(section, fieldIndex)" />
+                      <IButton basic :text="$t('core::builder.up')" @click="moveField(section, fieldIndex, -1)" />
+                      <IButton basic :text="$t('core::builder.down')" @click="moveField(section, fieldIndex, 1)" />
+                      <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeFieldFromSection(section, fieldIndex)" />
                     </div>
                   </div>
 
                   <div class="grid gap-4 md:grid-cols-3">
-                    <IFormGroup label="Width">
+                    <IFormGroup :label="$t('core::builder.width')">
                       <IFormSelect v-model="fieldLayout.width" @change="changed">
                         <option value="full">full</option>
                         <option value="1/2">1/2</option>
@@ -127,25 +127,25 @@
                       </IFormSelect>
                     </IFormGroup>
 
-                    <IFormGroup label="Required override">
+                    <IFormGroup :label="$t('core::builder.required_override')">
                       <IFormSelect
                         :model-value="requiredOverrideValue(fieldLayout.requiredOverride)"
                         @change="fieldLayout.requiredOverride = parseNullableBoolean($event.target.value); changed()"
                       >
-                        <option value="null">inherit</option>
-                        <option value="true">required</option>
-                        <option value="false">not required</option>
+                        <option value="null">{{ $t('core::builder.inherit') }}</option>
+                        <option value="true">{{ $t('core::builder.required') }}</option>
+                        <option value="false">{{ $t('core::builder.not_required') }}</option>
                       </IFormSelect>
                     </IFormGroup>
 
-                    <IFormGroup label="Help text">
+                    <IFormGroup :label="$t('core::builder.help_text')">
                       <IFormInput v-model="fieldLayout.helpText" @input="changed" />
                     </IFormGroup>
                   </div>
 
                   <div class="mt-3 grid gap-3 md:grid-cols-2">
                     <div>
-                      <IText class="mb-2 text-sm" text="Readonly on" />
+                      <IText class="mb-2 text-sm" :text="$t('core::builder.readonly_on')" />
                       <div class="grid gap-2 md:grid-cols-3">
                         <IFormCheckboxField v-for="mode in modes" :key="`readonly-${mode}`">
                           <IFormCheckbox
@@ -158,7 +158,7 @@
                     </div>
 
                     <div>
-                      <IText class="mb-2 text-sm" text="Hidden on" />
+                      <IText class="mb-2 text-sm" :text="$t('core::builder.hidden_on')" />
                       <div class="grid gap-2 md:grid-cols-3">
                         <IFormCheckboxField v-for="mode in modes" :key="`hidden-${mode}`">
                           <IFormCheckbox
@@ -174,26 +174,26 @@
 
                 <IText
                   v-if="section.fields.length === 0"
-                  text="No fields assigned to this section."
+                  :text="$t('core::builder.no_section_fields')"
                 />
               </div>
             </div>
           </div>
 
-          <IText v-if="layout.sections.length === 0" text="No form sections yet." />
+          <IText v-if="layout.sections.length === 0" :text="$t('core::builder.no_sections')" />
         </div>
       </div>
 
       <div v-if="layout.mode === 'stepper'" class="space-y-4">
         <IAlert variant="warning">
           <IAlertBody>
-            Stepper metadata only; runtime renderer not implemented yet.
+            {{ $t('core::builder.stepper_only') }}
           </IAlertBody>
         </IAlert>
 
         <div class="flex items-center justify-between gap-3">
-          <ITextDark class="font-medium" text="Stepper" />
-          <IButton basic icon="PlusSolid" text="Add step" @click="addStep" />
+          <ITextDark class="font-medium" :text="$t('core::builder.stepper')" />
+          <IButton basic icon="PlusSolid" :text="$t('core::builder.add_step')" @click="addStep" />
         </div>
 
         <IFormCheckboxField>
@@ -201,7 +201,7 @@
             v-model:checked="layout.stepper.enabled"
             @change="changed"
           />
-          <IFormCheckboxLabel text="Enable stepper metadata" />
+          <IFormCheckboxLabel :text="$t('core::builder.enable_stepper')" />
         </IFormCheckboxField>
 
         <div
@@ -212,22 +212,22 @@
           <div class="mb-4 flex items-center justify-between gap-3">
             <ITextDark class="font-medium" :text="step.label || step.id" />
             <div class="flex gap-2">
-              <IButton basic text="Up" @click="moveStep(stepIndex, -1)" />
-              <IButton basic text="Down" @click="moveStep(stepIndex, 1)" />
-              <IButton basic icon="Trash" text="Remove" @click="removeStep(stepIndex)" />
+              <IButton basic :text="$t('core::builder.up')" @click="moveStep(stepIndex, -1)" />
+              <IButton basic :text="$t('core::builder.down')" @click="moveStep(stepIndex, 1)" />
+              <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeStep(stepIndex)" />
             </div>
           </div>
 
           <div class="grid gap-4 md:grid-cols-3">
-            <IFormGroup label="Step ID">
+            <IFormGroup :label="$t('core::builder.step_id')">
               <IFormInput v-model="step.id" @input="changed" />
             </IFormGroup>
 
-            <IFormGroup label="Label">
+            <IFormGroup :label="$t('core::builder.label')">
               <IFormInput v-model="step.label" @input="changed" />
             </IFormGroup>
 
-            <IFormGroup label="Order">
+            <IFormGroup :label="$t('core::builder.order')">
               <IFormInput v-model.number="step.order" type="number" @input="changed" />
             </IFormGroup>
           </div>
@@ -247,13 +247,13 @@
       <div class="space-y-4">
         <IAlert variant="warning">
           <IAlertBody>
-            Conditional visibility metadata only; runtime renderer not implemented yet.
+            {{ $t('core::builder.conditions_only') }}
           </IAlertBody>
         </IAlert>
 
         <div class="flex items-center justify-between gap-3">
-          <ITextDark class="font-medium" text="Conditions" />
-          <IButton basic icon="PlusSolid" text="Add condition" @click="addCondition" />
+          <ITextDark class="font-medium" :text="$t('core::builder.conditions')" />
+          <IButton basic icon="PlusSolid" :text="$t('core::builder.add_condition')" @click="addCondition" />
         </div>
 
         <div
@@ -263,24 +263,24 @@
         >
           <div class="mb-4 flex items-center justify-between gap-3">
             <ITextDark class="font-medium" :text="condition.id" />
-            <IButton basic icon="Trash" text="Remove" @click="removeCondition(conditionIndex)" />
+            <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeCondition(conditionIndex)" />
           </div>
 
           <div class="grid gap-4 md:grid-cols-3">
-            <IFormGroup label="Condition ID">
+            <IFormGroup :label="$t('core::builder.condition_id')">
               <IFormInput v-model="condition.id" @input="changed" />
             </IFormGroup>
 
-            <IFormGroup label="Target field">
+            <IFormGroup :label="$t('core::builder.target_field')">
               <IFormSelect v-model="condition.targetField" @change="changed">
-                <option value="">Select field</option>
+                <option value="">{{ $t('core::builder.select_field') }}</option>
                 <option v-for="field in fieldOptions" :key="field.name" :value="field.name">
                   {{ field.label || field.name }}
                 </option>
               </IFormSelect>
             </IFormGroup>
 
-            <IFormGroup label="Operator">
+            <IFormGroup :label="$t('core::builder.operator')">
               <IFormSelect v-model="condition.operator" @change="changed">
                 <option value="equals">equals</option>
                 <option value="not_equals">not_equals</option>
@@ -289,11 +289,11 @@
               </IFormSelect>
             </IFormGroup>
 
-            <IFormGroup label="Value">
+            <IFormGroup :label="$t('core::builder.value')">
               <IFormInput v-model="condition.value" @input="changed" />
             </IFormGroup>
 
-            <IFormGroup label="Effect">
+            <IFormGroup :label="$t('core::builder.effect')">
               <IFormSelect v-model="condition.effect" @change="changed">
                 <option value="show">show</option>
                 <option value="hide">hide</option>
@@ -309,12 +309,12 @@
                 :checked="condition.appliesTo.includes(mode)"
                 @change="toggleArrayValue(condition.appliesTo, mode)"
               />
-              <IFormCheckboxLabel :text="`Applies to ${mode}`" />
+              <IFormCheckboxLabel :text="$t('core::builder.applies_to', { mode })" />
             </IFormCheckboxField>
           </div>
         </div>
 
-        <IText v-if="layout.conditions.length === 0" text="No conditions declared." />
+        <IText v-if="layout.conditions.length === 0" :text="$t('core::builder.no_conditions')" />
       </div>
     </ICardBody>
   </ICard>

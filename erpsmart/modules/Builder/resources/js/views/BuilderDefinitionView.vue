@@ -7,20 +7,20 @@
         <IButton
           basic
           icon="ChevronLeft"
-          text="Back"
+          :text="$t('core::builder.back')"
           :to="{ name: 'builder-definitions-index' }"
         />
 
         <IButton
           icon="Check"
-          text="Save"
+          :text="$t('core::builder.save')"
           :loading="saving"
           @click="saveDefinition"
         />
 
         <IButton
           icon="CheckCircle"
-          text="Validate"
+          :text="$t('core::builder.validate')"
           :loading="validating"
           @click="runValidation"
         />
@@ -28,7 +28,7 @@
         <IButton
           variant="primary"
           icon="Eye"
-          text="Preview"
+          :text="$t('core::builder.preview')"
           :loading="previewing"
           @click="runPreview"
         />
@@ -37,7 +37,7 @@
           v-if="definition.status !== 'archived'"
           basic
           icon="ArchiveBox"
-          text="Archive"
+          :text="$t('core::builder.archive')"
           :loading="lifecycleAction === 'archive'"
           @click="archiveCurrentDefinition"
         />
@@ -46,7 +46,7 @@
           v-if="definition.status === 'archived'"
           basic
           icon="ArrowUturnLeft"
-          text="Restore"
+          :text="$t('core::builder.restore')"
           :loading="lifecycleAction === 'restore'"
           @click="restoreCurrentDefinition"
         />
@@ -56,7 +56,7 @@
           basic
           variant="danger"
           icon="Trash"
-          text="Delete draft"
+          :text="$t('core::builder.delete_draft')"
           :loading="lifecycleAction === 'delete'"
           @click="deleteCurrentDefinition"
         />
@@ -70,14 +70,14 @@
 
       <IAlert v-if="definition.status === 'archived'" class="mb-6" variant="warning">
         <IAlertBody>
-          This Builder definition is archived. Restore it before continuing active draft work. Archive and restore do not change runtime modules, files, migrations, or database tables.
+          {{ $t('core::builder.archived_banner') }}
         </IAlertBody>
       </IAlert>
 
       <div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <ITextDisplay :text="definition.name" />
-          <IText class="mt-1" :text="definition.resource_name || 'draft'" />
+          <IText class="mt-1" :text="definition.resource_name || $t('core::builder.draft')" />
         </div>
 
         <BuilderStatusBadge :status="definition.status" />
@@ -87,13 +87,13 @@
         <div class="space-y-6 xl:col-span-8">
           <ICard id="demo-flow">
             <ICardHeader>
-              <ICardHeading text="Demo flow" />
+              <ICardHeading :text="$t('core::builder.demo_flow')" />
             </ICardHeader>
 
             <ICardBody>
               <IAlert class="mb-4" variant="warning">
                 <IAlertBody>
-                  Preview-only MVP. Validate and Preview are available; Publish is intentionally absent. No runtime writes are performed from the UI.
+                  {{ $t('core::builder.demo_banner') }}
                 </IAlertBody>
               </IAlert>
 
@@ -160,7 +160,7 @@
 
             <ICard>
               <ICardHeader>
-                <ICardHeading text="Section Navigation" />
+                <ICardHeading :text="$t('core::builder.section_navigation')" />
               </ICardHeader>
 
               <ICardBody>
@@ -179,21 +179,21 @@
 
             <ICard>
               <ICardHeader>
-                <ICardHeading text="Metadata" />
+                <ICardHeading :text="$t('core::builder.metadata')" />
               </ICardHeader>
 
               <ICardBody>
                 <dl class="space-y-3 text-sm">
                   <div class="flex justify-between gap-4">
-                    <dt class="text-neutral-500 dark:text-neutral-400">Module</dt>
+                    <dt class="text-neutral-500 dark:text-neutral-400">{{ $t('core::builder.module') }}</dt>
                     <dd class="font-medium">{{ definition.module_name || '-' }}</dd>
                   </div>
                   <div class="flex justify-between gap-4">
-                    <dt class="text-neutral-500 dark:text-neutral-400">Entity</dt>
+                    <dt class="text-neutral-500 dark:text-neutral-400">{{ $t('core::builder.entity') }}</dt>
                     <dd class="font-medium">{{ definition.entity_name || '-' }}</dd>
                   </div>
                   <div class="flex justify-between gap-4">
-                    <dt class="text-neutral-500 dark:text-neutral-400">Checksum</dt>
+                    <dt class="text-neutral-500 dark:text-neutral-400">{{ $t('core::builder.checksum') }}</dt>
                     <dd class="max-w-56 truncate font-mono text-xs">
                       {{ definition.checksum || '-' }}
                     </dd>
@@ -283,6 +283,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import { usePageTitle } from '@/Core/composables/usePageTitle'
@@ -335,6 +336,7 @@ import {
   validateDefinition,
 } from '../services/builderApi'
 
+const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
@@ -384,28 +386,28 @@ const runtimeWriteExecutionReport = ref(null)
 const runtimeWritePostWriteSmokeReport = ref(null)
 const jsonError = ref(null)
 const apiError = ref(null)
-const demoFlowSteps = [
-  'Edit identity',
-  'Add fields',
-  'Design Form Layout metadata',
-  'Design Automation metadata',
-  'Toggle capabilities',
-  'Add relations if needed',
-  'Save',
-  'Validate',
-  'Preview',
-]
-const sectionNavigation = [
-  { id: 'demo-flow', label: 'Demo Flow' },
-  { id: 'identity', label: 'Identity' },
-  { id: 'fields', label: 'Fields' },
-  { id: 'form-layout', label: 'Form Layout' },
-  { id: 'automation', label: 'Automation' },
-  { id: 'capabilities', label: 'Capabilities' },
-  { id: 'relations', label: 'Relations' },
-  { id: 'raw-json', label: 'Raw JSON' },
-  { id: 'validate-preview', label: 'Validate & Preview' },
-]
+const demoFlowSteps = computed(() => [
+  t('core::builder.demo_edit_identity'),
+  t('core::builder.demo_add_fields'),
+  t('core::builder.demo_form_layout'),
+  t('core::builder.demo_automation'),
+  t('core::builder.demo_capabilities'),
+  t('core::builder.demo_relations'),
+  t('core::builder.save'),
+  t('core::builder.validate'),
+  t('core::builder.preview'),
+])
+const sectionNavigation = computed(() => [
+  { id: 'demo-flow', label: t('core::builder.demo_flow') },
+  { id: 'identity', label: t('core::builder.identity') },
+  { id: 'fields', label: t('core::builder.fields') },
+  { id: 'form-layout', label: t('core::builder.form_layout') },
+  { id: 'automation', label: t('core::builder.automation') },
+  { id: 'capabilities', label: t('core::builder.capabilities') },
+  { id: 'relations', label: t('core::builder.relations') },
+  { id: 'raw-json', label: t('core::builder.raw_json') },
+  { id: 'validate-preview', label: t('core::builder.validate_preview') },
+])
 const canDeleteCurrentDefinition = computed(() =>
   [
     'draft',
@@ -417,7 +419,7 @@ const canDeleteCurrentDefinition = computed(() =>
   ].includes(definition.value?.status)
 )
 
-usePageTitle('Builder Definition')
+usePageTitle(t('core::builder.definition'))
 
 onMounted(loadDefinition)
 
@@ -449,7 +451,7 @@ async function saveDefinition() {
       definition_json: parsed,
     })
     setDefinition(data)
-    Innoclapps.success('Builder definition saved.')
+    Innoclapps.success(t('core::builder.saved_ok'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -980,7 +982,7 @@ async function archiveCurrentDefinition() {
   try {
     const { data } = await archiveDefinition(definition.value.id)
     setDefinition(data.definition)
-    Innoclapps.success('Builder definition archived.')
+    Innoclapps.success(t('core::builder.archived_ok'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -995,7 +997,7 @@ async function restoreCurrentDefinition() {
   try {
     const { data } = await restoreDefinition(definition.value.id)
     setDefinition(data.definition)
-    Innoclapps.success('Builder definition restored.')
+    Innoclapps.success(t('core::builder.restored_ok'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -1004,9 +1006,7 @@ async function restoreCurrentDefinition() {
 }
 
 async function deleteCurrentDefinition() {
-  const confirmed = window.confirm(
-    'This deletes only the Builder draft/control-plane records. It does not delete runtime modules or database tables.'
-  )
+  const confirmed = window.confirm(t('core::builder.delete_confirm'))
 
   if (!confirmed) {
     return
@@ -1017,7 +1017,7 @@ async function deleteCurrentDefinition() {
 
   try {
     await deleteDefinition(definition.value.id)
-    Innoclapps.success('Builder draft deleted. No runtime modules or database tables were changed.')
+    Innoclapps.success(t('core::builder.deleted_ok'))
     await router.push({ name: 'builder-definitions-index' })
   } catch (error) {
     apiError.value = errorMessage(error)
@@ -1224,6 +1224,6 @@ function clone(value) {
 }
 
 function errorMessage(error) {
-  return error.response?.data?.message || error.message || 'Builder request failed.'
+  return error.response?.data?.message || error.message || t('core::builder.request_failed')
 }
 </script>

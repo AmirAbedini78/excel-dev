@@ -1,13 +1,13 @@
 <template>
   <ICard>
     <ICardHeader>
-      <ICardHeading text="Automation" />
+      <ICardHeading :text="$t('core::builder.automation')" />
     </ICardHeader>
 
     <ICardBody class="space-y-5">
       <IAlert variant="warning">
         <IAlertBody>
-          Automation metadata only; runtime workflow engine is future work.
+          {{ $t('core::builder.automation_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -16,12 +16,12 @@
           v-model:checked="automation.enabled"
           @change="changed"
         />
-        <IFormCheckboxLabel text="Enable automation metadata" />
+        <IFormCheckboxLabel :text="$t('core::builder.enable_automation')" />
       </IFormCheckboxField>
 
       <div class="flex items-center justify-between gap-3">
-        <ITextDark class="font-medium" text="Workflows" />
-        <IButton basic icon="PlusSolid" text="Add workflow" @click="addWorkflow" />
+        <ITextDark class="font-medium" :text="$t('core::builder.workflows')" />
+        <IButton basic icon="PlusSolid" :text="$t('core::builder.add_workflow')" @click="addWorkflow" />
       </div>
 
       <div class="space-y-4">
@@ -33,36 +33,36 @@
           <div class="mb-4 flex items-center justify-between gap-3">
             <div>
               <ITextDark class="font-medium" :text="workflow.name || workflow.id" />
-              <IText class="text-sm" :text="workflow.enabled ? 'enabled' : 'disabled'" />
+              <IText class="text-sm" :text="workflow.enabled ? $t('core::builder.enabled') : $t('core::builder.disabled')" />
             </div>
 
-            <IButton basic icon="Trash" text="Remove" @click="removeWorkflow(workflowIndex)" />
+            <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeWorkflow(workflowIndex)" />
           </div>
 
           <div class="grid gap-4 md:grid-cols-3">
-            <IFormGroup label="Workflow ID">
+            <IFormGroup :label="$t('core::builder.workflow_id')">
               <IFormInput v-model="workflow.id" @input="changed" />
             </IFormGroup>
 
-            <IFormGroup label="Name">
+            <IFormGroup :label="$t('core::builder.name')">
               <IFormInput v-model="workflow.name" @input="changed" />
             </IFormGroup>
 
             <IFormCheckboxField class="self-end">
               <IFormCheckbox v-model:checked="workflow.enabled" @change="changed" />
-              <IFormCheckboxLabel text="Enabled" />
+              <IFormCheckboxLabel :text="$t('core::builder.enabled')" />
             </IFormCheckboxField>
 
-            <IFormGroup label="Description" class="md:col-span-3">
+            <IFormGroup :label="$t('core::builder.description')" class="md:col-span-3">
               <IFormTextarea v-model="workflow.description" rows="2" @input="changed" />
             </IFormGroup>
           </div>
 
           <div class="mt-5 rounded-md bg-neutral-50 p-4 dark:bg-neutral-900">
-            <ITextDark class="mb-3 font-medium" text="Trigger" />
+            <ITextDark class="mb-3 font-medium" :text="$t('core::builder.trigger')" />
 
             <div class="grid gap-4 md:grid-cols-3">
-              <IFormGroup label="Type">
+              <IFormGroup :label="$t('core::builder.type')">
                 <IFormSelect v-model="workflow.trigger.type" @change="changed">
                   <option value="record_created">record_created</option>
                   <option value="record_updated">record_updated</option>
@@ -72,16 +72,16 @@
                 </IFormSelect>
               </IFormGroup>
 
-              <IFormGroup label="Field">
+              <IFormGroup :label="$t('core::builder.field')">
                 <IFormSelect v-model="workflow.trigger.field" @change="changed">
-                  <option value="">Select field</option>
+                  <option value="">{{ $t('core::builder.select_field') }}</option>
                   <option v-for="field in fieldOptions" :key="field.name" :value="field.name">
                     {{ field.label || field.name }}
                   </option>
                 </IFormSelect>
               </IFormGroup>
 
-              <IFormGroup label="Value">
+              <IFormGroup :label="$t('core::builder.value')">
                 <IFormInput v-model="workflow.trigger.value" @input="changed" />
               </IFormGroup>
             </div>
@@ -92,15 +92,15 @@
                   :checked="workflow.trigger.modes.includes(mode)"
                   @change="toggleArrayValue(workflow.trigger.modes, mode)"
                 />
-                <IFormCheckboxLabel :text="`Applies on ${mode}`" />
+                <IFormCheckboxLabel :text="$t('core::builder.applies_on', { mode })" />
               </IFormCheckboxField>
             </div>
           </div>
 
           <div class="mt-5">
             <div class="mb-3 flex items-center justify-between gap-3">
-              <ITextDark class="font-medium" text="Conditions" />
-              <IButton basic icon="PlusSolid" text="Add condition" @click="addCondition(workflow)" />
+              <ITextDark class="font-medium" :text="$t('core::builder.conditions')" />
+              <IButton basic icon="PlusSolid" :text="$t('core::builder.add_condition')" @click="addCondition(workflow)" />
             </div>
 
             <div class="space-y-3">
@@ -111,24 +111,24 @@
               >
                 <div class="mb-3 flex items-center justify-between gap-3">
                   <ITextDark class="font-medium" :text="condition.id" />
-                  <IButton basic icon="Trash" text="Remove" @click="removeCondition(workflow, conditionIndex)" />
+                  <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeCondition(workflow, conditionIndex)" />
                 </div>
 
                 <div class="grid gap-4 md:grid-cols-3">
-                  <IFormGroup label="Condition ID">
+                  <IFormGroup :label="$t('core::builder.condition_id')">
                     <IFormInput v-model="condition.id" @input="changed" />
                   </IFormGroup>
 
-                  <IFormGroup label="Field">
+                  <IFormGroup :label="$t('core::builder.field')">
                     <IFormSelect v-model="condition.field" @change="changed">
-                      <option value="">Select field</option>
+                      <option value="">{{ $t('core::builder.select_field') }}</option>
                       <option v-for="field in fieldOptions" :key="field.name" :value="field.name">
                         {{ field.label || field.name }}
                       </option>
                     </IFormSelect>
                   </IFormGroup>
 
-                  <IFormGroup label="Operator">
+                  <IFormGroup :label="$t('core::builder.operator')">
                     <IFormSelect v-model="condition.operator" @change="changed">
                       <option value="equals">equals</option>
                       <option value="not_equals">not_equals</option>
@@ -139,11 +139,11 @@
                     </IFormSelect>
                   </IFormGroup>
 
-                  <IFormGroup label="Value">
+                  <IFormGroup :label="$t('core::builder.value')">
                     <IFormInput v-model="condition.value" @input="changed" />
                   </IFormGroup>
 
-                  <IFormGroup label="Join">
+                  <IFormGroup :label="$t('core::builder.join')">
                     <IFormSelect v-model="condition.join" @change="changed">
                       <option value="and">and</option>
                       <option value="or">or</option>
@@ -152,14 +152,14 @@
                 </div>
               </div>
 
-              <IText v-if="workflow.conditions.length === 0" text="No conditions declared." />
+              <IText v-if="workflow.conditions.length === 0" :text="$t('core::builder.no_conditions')" />
             </div>
           </div>
 
           <div class="mt-5">
             <div class="mb-3 flex items-center justify-between gap-3">
-              <ITextDark class="font-medium" text="Actions" />
-              <IButton basic icon="PlusSolid" text="Add action" @click="addAction(workflow)" />
+              <ITextDark class="font-medium" :text="$t('core::builder.actions')" />
+              <IButton basic icon="PlusSolid" :text="$t('core::builder.add_action')" @click="addAction(workflow)" />
             </div>
 
             <div class="space-y-3">
@@ -170,25 +170,25 @@
               >
                 <IAlert class="mb-3" variant="warning">
                   <IAlertBody>
-                    Metadata only; this action will not execute in MVP.
+                    {{ $t('core::builder.action_no_execute') }}
                   </IAlertBody>
                 </IAlert>
 
                 <div class="mb-3 flex items-center justify-between gap-3">
                   <ITextDark class="font-medium" :text="action.label || action.id" />
                   <div class="flex gap-2">
-                    <IButton basic text="Up" @click="moveAction(workflow, actionIndex, -1)" />
-                    <IButton basic text="Down" @click="moveAction(workflow, actionIndex, 1)" />
-                    <IButton basic icon="Trash" text="Remove" @click="removeAction(workflow, actionIndex)" />
+                    <IButton basic :text="$t('core::builder.up')" @click="moveAction(workflow, actionIndex, -1)" />
+                    <IButton basic :text="$t('core::builder.down')" @click="moveAction(workflow, actionIndex, 1)" />
+                    <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeAction(workflow, actionIndex)" />
                   </div>
                 </div>
 
                 <div class="grid gap-4 md:grid-cols-4">
-                  <IFormGroup label="Action ID">
+                  <IFormGroup :label="$t('core::builder.action_id')">
                     <IFormInput v-model="action.id" @input="changed" />
                   </IFormGroup>
 
-                  <IFormGroup label="Type">
+                  <IFormGroup :label="$t('core::builder.type')">
                     <IFormSelect v-model="action.type" @change="actionTypeChanged(action)">
                       <option value="create_task">create_task</option>
                       <option value="send_email">send_email</option>
@@ -198,67 +198,67 @@
                     </IFormSelect>
                   </IFormGroup>
 
-                  <IFormGroup label="Label">
+                  <IFormGroup :label="$t('core::builder.label')">
                     <IFormInput v-model="action.label" @input="changed" />
                   </IFormGroup>
 
                   <IFormCheckboxField class="self-end">
                     <IFormCheckbox v-model:checked="action.enabled" @change="changed" />
-                    <IFormCheckboxLabel text="Enabled" />
+                    <IFormCheckboxLabel :text="$t('core::builder.enabled')" />
                   </IFormCheckboxField>
                 </div>
 
                 <div class="mt-4 grid gap-4 md:grid-cols-3">
                   <template v-if="action.type === 'create_task'">
-                    <IFormGroup label="Task title">
+                    <IFormGroup :label="$t('core::builder.task_title')">
                       <IFormInput v-model="action.config.taskTitle" @input="changed" />
                     </IFormGroup>
 
-                    <IFormGroup label="Task due in days">
+                    <IFormGroup :label="$t('core::builder.task_due')">
                       <IFormInput v-model.number="action.config.taskDueInDays" type="number" @input="changed" />
                     </IFormGroup>
                   </template>
 
                   <template v-if="action.type === 'send_email'">
-                    <IFormGroup label="Email to">
+                    <IFormGroup :label="$t('core::builder.email_to')">
                       <IFormInput v-model="action.config.emailTo" @input="changed" />
                     </IFormGroup>
 
-                    <IFormGroup label="Email subject">
+                    <IFormGroup :label="$t('core::builder.email_subject')">
                       <IFormInput v-model="action.config.emailSubject" @input="changed" />
                     </IFormGroup>
 
-                    <IFormGroup label="Email template">
+                    <IFormGroup :label="$t('core::builder.email_template')">
                       <IFormTextarea v-model="action.config.emailTemplate" rows="3" @input="changed" />
                     </IFormGroup>
                   </template>
 
                   <template v-if="action.type === 'send_notification'">
-                    <IFormGroup label="Notification message" class="md:col-span-3">
+                    <IFormGroup :label="$t('core::builder.notification_message')" class="md:col-span-3">
                       <IFormTextarea v-model="action.config.notificationMessage" rows="3" @input="changed" />
                     </IFormGroup>
                   </template>
 
                   <template v-if="action.type === 'request_approval'">
-                    <IFormGroup label="Approval role">
+                    <IFormGroup :label="$t('core::builder.approval_role')">
                       <IFormInput v-model="action.config.approvalRole" @input="changed" />
                     </IFormGroup>
                   </template>
 
                   <template v-if="action.type === 'webhook'">
-                    <IFormGroup label="Webhook URL">
+                    <IFormGroup :label="$t('core::builder.webhook_url')">
                       <IFormInput v-model="action.config.webhookUrl" @input="changed" />
                     </IFormGroup>
                   </template>
                 </div>
               </div>
 
-              <IText v-if="workflow.actions.length === 0" text="No actions declared." />
+              <IText v-if="workflow.actions.length === 0" :text="$t('core::builder.no_actions')" />
             </div>
           </div>
         </div>
 
-        <IText v-if="automation.workflows.length === 0" text="No workflows declared." />
+        <IText v-if="automation.workflows.length === 0" :text="$t('core::builder.no_workflows')" />
       </div>
     </ICardBody>
   </ICard>
