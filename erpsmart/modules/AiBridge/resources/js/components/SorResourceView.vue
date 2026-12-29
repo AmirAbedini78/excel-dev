@@ -43,7 +43,7 @@
           <dl class="mt-4 grid gap-3 sm:grid-cols-2">
             <div v-for="row in detailRows" :key="row.key">
               <dt class="text-sm text-neutral-500">{{ row.label }}</dt>
-              <dd class="whitespace-pre-wrap break-words">
+              <dd class="whitespace-pre-wrap break-words" :dir="codeLike(row) ? 'auto' : undefined">
                 <ILink v-if="row.link" :to="row.link" :text="String(row.value)" />
                 <template v-else>{{ row.value }}</template>
               </dd>
@@ -150,6 +150,12 @@ const props = defineProps({
 const route = useRoute()
 const router = useRouter()
 const recordId = computed(() => route.params.id)
+
+function codeLike(row) {
+  return /(^|_)(code|no|number|barcode|sku|iban|shaba|national_id|economic_code|account)(_|$)/i.test(
+    String(row?.key || '')
+  )
+}
 
 const resource = ref({})
 const loadError = ref('')

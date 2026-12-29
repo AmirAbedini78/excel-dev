@@ -111,6 +111,7 @@ return [
     'descending' => 'Descending',
     'sort_ascending' => 'Sort ascending',
     'sort_descending' => 'Sort descending',
+    'open_sidebar' => 'Open sidebar',
     'upload' => 'Upload',
     'upload_avatar' => 'Upload Avatar',
     'avatar' => 'Avatar',

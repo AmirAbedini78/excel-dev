@@ -1,7 +1,7 @@
 <template>
   <div class="flex w-full">
     <div class="relative flex w-full">
-      <label for="navInputSearch" class="sr-only">Search</label>
+      <label for="navInputSearch" class="sr-only">{{ $t('core::app.search') }}</label>
 
       <div
         class="relative w-full text-neutral-400 focus-within:text-neutral-600 dark:focus-within:text-neutral-200"

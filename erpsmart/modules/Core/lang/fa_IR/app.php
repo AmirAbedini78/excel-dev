@@ -22,4 +22,11 @@ return [
     'settings' => 'تنظیمات',
     'system_info' => 'اطلاعات سیستم',
     'integrations' => 'یکپارچه‌سازی‌ها',
+    'ascending' => 'صعودی',
+    'descending' => 'نزولی',
+    'sort_ascending' => 'مرتب‌سازی صعودی',
+    'sort_descending' => 'مرتب‌سازی نزولی',
+    'open_sidebar' => 'باز کردن نوار کناری',
+    'hide' => 'پنهان کردن',
+    'view_details' => 'جزئیات',
 ];

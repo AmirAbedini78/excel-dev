@@ -8,7 +8,7 @@
       class="border-r border-neutral-200 px-3 text-neutral-500 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary-500 dark:border-neutral-500/30 dark:text-neutral-200 md:hidden"
       @click="sidebarOpen = true"
     >
-      <span class="sr-only">Open sidebar</span>
+      <span class="sr-only">{{ $t('core::app.open_sidebar') }}</span>
 
       <Icon icon="Bars3BottomLeft" class="size-6" />
     </button>

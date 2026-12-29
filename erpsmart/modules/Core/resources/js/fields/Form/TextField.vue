@@ -18,6 +18,7 @@
         :disabled="readonly"
         :name="field.attribute"
         :type="field.inputType || 'text'"
+        :dir="codeLike ? 'auto' : undefined"
         v-bind="field.attributes"
         :debounce="checksForDuplicates"
         @input="searchDuplicateResource"
@@ -79,6 +80,12 @@ const emit = defineEmits(['setInitialValue'])
 const model = defineModel()
 
 const duplicateResource = shallowRef(null)
+
+const codeLike = computed(() =>
+  /(^|_)(code|no|number|barcode|sku|iban|shaba|national_id|economic_code|account)(_|$)/i.test(
+    String(props.field?.attribute || '')
+  )
+)
 
 function setInitialValue() {
   emit('setInitialValue', !isNil(props.field.value) ? props.field.value : '')
