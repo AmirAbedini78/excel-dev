@@ -573,8 +573,15 @@ abstract class SorReadResource extends Resource implements Exportable
                     'invoice_date' => ['date', 'تاریخ فاکتور', $today],
                 ]) : null;
             }
-        } elseif ($table === 'erp_p2p_vendor_bills' && $when('pending')) {
-            $actions[] = $propose('shell_p2p_approve_bill');
+        } elseif ($table === 'erp_p2p_vendor_bills') {
+            $actions[] = $when('pending') ? $propose('shell_p2p_approve_bill') : null;
+            $actions[] = $when('pending') ? $propose('shell_p2p_reject_bill', [
+                'reason' => ['text', 'دلیل رد', ['required' => true, 'max' => 1000]],
+            ]) : null;
+            $actions[] = $when('rejected') ? $propose('shell_p2p_amend_bill', [
+                'invoice_date' => ['date', 'تاریخ فاکتور', $today],
+                'amend_note' => ['text', 'شرح اصلاح', ['required' => true, 'max' => 1000]],
+            ]) : null;
         } elseif ($table === 'erp_mf_production_orders') {
             $actions[] = (! $record || $status === 'draft') ? $propose('shell_mf_approve_order') : null;
             $actions[] = (! $record || $status === 'approved') ? $propose('shell_mf_release_order') : null;

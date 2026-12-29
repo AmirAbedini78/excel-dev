@@ -6402,13 +6402,13 @@
       "name": "erp_p2p_vendor_bills",
       "owner": "excel-dev",
       "tenant": "workspace_id where the table has that column",
-      "dest": "ErpSmart native read surface",
+      "dest": "ErpSmart native surface over excel-dev SoR",
       "entry": "app/Core/PurchaseMatchingDomain.php",
-      "rw": "read-only; P2P approve/submit stays on root",
+      "rw": "list stays read-only; match, reject and amend only after proposal execute",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "native list is present; writes remain closed",
-      "status": "در حال انتقال",
-      "rollback": "do not drop"
+      "test": "php_shell_posting_proposal_test.php rejected, amended and matched a vendor bill once",
+      "status": "تکمیل و آزموده",
+      "rollback": "do not drop; native writes go through domain services"
     },
     {
       "kind": "table",
@@ -6428,13 +6428,13 @@
       "name": "erp_p2p_company_policy",
       "owner": "excel-dev",
       "tenant": "workspace_id where the table has that column",
-      "dest": "excel-dev",
+      "dest": "ErpSmart native surface over excel-dev SoR",
       "entry": "app/Core/PurchaseMatchingDomain.php",
-      "rw": "schema",
+      "rw": "readPolicy on /p2p-match; save through ShellFormDomain p2p.policy when p2p module is on",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "not a parity run",
-      "status": "در حال انتقال",
-      "rollback": "do not drop; new shell tables are additive"
+      "test": "php_shell_posting_proposal_test.php policy save; browser /p2p-match saved allow_service_manual",
+      "status": "تکمیل و آزموده",
+      "rollback": "do not drop; policy save does not post GL, stock or cash"
     },
     {
       "kind": "table",

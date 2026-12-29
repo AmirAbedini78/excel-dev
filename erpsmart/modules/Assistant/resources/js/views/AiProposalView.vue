@@ -118,6 +118,8 @@ const EXECUTABLE = [
   'shell_p2p_approve_order',
   'shell_p2p_submit_bill',
   'shell_p2p_approve_bill',
+  'shell_p2p_reject_bill',
+  'shell_p2p_amend_bill',
   'shell_mf_approve_order',
   'shell_mf_release_order',
   'shell_mf_issue_materials',

@@ -36,8 +36,12 @@ class DomainSurfaceReader
     {
         $orders = \PurchaseMatchingDomain::orders($wid, $cid);
         $bills = \PurchaseMatchingDomain::bills($wid, $cid);
+        $policy = \PurchaseMatchingDomain::readPolicy($wid, $cid);
         $lines = [];
-        $notes = ['سطرهای تطبیق برای حداکثر '.self::DETAIL_LIMIT.' سفارش اخیر خوانده می‌شود.'];
+        $notes = [
+            'سطرهای تطبیق برای حداکثر '.self::DETAIL_LIMIT.' سفارش اخیر خوانده می‌شود.',
+            'رد، اصلاح و سیاست تطبیق از جزئیات صورتحساب یا همین صفحه پیشنهاد/ذخیره می‌شود. ثبت مالی فاکتور تطبیق‌شده روی سند خرید انجام می‌شود.',
+        ];
         foreach (array_slice($orders, 0, self::DETAIL_LIMIT) as $order) {
             try {
                 foreach (\PurchaseMatchingDomain::preview($wid, $cid, (int) $order['id'])['lines'] as $line) {
@@ -49,8 +53,24 @@ class DomainSurfaceReader
         }
 
         return self::payload(
-            ['سفارش‌های خرید' => count($orders), 'صورتحساب‌های تأمین‌کننده' => count($bills)],
             [
+                'سفارش‌های خرید' => count($orders),
+                'صورتحساب‌های تأمین‌کننده' => count($bills),
+                'اجبار تطبیق کالایی' => (int) $policy['enforce_goods_match'] === 1 ? 'فعال' : 'خاموش',
+                'فاکتور خدمات دستی' => (int) $policy['allow_service_manual'] === 1 ? 'مجاز' : 'مسدود',
+            ],
+            [
+                self::section('policy', 'سیاست تطبیق شرکت', [[
+                    'enforce_goods_match' => (int) $policy['enforce_goods_match'] === 1 ? 'فعال' : 'خاموش',
+                    'allow_service_manual' => (int) $policy['allow_service_manual'] === 1 ? 'مجاز' : 'مسدود',
+                    'module_enabled' => (int) $policy['module_enabled'] === 1 ? 'فعال' : 'خاموش',
+                    'updated_at' => $policy['updated_at'] ?? '—',
+                ]], [
+                    'enforce_goods_match' => 'اجبار تطبیق کالایی',
+                    'allow_service_manual' => 'فاکتور خدمات دستی',
+                    'module_enabled' => 'ماژول تطبیق',
+                    'updated_at' => 'آخرین به‌روزرسانی',
+                ]),
                 self::section('orders', 'سفارش‌های خرید کالا', $orders, [
                     'document_no' => 'شماره', 'document_date' => 'تاریخ', 'supplier_name' => 'تأمین‌کننده',
                     'workflow_status' => 'وضعیت', 'receipt_count' => 'رسیدهای ثبت‌شده',

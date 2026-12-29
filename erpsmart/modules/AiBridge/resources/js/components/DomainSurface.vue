@@ -27,6 +27,29 @@
         </ICardBody>
       </ICard>
 
+      <ICard v-if="kind === 'p2p'" class="mb-6">
+        <ICardBody>
+          <h2 class="mb-2 text-lg font-semibold">سیاست تطبیق شرکت</h2>
+          <p class="mb-4 text-sm text-neutral-600">
+            ذخیره سیاست دفتر، موجودی یا صندوق را جابه‌جا نمی‌کند. اجبار تطبیق فقط وقتی ماژول تطبیق فعال باشد مسیر فاکتور کالایی دستی را می‌بندد.
+          </p>
+          <p v-if="policyError" class="mb-3 text-sm text-danger-600">{{ policyError }}</p>
+          <form v-else class="space-y-3" @submit.prevent="savePolicy">
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="enforce" type="checkbox" :disabled="!canSave || saving" />
+              اجبار تطبیق سه‌طرفه برای فاکتور کالایی
+            </label>
+            <label class="flex items-center gap-2 text-sm">
+              <input v-model="allowService" type="checkbox" :disabled="!canSave || saving" />
+              اجازه فاکتور خدمات دستی
+            </label>
+            <p class="text-sm text-neutral-500">ماژول تطبیق: {{ moduleEnabled ? 'فعال' : 'خاموش' }}</p>
+            <IButton v-if="canSave" type="submit" variant="primary" text="ذخیره سیاست" :disabled="saving" />
+            <p v-if="notice" class="text-sm">{{ notice }}</p>
+          </form>
+        </ICardBody>
+      </ICard>
+
       <template v-if="payload && !payload.unavailable && !empty">
         <ICard v-for="section in payload.sections" :key="section.key" class="mb-6">
           <ICardBody>
@@ -75,9 +98,16 @@ const props = defineProps({
 const loading = ref(false)
 const error = ref('')
 const payload = ref(null)
+const policyError = ref('')
+const notice = ref('')
+const saving = ref(false)
+const canSave = ref(false)
+const enforce = ref(true)
+const allowService = ref(true)
+const moduleEnabled = ref(false)
 let requestId = 0
 
-const empty = computed(() => !(payload.value?.sections || []).some(section => section.rows.length > 0))
+const empty = computed(() => !(payload.value?.sections || []).some(section => section.key !== 'policy' && section.rows.length > 0))
 
 const errorLabels = {
   permission_denied: 'نقش کاربر نگاشت‌شده در هسته اجازه مشاهده این گزارش را ندارد.',
@@ -89,6 +119,39 @@ function display(value) {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'بله' : 'خیر'
   return value
+}
+
+async function loadPolicy() {
+  if (props.kind !== 'p2p') return
+  policyError.value = ''
+  try {
+    const { data } = await Innoclapps.request('/aibridge/p2p/policy')
+    const policy = data.policy || {}
+    enforce.value = Number(policy.enforce_goods_match) === 1
+    allowService.value = Number(policy.allow_service_manual) === 1
+    moduleEnabled.value = Number(policy.module_enabled) === 1
+    canSave.value = Boolean(data.can_save)
+  } catch (e) {
+    policyError.value = e?.response?.data?.message || 'خواندن سیاست تطبیق ممکن نشد.'
+  }
+}
+
+async function savePolicy() {
+  saving.value = true
+  notice.value = ''
+  policyError.value = ''
+  try {
+    await Innoclapps.request().post('/aibridge/p2p/policy', {
+      enforce_goods_match: enforce.value ? 1 : 0,
+      allow_service_manual: allowService.value ? 1 : 0,
+    })
+    notice.value = 'سیاست تطبیق ذخیره شد.'
+    await loadPolicy()
+  } catch (e) {
+    policyError.value = e?.response?.data?.message || e?.response?.data?.errors?.form?.[0] || 'ذخیره سیاست انجام نشد.'
+  } finally {
+    saving.value = false
+  }
 }
 
 async function onScopeReady(ready, scope) {
@@ -110,6 +173,7 @@ async function onScopeReady(ready, scope) {
       return
     }
     payload.value = data.result
+    await loadPolicy()
   } catch (err) {
     if (current !== requestId) return
     error.value = errorLabels[err?.response?.data?.error] || 'ارتباط با هسته برقرار نشد.'

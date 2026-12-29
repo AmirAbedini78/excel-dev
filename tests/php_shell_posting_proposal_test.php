@@ -20,6 +20,13 @@ function sp_fail(string $msg): void
     exit(1);
 }
 
+function sp_flush_modules(): void
+{
+    $ref = new ReflectionProperty(ModuleRegistry::class, 'cache');
+    $ref->setAccessible(true);
+    $ref->setValue(null, []);
+}
+
 function sp_expect(string $needle, callable $fn): void
 {
     try {
@@ -35,7 +42,7 @@ function sp_expect(string $needle, callable $fn): void
 }
 
 $tag = 'SPTEST'.strtoupper(bin2hex(random_bytes(3)));
-$ids = ['company' => 0, 'checker' => 0, 'approver' => 0, 'viewer' => 0, 'role' => 0, 'docs' => [], 'production' => null];
+$ids = ['company' => 0, 'checker' => 0, 'approver' => 0, 'viewer' => 0, 'role' => 0, 'docs' => [], 'production' => null, 'p2p' => null];
 
 $cleanup = static function () use ($pdo, &$ids, $tag): void {
     $cid = (int) $ids['company'];
@@ -66,6 +73,9 @@ $cleanup = static function () use ($pdo, &$ids, $tag): void {
     }
     if ($ids['production'] !== null) {
         $pdo->exec('UPDATE workspace_modules SET enabled='.(int) $ids['production'].' WHERE workspace_id=1 AND module_key=\'production\'');
+    }
+    if ($ids['p2p'] !== null) {
+        $pdo->exec('UPDATE workspace_modules SET enabled='.(int) $ids['p2p'].' WHERE workspace_id=1 AND module_key=\'p2p\'');
     }
 };
 
@@ -185,6 +195,8 @@ try {
         'shell_p2p_approve_order' => ['PurchaseMatchingDomain', 'approveOrder'],
         'shell_p2p_submit_bill' => ['PurchaseMatchingDomain', 'submit'],
         'shell_p2p_approve_bill' => ['PurchaseMatchingDomain', 'approve'],
+        'shell_p2p_reject_bill' => ['PurchaseMatchingDomain', 'reject'],
+        'shell_p2p_amend_bill' => ['PurchaseMatchingDomain', 'amend'],
         'shell_mf_approve_order' => ['ManufacturingExecutionDomain', 'approveOrder'],
         'shell_mf_release_order' => ['ManufacturingExecutionDomain', 'releaseOrder'],
         'shell_mf_issue_materials' => ['ManufacturingExecutionDomain', 'issueMaterials'],
@@ -304,6 +316,63 @@ try {
     if (($billExec['executed'] ?? false) !== true || ($billReplay['replay'] ?? false) !== true || $bills() !== 1 || $billId < 1) {
         sp_fail('P2P bill submit was not idempotent');
     }
+    InProcessKernel::useScope($maker);
+    $rejectProposal = ShellFormDomain::action('posting.propose', 'shell_p2p_reject_bill', 1, $cid, 1, $billId, [
+        'reason' => 'رد آزمایشی صورتحساب برای اصلاح',
+    ])['id'];
+    if ($pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'pending') {
+        sp_fail('P2P reject proposal changed the vendor bill');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $rejectProposal, 1, 'sptest-rej-appr');
+    if ($pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'pending') {
+        sp_fail('approval alone rejected the vendor bill');
+    }
+    sp_expect('درخواست‌کننده نمی‌تواند درخواست خودش را رد کند', static fn () => ShellProposalWorkflow::transition($pdo, $maker, 'execute', $rejectProposal, 2, 'sptest-rej-maker'));
+    $rejectExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $rejectProposal, 2, 'sptest-rej-exec');
+    $rejectReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $rejectProposal, 3, 'sptest-rej-rep');
+    if (($rejectExec['executed'] ?? false) !== true || ($rejectReplay['replay'] ?? false) !== true || $pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'rejected') {
+        sp_fail('P2P bill reject did not execute once');
+    }
+    InProcessKernel::useScope($maker);
+    $amendDate = date('Y-m-d', strtotime('-1 day'));
+    $amendProposal = ShellFormDomain::action('posting.propose', 'shell_p2p_amend_bill', 1, $cid, 1, $billId, [
+        'invoice_date' => $amendDate, 'amend_note' => 'اصلاح تاریخ پس از رد آزمایشی',
+    ])['id'];
+    if ($pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'rejected') {
+        sp_fail('P2P amend proposal changed the rejected bill');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $amendProposal, 1, 'sptest-amd-appr');
+    if ($pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'rejected') {
+        sp_fail('approval alone amended the vendor bill');
+    }
+    $amendExec = ShellProposalWorkflow::transition($pdo, $maker, 'execute', $amendProposal, 2, 'sptest-amd-exec');
+    $amendReplay = ShellProposalWorkflow::transition($pdo, $maker, 'execute', $amendProposal, 2, 'sptest-amd-exec');
+    $amended = $pdo->query("SELECT status,revision,invoice_date FROM erp_p2p_vendor_bills WHERE id=$billId")->fetch(PDO::FETCH_ASSOC);
+    if (($amendExec['executed'] ?? false) !== true || ($amendReplay['replay'] ?? false) !== true || ($amended['status'] ?? '') !== 'pending' || (int) ($amended['revision'] ?? 0) !== 2 || ($amended['invoice_date'] ?? '') !== $amendDate) {
+        sp_fail('P2P bill amend did not execute once');
+    }
+    $ids['p2p'] = (int) $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='p2p'")->fetchColumn();
+    $pdo->exec("UPDATE workspace_modules SET enabled=1 WHERE workspace_id=1 AND module_key='p2p'");
+    sp_flush_modules();
+    InProcessKernel::useScope($maker);
+    PurchaseMatchingDomain::readPolicy(1, $cid);
+    ShellFormDomain::action('p2p.policy', 'erp_p2p_company_policy', 1, $cid, 1, $cid, [
+        'enforce_goods_match' => 0, 'allow_service_manual' => 1,
+    ]);
+    $afterPolicy = PurchaseMatchingDomain::readPolicy(1, $cid);
+    if ((int) $afterPolicy['enforce_goods_match'] !== 0 || (int) $afterPolicy['allow_service_manual'] !== 1) {
+        sp_fail('P2P policy save did not persist');
+    }
+    ShellFormDomain::action('p2p.policy', 'erp_p2p_company_policy', 1, $cid, 1, $cid, [
+        'enforce_goods_match' => 1, 'allow_service_manual' => 1,
+    ]);
+    InProcessKernel::useScope($viewer);
+    sp_expect('permission_denied', static fn () => ShellFormDomain::action('p2p.policy', 'erp_p2p_company_policy', 1, $cid, $ids['viewer'], $cid, [
+        'enforce_goods_match' => 0, 'allow_service_manual' => 0,
+    ]));
+    $pdo->exec('UPDATE workspace_modules SET enabled='.(int) $ids['p2p'].' WHERE workspace_id=1 AND module_key=\'p2p\'');
+    sp_flush_modules();
+    InProcessKernel::useScope($maker);
     $invoices = static fn (): int => $count("SELECT COUNT(*) FROM acc_purchase_docs WHERE company_id=$cid AND doc_type='purchase_invoice_goods'");
     $invoiceCount = $invoices();
     InProcessKernel::useScope($maker);
@@ -328,6 +397,7 @@ try {
 
     $ids['production'] = (int) $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='production'")->fetchColumn();
     $pdo->exec("UPDATE workspace_modules SET enabled=1 WHERE workspace_id=1 AND module_key='production'");
+    sp_flush_modules();
     $pdo->prepare("INSERT INTO acc_items (workspace_id,company_id,code,name,item_type,purchase_price_1,active,created_at,updated_at) VALUES (1,?,'SKU-A',?,'goods',0,1,NOW(),NOW())")->execute([$cid, $tag.' جزء الف']);
     $compA = (int) $pdo->lastInsertId();
     $pdo->prepare("INSERT INTO acc_items (workspace_id,company_id,code,name,item_type,purchase_price_1,active,created_at,updated_at) VALUES (1,?,'SKU-B',?,'goods',0,1,NOW(),NOW())")->execute([$cid, $tag.' جزء ب']);

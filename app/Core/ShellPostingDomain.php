@@ -27,6 +27,8 @@ final class ShellPostingDomain
         'shell_p2p_approve_order' => ['acc_purchase_docs', 'تأیید سفارش خرید', ['accounting.purchase.manage'], 'finance', 'p2p_order', false],
         'shell_p2p_submit_bill' => ['acc_purchase_docs', 'ارسال صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_bill', false],
         'shell_p2p_approve_bill' => ['erp_p2p_vendor_bills', 'تأیید صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_match', false],
+        'shell_p2p_reject_bill' => ['erp_p2p_vendor_bills', 'رد صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_reject', false],
+        'shell_p2p_amend_bill' => ['erp_p2p_vendor_bills', 'اصلاح صورتحساب ردشده', ['accounting.purchase.manage'], 'finance', 'p2p_amend', false],
         'shell_mf_approve_order' => ['erp_mf_production_orders', 'تأیید دستور تولید', ['production.manage'], 'production', 'mf_order', false],
         'shell_mf_release_order' => ['erp_mf_production_orders', 'آزادسازی دستور تولید', ['production.manage'], 'production', 'stock_reservation', false],
         'shell_mf_issue_materials' => ['erp_mf_production_orders', 'صدور مواد تولید', ['production.manage'], 'production', 'stock', false],
@@ -193,6 +195,8 @@ final class ShellPostingDomain
                 'shell_p2p_approve_order' => self::approveP2pOrder($wid, $cid, $uid, $id),
                 'shell_p2p_submit_bill' => PurchaseMatchingDomain::submit($wid, $cid, $uid, $id, (string) $data['invoice_no'], (string) $data['invoice_date'], (array) $data['lines']),
                 'shell_p2p_approve_bill' => PurchaseMatchingDomain::approve($wid, $cid, $uid, $id) + ['bill_id' => $id],
+                'shell_p2p_reject_bill' => self::rejectP2pBill($wid, $cid, $uid, $id, (string) $data['reason']),
+                'shell_p2p_amend_bill' => PurchaseMatchingDomain::amend($wid, $cid, $uid, $id, (string) $data['invoice_date'], (array) $data['lines'], (string) $data['amend_note']),
                 'shell_mf_approve_order' => ManufacturingExecutionDomain::approveOrder($wid, $cid, $uid, $id),
                 'shell_mf_release_order' => ManufacturingExecutionDomain::releaseOrder($wid, $cid, $uid, $id, $key),
                 'shell_mf_issue_materials' => ManufacturingExecutionDomain::issueMaterials($wid, $cid, $uid, $id, (array) $data['lines'], $key),
@@ -217,6 +221,7 @@ final class ShellPostingDomain
             'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice', 'shell_p2p_approve_order' => ['purchase-docs', $id],
             'shell_p2p_submit_bill' => ['vendor-bills', (int) ($out['id'] ?? 0)],
             'shell_p2p_approve_bill' => ['purchase-docs', (int) ($out['id'] ?? 0)],
+            'shell_p2p_reject_bill', 'shell_p2p_amend_bill' => ['vendor-bills', $id],
             'shell_mf_approve_order', 'shell_mf_release_order', 'shell_mf_issue_materials', 'shell_mf_record_qc', 'shell_mf_record_scrap', 'shell_mf_receive_fg', 'shell_mf_close_order', 'shell_mf_record_work_op' => ['mf-production-orders', $id],
             'shell_approve_bom' => ['production-boms', $id],
             'shell_post_voucher' => ['vouchers', $id],
@@ -239,6 +244,13 @@ final class ShellPostingDomain
         PurchaseMatchingDomain::approveOrder($wid, $cid, $uid, $id);
 
         return ['id' => $id, 'status' => 'approved'];
+    }
+
+    private static function rejectP2pBill(int $wid, int $cid, int $uid, int $id, string $reason): array
+    {
+        PurchaseMatchingDomain::reject($wid, $cid, $uid, $id, $reason);
+
+        return ['id' => $id, 'status' => 'rejected'];
     }
 
     private static function p2pInvoiceable(int $wid, int $cid, int $id): bool
@@ -324,6 +336,11 @@ final class ShellPostingDomain
             case 'shell_p2p_approve_bill':
                 return $status === 'matched' && (int) ($row['canonical_doc_id'] ?? 0) > 0
                     ? ['id' => (int) $row['canonical_doc_id'], 'bill_id' => $id, 'existing' => true] : null;
+            case 'shell_p2p_reject_bill':
+                return $status === 'rejected' ? ['id' => $id, 'status' => 'rejected', 'existing' => true] : null;
+            case 'shell_p2p_amend_bill':
+                return $status === 'pending' && (int) ($row['revision'] ?? 1) > (int) ($data['from_revision'] ?? 0)
+                    ? ['id' => $id, 'revision' => (int) $row['revision'], 'status' => 'pending', 'existing' => true] : null;
             case 'shell_mf_approve_order':
                 return in_array($status, ['approved', 'released', 'in_progress', 'qc', 'finished', 'closed'], true)
                     ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
@@ -421,6 +438,8 @@ final class ShellPostingDomain
             'shell_p2p_approve_order' => $type === 'purchase_order_goods' && $status === 'draft',
             'shell_p2p_submit_bill' => $type === 'purchase_order_goods' && in_array($status, ['approved', 'final'], true) && self::p2pInvoiceable($wid, $cid, $id),
             'shell_p2p_approve_bill' => $status === 'pending',
+            'shell_p2p_reject_bill' => $status === 'pending',
+            'shell_p2p_amend_bill' => $status === 'rejected',
             'shell_mf_approve_order' => $status === 'draft',
             'shell_mf_release_order' => $status === 'approved',
             'shell_mf_issue_materials' => in_array($status, ['released', 'in_progress', 'qc'], true) && self::mfIssueRemaining($wid, $cid, $id) !== [],
@@ -502,6 +521,22 @@ final class ShellPostingDomain
                 }
 
                 return ['invoice_no' => $invoiceNo, 'invoice_date' => $invoiceDate, 'lines' => $lines];
+            case 'shell_p2p_reject_bill':
+                return ['reason' => $S::text($in['reason'] ?? '', 1000, true, 'دلیل رد')];
+            case 'shell_p2p_amend_bill':
+                $invoiceDate = $S::date(($in['invoice_date'] ?? '') ?: (string) ($row['invoice_date'] ?? date('Y-m-d')), true, 'تاریخ فاکتور');
+                $amendNote = $S::text($in['amend_note'] ?? '', 1000, true, 'شرح اصلاح');
+                $lines = [];
+                foreach (PurchaseMatchingDomain::preview($wid, $cid, (int) $row['purchase_order_id'])['lines'] as $line) {
+                    if ((float) $line['invoiceable_qty'] > 0) {
+                        $lines[(int) $line['id']] = ['quantity' => (string) $line['invoiceable_qty'], 'unit_price' => (string) $line['unit_price']];
+                    }
+                }
+                if (!$lines) {
+                    throw new RuntimeException('مقدار دریافت‌شده صورتحساب‌نشده‌ای برای اصلاح این صورتحساب وجود ندارد.');
+                }
+
+                return ['invoice_date' => $invoiceDate, 'amend_note' => $amendNote, 'lines' => $lines, 'from_revision' => (int) ($row['revision'] ?? 1)];
             case 'shell_mf_issue_materials':
                 $lines = self::mfIssueRemaining($wid, $cid, $id);
                 if (!$lines) {
@@ -612,7 +647,7 @@ final class ShellPostingDomain
             'acc_sales_docs', 'acc_purchase_docs' => ['doc_type', 'document_no', 'party_invoice_no', 'document_date', 'party_id', 'warehouse_id', 'total_before_discount', 'discount_total', 'tax_total', 'net_total', 'created_by'],
             'erp_ar_receipts' => ['receipt_no', 'receipt_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
             'erp_ap_payments' => ['payment_no', 'payment_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
-            'erp_p2p_vendor_bills' => ['purchase_order_id', 'supplier_id', 'supplier_invoice_no', 'invoice_date', 'payload_hash', 'total_amount', 'submitted_by'],
+            'erp_p2p_vendor_bills' => ['purchase_order_id', 'supplier_id', 'supplier_invoice_no', 'invoice_date', 'payload_hash', 'total_amount', 'submitted_by', 'revision'],
             'erp_mf_production_orders' => ['order_no', 'bom_id', 'planned_qty', 'raw_warehouse_id', 'fg_warehouse_id', 'output_item_id', 'received_fg_qty', 'accepted_qc_qty', 'rejected_qc_qty', 'scrap_qty', 'created_by'],
             'erp_production_boms' => ['code', 'revision', 'output_item_id', 'output_qty', 'notes', 'created_by'],
             'acc_vouchers' => ['voucher_no', 'voucher_date', 'voucher_type', 'description', 'total_debit', 'total_credit', 'created_by'],

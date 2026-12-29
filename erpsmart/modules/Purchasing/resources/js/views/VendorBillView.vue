@@ -18,7 +18,9 @@ const fields = [
   { key: 'invoice_date', label: 'تاریخ' },
   { key: 'purchase_order_id', label: 'سفارش' },
   { key: 'total_amount', label: 'مبلغ' },
-  { key: 'status', label: 'وضعیت' }
+  { key: 'status', label: 'وضعیت' },
+  { key: 'canonical_doc_id', label: 'فاکتور خرید پیش‌نویس' },
+  { key: 'review_note', label: 'یادداشت بررسی' }
 ]
 const relatedColumns = [
   { key: 'item_id', label: 'کالا' },

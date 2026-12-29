@@ -43,6 +43,8 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::post('/operations/proposals/{id}/confirm', [AiBridgeController::class, 'confirmProposal'])
         ->whereNumber('id')
         ->name('aibridge.api.operations_confirm');
+    Route::get('/p2p/policy', [SorController::class, 'p2pPolicy'])->name('aibridge.api.p2p_policy');
+    Route::post('/p2p/policy', [SorController::class, 'saveP2pPolicy'])->name('aibridge.api.p2p_policy.save');
     Route::get('/sor/{resource}/capabilities', [SorController::class, 'capabilities'])->name('aibridge.api.sor_capabilities');
     Route::get('/sor/{resource}/lines', [SorController::class, 'lines'])->name('aibridge.api.sor_lines');
     Route::get('/workbench/{page}', [SorController::class, 'page'])

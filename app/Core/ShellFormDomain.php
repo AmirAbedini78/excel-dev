@@ -95,6 +95,7 @@ final class ShellFormDomain
             'suite.convert' => ['pos', 'pos.manage'],
             'enterprise.transition' => ['enterprise_'.EnterpriseDomain::groupFor($entity), EnterpriseDomain::permission(EnterpriseDomain::groupFor($entity), in_array($input['target'] ?? '', ['approved', 'rejected'], true) ? 'approve' : 'manage')],
             'enterprise.purchase' => ['enterprise_commerce', 'enterprise.commerce.manage'],
+            'p2p.policy' => ['finance', 'accounting.purchase.manage'],
             default => throw new RuntimeException('invalid_action'),
         };
         ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
@@ -157,6 +158,18 @@ final class ShellFormDomain
                 break;
             case 'enterprise.purchase':
                 return EnterpriseDomain::createPurchaseDraft($wid, $cid, $uid, $id);
+            case 'p2p.policy':
+                if ($id !== $cid) {
+                    throw new RuntimeException('record_not_in_scope');
+                }
+                PurchaseMatchingDomain::setCompanyPolicy(
+                    $wid,
+                    $cid,
+                    $uid,
+                    !empty($input['enforce_goods_match']),
+                    !empty($input['allow_service_manual'])
+                );
+                break;
         }
 
         return ['id' => $id];

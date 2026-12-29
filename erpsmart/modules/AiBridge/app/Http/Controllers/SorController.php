@@ -33,6 +33,32 @@ class SorController extends Controller
         return response()->json(['ok' => true] + $r->capabilities());
     }
 
+    public function p2pPolicy(): JsonResponse
+    {
+        $user = request()->user();
+        abort_unless($user && ($user->isSuperAdmin() || $user->can('purchasing.view') || $user->can('accounting.purchase.manage')), 403);
+        $policy = SorWriter::run(fn (int $wid, int $cid) => \PurchaseMatchingDomain::readPolicy($wid, $cid));
+
+        return response()->json([
+            'ok' => true,
+            'policy' => $policy,
+            'can_save' => SorWriter::can('accounting.purchase.manage'),
+        ]);
+    }
+
+    public function saveP2pPolicy(Request $request): JsonResponse
+    {
+        abort_unless(SorWriter::can('accounting.purchase.manage'), 403);
+        $in = $request->all();
+        SorWriter::run(function (int $wid, int $cid, int $uid) use ($in) {
+            \ShellFormDomain::action('p2p.policy', 'erp_p2p_company_policy', $wid, $cid, $uid, $cid, $in);
+
+            return [];
+        });
+
+        return response()->json(['ok' => true, 'policy' => SorWriter::run(fn (int $wid, int $cid) => \PurchaseMatchingDomain::readPolicy($wid, $cid))]);
+    }
+
     public function lines(string $resource): JsonResponse
     {
         $r = $this->resource($resource);
