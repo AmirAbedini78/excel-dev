@@ -275,7 +275,7 @@ class SorForms
             'purchase' => [
                 'party_id' => $party('تأمین‌کننده', 'supplier'),
                 'document_date' => ['date', 'تاریخ', $today],
-                'doc_type' => ['choice', 'نوع سند', ['required' => true, 'options' => ['purchase_invoice_goods' => 'فاکتور خرید کالا', 'purchase_invoice_service' => 'فاکتور خرید خدمات']]],
+                'doc_type' => ['choice', 'نوع سند', ['required' => true, 'options' => ['purchase_order_goods' => 'سفارش خرید کالا', 'purchase_invoice_goods' => 'فاکتور خرید کالا', 'purchase_invoice_service' => 'فاکتور خرید خدمات']]],
                 'notes' => $notes,
             ],
             'voucher' => [

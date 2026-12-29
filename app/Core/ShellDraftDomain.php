@@ -85,7 +85,7 @@ final class ShellDraftDomain
                 if ($kind === 'sales') {
                     $args['due_date'] = $S::date($in['due_date'] ?? '', false, 'سررسید');
                 } else {
-                    $args['doc_type'] = $S::choice($in['doc_type'] ?? '', ['purchase_invoice_goods', 'purchase_invoice_service'], 'purchase_invoice_goods', 'نوع سند');
+                    $args['doc_type'] = $S::choice($in['doc_type'] ?? '', ['purchase_order_goods', 'purchase_invoice_goods', 'purchase_invoice_service'], 'purchase_invoice_goods', 'نوع سند');
                 }
 
                 return $args;

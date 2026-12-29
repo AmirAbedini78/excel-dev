@@ -47,8 +47,8 @@ $cleanup = static function () use ($pdo, &$ids, $tag): void {
             }
             $pdo->exec("DELETE FROM `$table` WHERE company_id=".(int) $cid);
         }
-        foreach (['acc_sales_lines' => 'acc_sales_docs', 'acc_purchase_lines' => 'acc_purchase_docs', 'acc_voucher_lines' => 'acc_vouchers', 'acc_inventory_receipt_lines' => 'acc_inventory_receipts'] as $child => $parent) {
-            $fk = ['acc_sales_lines' => 'sales_doc_id', 'acc_purchase_lines' => 'purchase_doc_id', 'acc_voucher_lines' => 'voucher_id', 'acc_inventory_receipt_lines' => 'receipt_id'][$child];
+        foreach (['acc_sales_lines' => 'acc_sales_docs', 'acc_purchase_lines' => 'acc_purchase_docs', 'acc_voucher_lines' => 'acc_vouchers', 'acc_inventory_receipt_lines' => 'acc_inventory_receipts', 'erp_p2p_vendor_bill_lines' => 'erp_p2p_vendor_bills'] as $child => $parent) {
+            $fk = ['acc_sales_lines' => 'sales_doc_id', 'acc_purchase_lines' => 'purchase_doc_id', 'acc_voucher_lines' => 'voucher_id', 'acc_inventory_receipt_lines' => 'receipt_id', 'erp_p2p_vendor_bill_lines' => 'bill_id'][$child];
             $pdo->exec("DELETE c FROM `$child` c LEFT JOIN `$parent` p ON p.id=c.$fk WHERE p.id IS NULL AND c.workspace_id=1");
         }
         $pdo->exec('DELETE FROM companies WHERE id='.$cid);
@@ -176,6 +176,9 @@ try {
         'shell_post_ap_payment' => ['ApSettlementDomain', 'postPayment'],
         'shell_inventory_receipt' => ['InventoryDomain', 'createReceipt'],
         'shell_create_check' => ['AiToolRegistry', 'executeProposal'],
+        'shell_p2p_approve_order' => ['PurchaseMatchingDomain', 'approveOrder'],
+        'shell_p2p_submit_bill' => ['PurchaseMatchingDomain', 'submit'],
+        'shell_p2p_approve_bill' => ['PurchaseMatchingDomain', 'approve'],
     ];
     foreach (ShellProposalWorkflow::SHELL_EXECUTE_TOOLS as $tool) {
         if ($tool === 'propose_master_data_operation') {
@@ -238,6 +241,72 @@ try {
     $checkReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $checkProposal, 3, 'sptest-check-exec2');
     if (($checkExec['executed'] ?? false) !== true || ($checkReplay['replay'] ?? false) !== true || $checks() !== 1 || $cashMoves() !== 0) {
         sp_fail('check execution was not idempotent or moved cash');
+    }
+
+    InProcessKernel::useScope($maker);
+    $po = ShellFormDomain::save('draft', 'purchase', 1, $cid, 1, [
+        'party_id' => $party, 'document_date' => date('Y-m-d'), 'doc_type' => 'purchase_order_goods',
+        'lines' => [['item_id' => $item, 'quantity' => 2, 'unit_price' => 800, 'discount_amount' => 0]],
+    ], null, 'sptest-po-'.strtolower($tag));
+    if ($pdo->query("SELECT workflow_status FROM acc_purchase_docs WHERE id=$po")->fetchColumn() !== 'draft') {
+        sp_fail('purchase order was not stored as draft');
+    }
+    $poProposal = ShellFormDomain::action('posting.propose', 'shell_p2p_approve_order', 1, $cid, 1, $po, [])['id'];
+    if ($pdo->query("SELECT workflow_status FROM acc_purchase_docs WHERE id=$po")->fetchColumn() !== 'draft') {
+        sp_fail('P2P order proposal approved the purchase order');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $poProposal, 1, 'sptest-po-approve1');
+    if ($pdo->query("SELECT workflow_status FROM acc_purchase_docs WHERE id=$po")->fetchColumn() !== 'draft') {
+        sp_fail('approval alone approved the purchase order');
+    }
+    $poExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $poProposal, 2, 'sptest-po-exec001');
+    $poReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $poProposal, 2, 'sptest-po-exec001');
+    if (($poExec['executed'] ?? false) !== true || ($poReplay['replay'] ?? false) !== true || $pdo->query("SELECT workflow_status FROM acc_purchase_docs WHERE id=$po")->fetchColumn() !== 'approved') {
+        sp_fail('P2P order approval did not execute once');
+    }
+
+    InProcessKernel::useScope($maker);
+    $poReceipt = ShellFormDomain::action('posting.propose', 'shell_inventory_receipt', 1, $cid, 1, $po, ['warehouse_id' => $warehouse])['id'];
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $poReceipt, 1, 'sptest-po-rcpt-ap');
+    ShellProposalWorkflow::transition($pdo, $checker, 'execute', $poReceipt, 2, 'sptest-po-rcpt-ex');
+    $bills = static fn (): int => $count("SELECT COUNT(*) FROM erp_p2p_vendor_bills WHERE company_id=$cid");
+    InProcessKernel::useScope($maker);
+    $billProposal = ShellFormDomain::action('posting.propose', 'shell_p2p_submit_bill', 1, $cid, 1, $po, [
+        'invoice_no' => $tag.'-INV', 'invoice_date' => date('Y-m-d'),
+    ])['id'];
+    if ($bills() !== 0) {
+        sp_fail('P2P bill proposal wrote a vendor bill');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $billProposal, 1, 'sptest-bill-appr');
+    if ($bills() !== 0) {
+        sp_fail('approval alone submitted a vendor bill');
+    }
+    $billExec = ShellProposalWorkflow::transition($pdo, $maker, 'execute', $billProposal, 2, 'sptest-bill-exec');
+    $billReplay = ShellProposalWorkflow::transition($pdo, $maker, 'execute', $billProposal, 2, 'sptest-bill-exec');
+    $billId = (int) $pdo->query("SELECT id FROM erp_p2p_vendor_bills WHERE company_id=$cid AND supplier_invoice_no=".$pdo->quote($tag.'-INV'))->fetchColumn();
+    if (($billExec['executed'] ?? false) !== true || ($billReplay['replay'] ?? false) !== true || $bills() !== 1 || $billId < 1) {
+        sp_fail('P2P bill submit was not idempotent');
+    }
+    $invoices = static fn (): int => $count("SELECT COUNT(*) FROM acc_purchase_docs WHERE company_id=$cid AND doc_type='purchase_invoice_goods'");
+    $invoiceCount = $invoices();
+    InProcessKernel::useScope($maker);
+    $matchProposal = ShellFormDomain::action('posting.propose', 'shell_p2p_approve_bill', 1, $cid, 1, $billId, [])['id'];
+    if ($invoices() !== $invoiceCount) {
+        sp_fail('P2P match proposal created a purchase invoice');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $matchProposal, 1, 'sptest-match-appr');
+    if ($invoices() !== $invoiceCount || $pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'pending') {
+        sp_fail('approval alone matched the vendor bill');
+    }
+    sp_expect('permission_denied', static fn () => ShellProposalWorkflow::transition($pdo, $viewer, 'execute', $matchProposal, 2, 'sptest-match-view'));
+    sp_expect('proposal_not_scoped', static fn () => ShellProposalWorkflow::transition($pdo, $scope(1, $otherCompany), 'execute', $matchProposal, 2, 'sptest-match-xco'));
+    $matchExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $matchProposal, 2, 'sptest-match-exec');
+    $matchReplay = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $matchProposal, 3, 'sptest-match-rep');
+    if (($matchExec['executed'] ?? false) !== true || ($matchReplay['replay'] ?? false) !== true || $invoices() !== $invoiceCount + 1 || $pdo->query("SELECT status FROM erp_p2p_vendor_bills WHERE id=$billId")->fetchColumn() !== 'matched') {
+        sp_fail('P2P bill match did not execute once');
+    }
+    if ($cashMoves() !== 0) {
+        sp_fail('P2P match moved cash');
     }
 
     // Voucher drafts have no posting method and stay blocked.

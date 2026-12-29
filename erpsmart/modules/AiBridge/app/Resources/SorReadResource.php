@@ -566,6 +566,15 @@ abstract class SorReadResource extends Resource implements Exportable
             if (! $record || in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true)) {
                 $actions[] = $propose('shell_inventory_receipt', ['warehouse_id' => $warehouse, 'receipt_date' => ['date', 'تاریخ رسید', $today], 'notes' => ['text', 'شرح', []]], 'inventory.view');
             }
+            if (! $record || $type === 'purchase_order_goods') {
+                $actions[] = (! $record || $status === 'draft') ? $propose('shell_p2p_approve_order') : null;
+                $actions[] = (! $record || in_array($status, ['approved', 'final'], true)) ? $propose('shell_p2p_submit_bill', [
+                    'invoice_no' => ['text', 'شماره فاکتور تأمین‌کننده', ['required' => true, 'max' => 120]],
+                    'invoice_date' => ['date', 'تاریخ فاکتور', $today],
+                ]) : null;
+            }
+        } elseif ($table === 'erp_p2p_vendor_bills' && $when('pending')) {
+            $actions[] = $propose('shell_p2p_approve_bill');
         } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
             $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
         } elseif ($table === 'erp_ap_payments' && $when('draft', 'approved')) {

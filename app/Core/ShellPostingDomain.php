@@ -22,6 +22,9 @@ final class ShellPostingDomain
         'shell_post_ap_payment' => ['erp_ap_payments', 'ثبت قطعی پرداخت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
         'shell_inventory_receipt' => ['acc_purchase_docs', 'رسید انبار خرید', ['inventory.manage'], 'inventory', 'stock', true],
         'shell_create_check' => ['acc_cash_accounts', 'ثبت چک', ['accounting.treasury.manage'], 'finance', 'check', true],
+        'shell_p2p_approve_order' => ['acc_purchase_docs', 'تأیید سفارش خرید', ['accounting.purchase.manage'], 'finance', 'p2p_order', false],
+        'shell_p2p_submit_bill' => ['acc_purchase_docs', 'ارسال صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_bill', false],
+        'shell_p2p_approve_bill' => ['erp_p2p_vendor_bills', 'تأیید صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_match', false],
     ];
 
     private static array $stockLocks = [];
@@ -88,12 +91,15 @@ final class ShellPostingDomain
                 if ($tool === 'shell_create_check' && ($prev['data']['check_no'] ?? '') !== $data['check_no']) {
                     continue;
                 }
+                if ($tool === 'shell_p2p_submit_bill' && ($prev['data']['invoice_no'] ?? '') !== $data['invoice_no']) {
+                    continue;
+                }
                 if (($prev['fingerprint'] ?? '') === $args['fingerprint'] && self::canonical($prev['data'] ?? []) === self::canonical($data)) {
                     return (int) $open['id'];
                 }
                 throw new RuntimeException('برای این رکورد پیشنهاد باز دیگری (#'.(int) $open['id'].') وجود دارد.');
             }
-            $number = $row['document_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? ($data['check_no'] ?? '#'.$id);
+            $number = $row['document_no'] ?? $row['receipt_no'] ?? $row['payment_no'] ?? $row['supplier_invoice_no'] ?? ($data['check_no'] ?? $data['invoice_no'] ?? '#'.$id);
             $db->prepare("INSERT INTO ai_action_proposals (workspace_id,company_id,job_id,tool_name,idempotency_key,arguments_json,summary,risk_level,requires_approval,status,proposed_at,row_version)
                 VALUES (?,?,0,?,?,?,?,'high',1,'proposed',NOW(),1)")
                 ->execute([$wid, $cid, $tool, 'shell-post-'.bin2hex(random_bytes(16)), json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), mb_substr($label.' — '.$number, 0, 500)]);
@@ -163,6 +169,9 @@ final class ShellPostingDomain
                     'tool_name' => 'create_check',
                     'arguments_json' => json_encode(['cash_account_id' => $id] + $data, JSON_UNESCAPED_UNICODE),
                 ], $uid),
+                'shell_p2p_approve_order' => self::approveP2pOrder($wid, $cid, $uid, $id),
+                'shell_p2p_submit_bill' => PurchaseMatchingDomain::submit($wid, $cid, $uid, $id, (string) $data['invoice_no'], (string) $data['invoice_date'], (array) $data['lines']),
+                'shell_p2p_approve_bill' => PurchaseMatchingDomain::approve($wid, $cid, $uid, $id) + ['bill_id' => $id],
             };
         }
 
@@ -171,7 +180,9 @@ final class ShellPostingDomain
             'shell_inventory_receipt' => ['inventory-receipts', (int) ($out['id'] ?? 0)],
             'shell_create_check' => ['acc-checks', (int) ($out['id'] ?? 0)],
             'shell_post_sales_invoice', 'shell_post_purchase_invoice', 'shell_post_ar_receipt', 'shell_post_ap_payment' => ['vouchers', (int) ($out['voucher_id'] ?? 0)],
-            'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice' => ['purchase-docs', $id],
+            'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice', 'shell_p2p_approve_order' => ['purchase-docs', $id],
+            'shell_p2p_submit_bill' => ['vendor-bills', (int) ($out['id'] ?? 0)],
+            'shell_p2p_approve_bill' => ['purchase-docs', (int) ($out['id'] ?? 0)],
             default => ['sales-docs', $id],
         };
 
@@ -183,6 +194,24 @@ final class ShellPostingDomain
         OrderToCashDomain::confirmOrder($wid, $cid, $uid, $id);
 
         return ['id' => $id, 'status' => 'approved'];
+    }
+
+    private static function approveP2pOrder(int $wid, int $cid, int $uid, int $id): array
+    {
+        PurchaseMatchingDomain::approveOrder($wid, $cid, $uid, $id);
+
+        return ['id' => $id, 'status' => 'approved'];
+    }
+
+    private static function p2pInvoiceable(int $wid, int $cid, int $id): bool
+    {
+        foreach (PurchaseMatchingDomain::preview($wid, $cid, $id)['lines'] as $line) {
+            if ((float) $line['invoiceable_qty'] > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function postReceipt(int $wid, int $cid, int $uid, array $row, string $key): array
@@ -245,6 +274,11 @@ final class ShellPostingDomain
                 $target = $tool === 'shell_validate_purchase_invoice' ? 'validated' : 'approved';
 
                 return ApPostingDomain::workflowStatus($wid, $cid, $id)['status'] === $target ? ['invoice_doc_id' => $id, 'status' => $target, 'existing' => true] : null;
+            case 'shell_p2p_approve_order':
+                return in_array($status, ['approved', 'final'], true) ? ['id' => $id, 'status' => $status, 'existing' => true] : null;
+            case 'shell_p2p_approve_bill':
+                return $status === 'matched' && (int) ($row['canonical_doc_id'] ?? 0) > 0
+                    ? ['id' => (int) $row['canonical_doc_id'], 'bill_id' => $id, 'existing' => true] : null;
         }
 
         return null;
@@ -299,6 +333,9 @@ final class ShellPostingDomain
             'shell_post_ar_receipt', 'shell_post_ap_payment' => in_array($status, ['draft', 'approved'], true),
             'shell_inventory_receipt' => in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true) && !in_array($status, ['void', 'cancelled'], true),
             'shell_create_check' => (int) $row['active'] === 1,
+            'shell_p2p_approve_order' => $type === 'purchase_order_goods' && $status === 'draft',
+            'shell_p2p_submit_bill' => $type === 'purchase_order_goods' && in_array($status, ['approved', 'final'], true) && self::p2pInvoiceable($wid, $cid, $id),
+            'shell_p2p_approve_bill' => $status === 'pending',
         };
         if (!$ok) {
             throw new RuntimeException('وضعیت یا نوع این رکورد برای «'.self::OPERATIONS[$tool][1].'» مجاز نیست.');
@@ -355,6 +392,20 @@ final class ShellPostingDomain
                 }
 
                 return $data;
+            case 'shell_p2p_submit_bill':
+                $invoiceNo = $S::text($in['invoice_no'] ?? '', 120, true, 'شماره فاکتور تأمین‌کننده');
+                $invoiceDate = $S::date(($in['invoice_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ فاکتور');
+                $lines = [];
+                foreach (PurchaseMatchingDomain::preview($wid, $cid, $id)['lines'] as $line) {
+                    if ((float) $line['invoiceable_qty'] > 0) {
+                        $lines[(int) $line['id']] = ['quantity' => (string) $line['invoiceable_qty'], 'unit_price' => (string) $line['unit_price']];
+                    }
+                }
+                if (!$lines) {
+                    throw new RuntimeException('مقدار دریافت‌شده صورتحساب‌نشده‌ای برای این سفارش وجود ندارد.');
+                }
+
+                return ['invoice_no' => $invoiceNo, 'invoice_date' => $invoiceDate, 'lines' => $lines];
             case 'shell_create_check':
                 $data = [
                     'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),
@@ -395,6 +446,8 @@ final class ShellPostingDomain
             'acc_sales_docs', 'acc_purchase_docs' => ['doc_type', 'document_no', 'party_invoice_no', 'document_date', 'party_id', 'warehouse_id', 'total_before_discount', 'discount_total', 'tax_total', 'net_total', 'created_by'],
             'erp_ar_receipts' => ['receipt_no', 'receipt_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
             'erp_ap_payments' => ['payment_no', 'payment_date', 'party_id', 'cash_account_id', 'amount', 'payment_method', 'created_by'],
+            'erp_p2p_vendor_bills' => ['purchase_order_id', 'supplier_id', 'supplier_invoice_no', 'invoice_date', 'payload_hash', 'total_amount', 'submitted_by'],
+            'erp_mf_production_orders' => ['order_no', 'bom_id', 'planned_qty', 'raw_warehouse_id', 'fg_warehouse_id', 'output_item_id', 'created_by'],
             default => ['id', 'name'],
         };
         $payload = [];

@@ -20,6 +20,9 @@ final class ShellProposalWorkflow
         'shell_post_ap_payment',
         'shell_inventory_receipt',
         'shell_create_check',
+        'shell_p2p_approve_order',
+        'shell_p2p_submit_bill',
+        'shell_p2p_approve_bill',
     ];
 
     /** Permissions required to execute a tool. */

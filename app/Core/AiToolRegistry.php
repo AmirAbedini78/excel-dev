@@ -633,7 +633,20 @@ final class AiToolRegistry
         };
         if(Tenant::id()!==$wid||Tenant::actorId()!==$userId||!Tenant::can($permission))throw new RuntimeException('permission_denied');
         unset($args['p2p_exception_reason']);
-        self::validateProposalArgs($wid,$cid,$tool,$args);
+        $shellPo=$tool==='create_purchase_invoice_draft'&&trim((string)($args['doc_type']??''))==='purchase_order_goods';
+        if($shellPo){
+            self::assertCompany($wid,$cid);
+            self::assertOwned($wid,$cid,'acc_parties',(int)($args['party_id']??0));
+            $lines=(array)($args['lines']??[]);if(!$lines)throw new RuntimeException('حداقل یک ردیف سفارش خرید لازم است.');
+            foreach($lines as $l){
+                self::assertOwned($wid,$cid,'acc_items',(int)($l['item_id']??0));
+                if((float)($l['quantity']??0)<=0)throw new RuntimeException('مقدار خرید باید بیشتر از صفر باشد.');
+                if((float)($l['unit_price']??0)<0)throw new RuntimeException('قیمت واحد خرید نامعتبر است.');
+                if((float)($l['discount_amount']??0)!=0.0)throw new RuntimeException('سفارش خرید برای تطبیق سه‌طرفه نباید تخفیف داشته باشد.');
+            }
+        }else{
+            self::validateProposalArgs($wid,$cid,$tool,$args);
+        }
         $pdo=pdo();$owns=!$pdo->inTransaction();if($owns)$pdo->beginTransaction();
         try{
             $out=match($tool){
