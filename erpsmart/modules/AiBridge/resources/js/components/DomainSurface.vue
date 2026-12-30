@@ -16,7 +16,7 @@
             <dl class="mb-4 grid gap-3 sm:grid-cols-4">
               <div v-for="item in payload.summary" :key="item.label">
                 <dt class="text-sm text-neutral-500">{{ item.label }}</dt>
-                <dd class="font-medium">{{ display(item.value) }}</dd>
+                <dd class="font-medium">{{ display(item.value, item.label) }}</dd>
               </div>
             </dl>
             <p v-if="empty" class="mb-3 text-sm text-neutral-500">برای این شرکت رکوردی در هسته نیست.</p>
@@ -71,7 +71,7 @@
                 <tbody>
                   <tr v-for="(row, index) in section.rows" :key="index">
                     <td v-for="col in section.columns" :key="col.key" class="border-b border-neutral-100 px-2 py-2">
-                      {{ display(row[col.key]) }}
+                      {{ display(row[col.key], col.key) }}
                     </td>
                   </tr>
                 </tbody>
@@ -86,6 +86,8 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+
+import { displayDate, looksLikeDateField } from '@/Core/utils/jalali'
 
 import ShellCompanyBar from './ShellCompanyBar.vue'
 
@@ -115,9 +117,12 @@ const errorLabels = {
   scope_unmapped: 'نگاشت فعال کاربر به شرکت اکسل ثبت نشده است.',
 }
 
-function display(value) {
+function display(value, key = '') {
   if (value === null || value === undefined || value === '') return '—'
   if (typeof value === 'boolean') return value ? 'بله' : 'خیر'
+  if (looksLikeDateField(key, value) || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value))) {
+    return displayDate(value) || value
+  }
   return value
 }
 

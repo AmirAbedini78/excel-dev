@@ -15,7 +15,7 @@
           <ICardBody>
             <div class="mb-4 flex items-center justify-between">
               <IButton basic text="ماه قبل" @click="shiftMonth(-1)" />
-              <h2 class="text-lg font-semibold">{{ data.title }}</h2>
+              <h2 class="text-lg font-semibold">{{ faTitle(data.title) }}</h2>
               <IButton basic text="ماه بعد" @click="shiftMonth(1)" />
             </div>
             <div class="grid grid-cols-7 gap-1 text-sm">
@@ -65,7 +65,7 @@
               @dragstart="dragging = card"
             >
               <ILink :to="`/monthly-plans/${card.id}`" :text="card.work_type || '—'" />
-              <p class="text-xs text-neutral-500">{{ [card.month_name, card.season, card.deadline].filter(Boolean).join(' · ') }}</p>
+              <p class="text-xs text-neutral-500">{{ [card.month_name, card.season, displayPlanDate(card.deadline)].filter(Boolean).join(' · ') }}</p>
               <select
                 v-if="data.can"
                 :value="col.status"
@@ -155,7 +155,7 @@
                   <IButton v-if="data.can" basic small confirmable confirm-text="مطمئن هستید؟" text="توقف دریافت" @click="act('reject', { id: s.id })" />
                 </div>
                 <ul class="list-inside list-disc">
-                  <li v-for="(r, i) in [...s.daily, ...s.monthly]" :key="i">{{ r.date }} — {{ r.title }} ({{ r.status }})</li>
+                  <li v-for="(r, i) in [...s.daily, ...s.monthly]" :key="i">{{ displayPlanDate(r.date) }} — {{ r.title }} ({{ r.status }})</li>
                 </ul>
                 <p v-if="s.phonebook">مخاطبان دفترچه تلفن: {{ fa(s.phonebook) }}</p>
               </div>
@@ -254,6 +254,7 @@
 import { computed, reactive, ref } from 'vue'
 
 import ShellCompanyBar from '@/AiBridge/components/ShellCompanyBar.vue'
+import { displayDate, faDigits } from '@/Core/utils/jalali'
 
 const props = defineProps({
   page: { type: String, required: true },
@@ -274,6 +275,8 @@ const share = reactive({ code: '', target: 0, daily: true, monthly: true, phoneb
 const profile = reactive({ profile_code: 'hybrid', display_currency: 'IRR' })
 
 const fa = n => Number(n || 0).toLocaleString('fa-IR')
+const faTitle = title => faDigits(title || '')
+const displayPlanDate = value => displayDate(value) || value || ''
 
 const performanceRows = computed(() => {
   const d = data.value || {}

@@ -83,7 +83,11 @@ final class ShellFormSupport
 
             return null;
         }
-        $raw = Jalali::enDigits(substr($raw, 0, 10));
+        $raw = Jalali::enDigits($raw);
+        // Date-only contract: reject time or timezone suffixes that would invite a calendar shift.
+        if (preg_match('/[T\s:+Z]|[+-]\d{2}:?\d{2}$/i', $raw) || strlen($raw) > 10) {
+            throw new RuntimeException(($label ?: 'تاریخ').' معتبر نیست.');
+        }
         $parsed = AccountingRepository::date($raw);
         if (!$parsed || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $parsed, $m) || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
             throw new RuntimeException(($label ?: 'تاریخ').' معتبر نیست.');

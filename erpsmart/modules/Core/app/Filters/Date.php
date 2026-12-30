@@ -74,10 +74,12 @@ class Date extends Filter implements DisplaysInQuickFilter
     {
         // Is between
         if (is_array($value)) {
-            return array_map(fn ($date) => Carbon::parse($date), $value);
+            return array_map(fn ($date) => Carbon::parse(\Modules\Core\Support\JalaliDates::toCanonical((string) $date) ?: $date), $value);
         }
 
-        return $this->valueToCarbon([$value])[0];
+        $canonical = \Modules\Core\Support\JalaliDates::toCanonical((string) $value);
+
+        return Carbon::parse($canonical ?: $value);
     }
 
     /**

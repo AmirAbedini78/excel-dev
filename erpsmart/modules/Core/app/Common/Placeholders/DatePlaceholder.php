@@ -12,8 +12,6 @@
 
 namespace Modules\Core\Common\Placeholders;
 
-use Illuminate\Support\Carbon;
-
 class DatePlaceholder extends Placeholder
 {
     /**
@@ -41,7 +39,7 @@ class DatePlaceholder extends Placeholder
             return call_user_func_array($this->formatCallback, [$this->value, $this->user]);
         }
 
-        return $this->value ? Carbon::parse($this->value)->formatDateForUser($this->user) : '';
+        return $this->value ? (string) \Modules\Core\Support\JalaliDates::display((string) $this->value) : '';
     }
 
     /**

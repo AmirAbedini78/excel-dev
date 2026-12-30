@@ -12,6 +12,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DateTime, Duration, Settings } from 'luxon'
 
+import { displayDate, isDateOnly, usesJalaliDisplay } from '../utils/jalali'
 import { getLocale } from '../utils'
 
 import { useApp } from './useApp'
@@ -130,6 +131,15 @@ export function useDates() {
     } else {
       // cannot recognize format.
       return value
+    }
+
+    // Calendar dates must not shift with timezone. fa_IR operators see Jalali.
+    if (isStandardDate(typeof value === 'string' ? value : dateTimeInstance.toISODate()) || isDateOnly(value)) {
+      const canonical = isDateOnly(value) ? value : dateTimeInstance.toISODate()
+      if (usesJalaliDisplay()) {
+        return displayDate(canonical)
+      }
+      return DateTime.fromFormat(canonical, 'yyyy-MM-dd').toFormat(luxonFormat)
     }
 
     return dateTimeInstance.setZone(userTimezone.value).toFormat(luxonFormat)

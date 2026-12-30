@@ -7,7 +7,7 @@
     :resource-name="resourceName"
     :resource-id="resourceId"
   >
-    {{ hasValue ? localizedDate(value) : '' }}
+    <span class="whitespace-nowrap">{{ hasValue ? localizedDate(value) : '' }}</span>
     <span v-if="!hasValue">&mdash;</span>
   </BaseDetailField>
 </template>

@@ -149,4 +149,40 @@ assertTrueI($apis['legal_integrations'] === 'OFF', 'legal off');
 assertTrueI($apis['toman_factor'] === 10, 'toman factor 10');
 $pass += 10;
 
+// --- Shell path: ShellFormSupport::date (Jalali in, Gregorian Y-m-d stored) ---
+require_once __DIR__ . '/../app/Core/AccountingRepository.php';
+require_once __DIR__ . '/../app/Core/ShellFormSupport.php';
+
+$invJalali = Jalali::fromGregorian('2026-12-28');
+assertTrueI($invJalali !== '' && Jalali::parse($invJalali) === '2026-12-28', 'INV-1 jalali round-trip');
+assertTrueI(Jalali::display('2026-12-28') === Jalali::faDigits($invJalali), 'display uses persian digits');
+assertTrueI(!preg_match('/[۰-۹]/u', '2026-12-28'), 'storage stays latin');
+assertTrueI(ShellFormSupport::date($invJalali, true, 'تاریخ') === '2026-12-28', 'shell jalali to gregorian');
+assertTrueI(ShellFormSupport::date('2026-12-28', true, 'تاریخ') === '2026-12-28', 'shell gregorian stays canonical');
+assertTrueI(ShellFormSupport::date(Jalali::faDigits($invJalali), true, 'تاریخ') === '2026-12-28', 'shell accepts persian digits');
+assertTrueI(ShellFormSupport::date('۱۴۰۳/۰۱/۰۱', true, 'تاریخ') === Jalali::parse('1403/01/01'), 'shell persian nowruz');
+rejectedI(fn () => ShellFormSupport::date('1402/12/30', true, 'تاریخ'), 'reject 30 esfand non-leap');
+rejectedI(fn () => ShellFormSupport::date('۱۴۰۲/۱۲/۳۰', true, 'تاریخ'), 'reject persian 30 esfand');
+rejectedI(fn () => ShellFormSupport::date('2026-12-28T00:00:00Z', true, 'تاریخ'), 'reject datetime with TZ');
+rejectedI(fn () => ShellFormSupport::date('2026-12-28 00:00:00', true, 'تاریخ'), 'reject datetime');
+rejectedI(fn () => ShellFormSupport::date('2026-12-28+03:30', true, 'تاریخ'), 'reject offset');
+try {
+    ShellFormSupport::date('1402/12/30', true, 'تاریخ');
+    throw new RuntimeException('FAIL expected invalid date message');
+} catch (RuntimeException $e) {
+    assertTrueI($e->getMessage() === 'تاریخ معتبر نیست.', 'persian invalid date');
+}
+try {
+    ShellFormSupport::date('', true, 'تاریخ');
+    throw new RuntimeException('FAIL expected required date');
+} catch (RuntimeException $e) {
+    assertTrueI($e->getMessage() === 'تاریخ الزامی است.', 'persian required date');
+}
+assertTrueI(ShellFormSupport::date('', false, 'تاریخ') === null, 'optional empty stays empty');
+$tehranToday = (new DateTimeImmutable('now', new DateTimeZone('Asia/Tehran')))->format('Y-m-d');
+assertTrueI(Jalali::todayGregorian() === $tehranToday, 'operational today is Asia/Tehran');
+assertTrueI(Jalali::today() === Jalali::fromGregorian($tehranToday), 'jalali today follows Tehran');
+assertTrueI(preg_match('/^\d{4}-\d{2}-\d{2}$/', ShellFormSupport::date(Jalali::today(), true, 'تاریخ')) === 1, 'today stores Y-m-d');
+$pass += 16;
+
 echo 'IRAN_LOCALIZATION_PHP=PASS; checks~=' . $pass . "; versions=" . IranLocalizationDate::VERSION . ',' . IranLocalizationMoney::VERSION . ',' . IranLocalizationDocument::VERSION . "; DATABASE_TESTED=none\n";

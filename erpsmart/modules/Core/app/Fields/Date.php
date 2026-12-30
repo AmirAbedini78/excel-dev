@@ -12,11 +12,11 @@
 
 namespace Modules\Core\Fields;
 
-use Illuminate\Support\Carbon;
 use Modules\Core\Common\Placeholders\DatePlaceholder;
 use Modules\Core\Contracts\Fields\Customfieldable;
 use Modules\Core\Contracts\Fields\Dateable;
 use Modules\Core\Fields\Dateable as DateableTrait;
+use Modules\Core\Support\JalaliDates;
 use Modules\Core\Table\DateColumn;
 
 class Date extends Field implements Customfieldable, Dateable
@@ -43,10 +43,24 @@ class Date extends Field implements Customfieldable, Dateable
     {
         parent::__construct($attribute, $label);
 
-        $this->rules(['nullable', 'date'])
-            ->provideSampleValueUsing(fn () => date('Y-m-d'))
+        $this->rules(['nullable', function (string $attribute, mixed $value, \Closure $fail) {
+            if ($value === null || $value === '') {
+                return;
+            }
+            if (JalaliDates::toCanonical($value) === null) {
+                $fail('تاریخ معتبر نیست.');
+            }
+        }])
+            ->prepareForValidation(function ($value) {
+                if ($value === null || $value === '') {
+                    return $value;
+                }
+
+                return JalaliDates::toCanonical($value) ?? $value;
+            })
+            ->provideSampleValueUsing(fn () => JalaliDates::todayGregorian())
             ->displayUsing(
-                fn ($model, $value) => $value ? Carbon::parse($value)->formatDateForUser() : null
+                fn ($model, $value) => $value ? JalaliDates::display((string) $value) : null
             );
     }
 

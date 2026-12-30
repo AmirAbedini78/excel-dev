@@ -131,4 +131,6 @@ aliases:
 - اگر module provider موقع boot خطا بدهد، حتی `php artisan` هم fail می‌شود.
 
 ## History
+- 2026-12-30 — P01: operator date fields display/input Jalali in fa_IR; API and storage remain Gregorian Y-m-d. Today is Asia/Tehran.
+- 2026-12-30 — P01 reject fix: fa date-mode DatePicker popover is a Jalali calendar (دی ۱۴۰۵, Saturday week, Persian days); selection still writes Y-m-d.
 - 2026-06-08 — Bootstrapped by project analysis. نیازمند تکمیل تدریجی هنگام توسعه واقعی.

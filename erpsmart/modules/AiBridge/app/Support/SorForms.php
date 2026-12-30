@@ -270,7 +270,7 @@ class SorForms
 
     private static function draftSpec(string $kind): array
     {
-        $today = ['required' => true, 'default' => now()->toDateString()];
+        $today = ['required' => true, 'default' => class_exists('Jalali') ? \Jalali::todayGregorian() : now('Asia/Tehran')->toDateString()];
         $party = fn (string $label, ?string $type = null) => ['ref', $label, array_filter([
             'table' => 'acc_parties', 'required' => true,
             'filter' => $type ? "active=1 AND party_type IN ('$type','both')" : null,

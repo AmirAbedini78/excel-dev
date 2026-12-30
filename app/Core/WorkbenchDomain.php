@@ -234,7 +234,7 @@ final class WorkbenchDomain
         $ts = strtotime($start.' 12:00:00');
         for ($i = 1; $i <= $days; $i++) {
             $g = date('Y-m-d', strtotime('+'.($i - 1).' days', $ts));
-            $cells[] = ['day' => $i, 'date' => $g, 'today' => $g === date('Y-m-d'), 'events' => $events[$g] ?? []];
+            $cells[] = ['day' => $i, 'date' => $g, 'today' => $g === Jalali::todayGregorian(), 'events' => $events[$g] ?? []];
         }
 
         return [

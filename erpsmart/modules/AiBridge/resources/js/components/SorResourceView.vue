@@ -95,7 +95,7 @@
                       :to="`/${group.name}/${row.id}`"
                       :text="String(row[col.key] ?? '—')"
                     />
-                    <template v-else>{{ row[col.key] ?? '—' }}</template>
+                    <template v-else>{{ formatCell(col.key, row[col.key]) }}</template>
                   </td>
                 </tr>
               </tbody>
@@ -132,6 +132,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import ActionSelector from '@/Core/components/Actions/ActionSelector.vue'
+import { displayDate, looksLikeDateField } from '@/Core/utils/jalali'
 
 import ShellCompanyBar from './ShellCompanyBar.vue'
 import SorFormSlideover from './SorFormSlideover.vue'
@@ -150,6 +151,12 @@ const props = defineProps({
 const route = useRoute()
 const router = useRouter()
 const recordId = computed(() => route.params.id)
+
+function formatCell(key, value) {
+  if (value === null || value === undefined || value === '') return '—'
+  if (looksLikeDateField(key, value)) return displayDate(value) || value
+  return value
+}
 
 function codeLike(row) {
   return /(^|_)(code|no|number|barcode|sku|iban|shaba|national_id|economic_code|account)(_|$)/i.test(
@@ -201,6 +208,7 @@ const detailRows = computed(() => {
     if (v === null || v === undefined || v === '') return '—'
     if (typeof v === 'boolean') return v ? 'بله' : 'خیر'
     if (Array.isArray(v)) return v.map(item => item?.name || item?.label || item).join('، ') || '—'
+    if (looksLikeDateField(key, v)) return displayDate(v) || v
     return v
   }
   const list = props.fields.map(field => ({ key: field.key, label: field.label }))

@@ -538,7 +538,7 @@ abstract class SorReadResource extends Resource implements Exportable
         $ready = $scope && SorForms::boot();
         $status = $record?->getAttribute('workflow_status') ?? $record?->getAttribute('status');
         $type = (string) $record?->getAttribute('doc_type');
-        $today = ['required' => true, 'default' => now()->toDateString()];
+        $today = ['required' => true, 'default' => class_exists('Jalali') ? \Jalali::todayGregorian() : now('Asia/Tehran')->toDateString()];
         $warehouse = ['ref', 'انبار', ['table' => 'acc_warehouses', 'required' => true]];
         $gl = ['ref', 'حساب دارایی دفتر کل', ['table' => 'acc_accounts', 'required' => true, 'filter' => "active=1 AND allow_posting=1 AND account_type='asset'"]];
         $propose = function (string $tool, array $spec = [], ?string $also = null) use ($A, $record, $scope, $ready) {

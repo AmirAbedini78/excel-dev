@@ -29,9 +29,8 @@
 import { nextTick } from 'vue'
 import isNil from 'lodash/isNil'
 
-import { useDates } from '@/Core/composables/useDates'
-
 import FormFieldGroup from '../FormFieldGroup.vue'
+
 
 const props = defineProps({
   field: { type: Object, required: true },
@@ -44,8 +43,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'setInitialValue'])
 
-const { DateTime } = useDates()
-
 function updateModelValue(value) {
   emit('update:modelValue', value || '')
 }
@@ -54,7 +51,7 @@ function setInitialValue() {
   emit(
     'setInitialValue',
     !isNil(props.field.value)
-      ? DateTime.fromISO(props.field.value).toISODate()
+      ? String(props.field.value).slice(0, 10)
       : ''
   )
 }

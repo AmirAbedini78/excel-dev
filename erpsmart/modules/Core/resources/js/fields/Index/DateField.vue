@@ -6,7 +6,7 @@
     :row="row"
     :field="field"
   >
-    {{ hasValue ? localizedDate(value) : '' }}
+    <span class="whitespace-nowrap">{{ hasValue ? localizedDate(value) : '' }}</span>
     <span v-if="!hasValue">&mdash;</span>
   </BaseIndexField>
 </template>

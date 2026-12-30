@@ -73,10 +73,28 @@ class Jalali
         return sprintf('%04d/%02d/%02d', $jy,$jm,$jd);
     }
 
-    public static function today(): string { return self::fromGregorian(date('Y-m-d')); }
+    /** Operational calendar date in Asia/Tehran as Gregorian Y-m-d (no clock/TZ shift of stored dates). */
+    public static function todayGregorian(): string
+    {
+        return (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Tehran')))->format('Y-m-d');
+    }
+
+    public static function today(): string { return self::fromGregorian(self::todayGregorian()); }
 
     public static function enDigits(string $s): string
     {
         return strtr($s, ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+    }
+
+    /** Persian digits for operator display only. Storage and API stay Latin. */
+    public static function faDigits(string $s): string
+    {
+        return strtr($s, ['0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹']);
+    }
+
+    public static function display(?string $gregorian): string
+    {
+        $jalali = self::fromGregorian($gregorian);
+        return $jalali === '' ? '' : self::faDigits($jalali);
     }
 }
