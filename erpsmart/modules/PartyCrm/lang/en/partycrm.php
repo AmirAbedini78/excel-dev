@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'customers' => 'Customer 360',
+    'pipeline' => 'Sales pipeline',
+    'followups' => 'Follow-up queue',
+    'empty_search' => 'برای این جستجو مشتری پیدا نشد.',
+    'empty_followups' => 'در صف پیگیری این شرکت موردی نیست.',
     'crmopportunity' => ['plural' => 'فرصت‌های طرف‌حساب', 'singular' => 'فرصت طرف‌حساب'],
     'crmpartycontact' => ['plural' => 'مخاطبان طرف‌حساب', 'singular' => 'مخاطب طرف‌حساب'],
     'crmactivity' => ['plural' => 'فعالیت‌های طرف‌حساب', 'singular' => 'فعالیت طرف‌حساب'],

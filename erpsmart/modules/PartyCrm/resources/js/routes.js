@@ -4,8 +4,36 @@ import CrmPartyContactIndex from './views/CrmPartyContactIndex.vue'
 import CrmPartyContactView from './views/CrmPartyContactView.vue'
 import CrmActivityIndex from './views/CrmActivityIndex.vue'
 import CrmActivityView from './views/CrmActivityView.vue'
+import CrmCustomerIndex from './views/CrmCustomerIndex.vue'
+import CrmCustomerView from './views/CrmCustomerView.vue'
+import CrmPipeline from './views/CrmPipeline.vue'
+import CrmFollowups from './views/CrmFollowups.vue'
 
 export default [
+  {
+    path: '/crm-customers',
+    name: 'partycrm-crm-customer-index',
+    component: CrmCustomerIndex,
+    meta: { title: 'مشتری ۳۶۰' },
+  },
+  {
+    path: '/crm-customers/:id',
+    name: 'partycrm-crm-customer-view',
+    component: CrmCustomerView,
+    meta: { title: 'مشتری ۳۶۰' },
+  },
+  {
+    path: '/crm-pipeline',
+    name: 'partycrm-crm-pipeline',
+    component: CrmPipeline,
+    meta: { title: 'خط لوله فروش' },
+  },
+  {
+    path: '/crm-followups',
+    name: 'partycrm-crm-followups',
+    component: CrmFollowups,
+    meta: { title: 'صف پیگیری' },
+  },
   {
     path: '/crm-opportunities',
     name: 'partycrm-crm-opportunity-index',

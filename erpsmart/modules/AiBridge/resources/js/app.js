@@ -19,7 +19,7 @@ const excelTargets = {
   workflows: '/workflow-studio',
   p2p: '/p2p-match',
   industrial: '/employees',
-  crm: '/crm-opportunities',
+  crm: '/crm-customers',
   costing: '/costing-reports',
   bi: '/bi-reports',
   ai: '/assistant',

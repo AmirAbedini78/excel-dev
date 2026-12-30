@@ -154,6 +154,37 @@ class RootAppGateway
     }
 
     /**
+     * Read-only party CRM from CrmDomain. Never writes Contacts or Deals.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    public function crmRead(string $kind, array $args, array $actor): array
+    {
+        return $this->call($actor, static function (array $scope) use ($kind, $args): array {
+            $permissions = (array) ($scope['permissions'] ?? []);
+            if (! in_array('crm.view', $permissions, true)) {
+                throw new RuntimeException('permission_denied');
+            }
+
+            $result = \Modules\AiBridge\Support\CrmDomainReader::read(
+                $kind,
+                (int) $scope['workspace_id'],
+                (int) $scope['company_id'],
+                $args
+            );
+
+            return [
+                'ok' => true,
+                'mutation' => false,
+                'kind' => $kind,
+                'result' => $result,
+            ];
+        });
+    }
+
+    /**
      * The old confirm label persisted nothing. It is not approve and not execute.
      *
      * @return array<string, mixed>

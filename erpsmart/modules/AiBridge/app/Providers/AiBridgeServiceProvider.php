@@ -43,7 +43,7 @@ class AiBridgeServiceProvider extends ModuleServiceProvider
                     'production.view' => 'مشاهده تولید و ساخت',
                     'trade.view' => 'مشاهده بازرگانی و لجستیک',
                     'workflow.view' => 'مشاهده استودیو فرآیند',
-                    'crm.view' => 'مشاهده فرصت‌های طرف‌حساب',
+                    'crm.view' => 'مشاهده CRM و مشتری ۳۶۰',
                 ] + SorPermissions::all();
 
                 foreach ($permissions as $name => $label) {

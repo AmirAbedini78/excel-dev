@@ -537,7 +537,7 @@ class AiBridgeController extends Controller
     {
         $code = $e->getMessage();
         $status = match ($code) {
-            'proposal_not_scoped', 'proposal_not_found', 'conversation_not_found', 'job_not_found' => 404,
+            'proposal_not_scoped', 'proposal_not_found', 'conversation_not_found', 'job_not_found', 'crm_party_not_found', 'company_not_found' => 404,
             'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied' => 403,
             'scope_required', 'idempotency_required', 'version_required' => 422,
             'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,

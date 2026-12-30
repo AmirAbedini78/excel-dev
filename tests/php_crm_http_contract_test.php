@@ -55,6 +55,18 @@ $api = function (User $user, string $method, string $uri, array $data = []) use 
 
     return [$response->getStatusCode(), json_decode((string) $response->getContent(), true) ?: []];
 };
+$get = function (User $user, string $uri, array $query = []) use ($app, $kernel): array {
+    $app['auth']->forgetGuards();
+    $app['auth']->guard('web')->setUser($user);
+    $app['auth']->guard('sanctum')->setUser($user);
+    $request = Request::create('/api'.$uri, 'GET', $query, [], [], [
+        'HTTP_ACCEPT' => 'application/json',
+        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+    ]);
+    $response = $kernel->handle($request);
+
+    return [$response->getStatusCode(), json_decode((string) $response->getContent(), true) ?: []];
+};
 $one = function (string $sql, array $args = []) use ($db) {
     $st = $db->prepare($sql);
     $st->execute($args);
@@ -174,6 +186,72 @@ try {
     crm_check($one('SELECT stage FROM crm_opportunities WHERE id=?', [$foreignOpp]) === 'qualification', 'foreign opportunity changed');
     crm_check((int) DB::table('deals')->count() === $dealsBefore, 'cleanup-sensitive Deal count changed');
     crm_check((int) DB::table('contacts')->count() === $contactsBefore, 'cleanup-sensitive Contact count changed');
+
+    $reader = (string) file_get_contents($root.'/erpsmart/modules/AiBridge/app/Support/CrmDomainReader.php');
+    crm_check(str_contains($reader, 'CrmDomain::customer360'), 'CRM reader does not call customer360');
+    crm_check(str_contains($reader, 'CrmDomain::pipelineSummary'), 'CRM reader does not call pipelineSummary');
+    crm_check(str_contains($reader, 'CrmDomain::followupQueue'), 'CRM reader does not call followupQueue');
+    crm_check(! preg_match('/\b(INSERT INTO|UPDATE |DELETE FROM)\b/', $reader), 'CRM reader contains a write statement');
+
+    $scopeQuery = ['workspace_id' => $wid, 'company_id' => $cid];
+    [$status, $searchBody] = $get($admin, '/crm/customers', $scopeQuery + ['q' => 'C-100']);
+    crm_check($status === 200 && ! empty($searchBody['ok']), 'customer search failed: '.json_encode($searchBody, JSON_UNESCAPED_UNICODE));
+    $codes = array_column((array) ($searchBody['result']['rows'] ?? []), 'code');
+    crm_check(in_array('C-100', $codes, true), 'customer search missed fixture C-100');
+    crm_check((int) (($searchBody['result']['rows'][0]['id'] ?? 0)) === $partyId || in_array($partyId, array_map('intval', array_column((array) ($searchBody['result']['rows'] ?? []), 'id')), true), 'customer search row is not acc_parties C-100');
+
+    [$status, $missBody] = $get($admin, '/crm/customers', $scopeQuery + ['q' => $tag.'-NOHIT']);
+    crm_check($status === 200 && ! empty($missBody['result']['empty']), 'empty customer search was not empty');
+    crm_check(($missBody['result']['empty_message'] ?? '') === 'برای این جستجو مشتری پیدا نشد.', 'empty search Persian message missing');
+    crm_check(($missBody['result']['rows'] ?? null) === [], 'empty search returned rows');
+
+    [$status, $viewBody] = $get($admin, '/crm/customers/'.$partyId, $scopeQuery);
+    crm_check($status === 200 && ! empty($viewBody['ok']), 'customer 360 failed: '.json_encode($viewBody, JSON_UNESCAPED_UNICODE));
+    $three = (array) ($viewBody['result'] ?? []);
+    crm_check(($three['party']['code'] ?? '') === 'C-100', '360 party is not C-100');
+    crm_check(array_key_exists('current_balance_irr', (array) ($three['financial'] ?? [])), '360 missing balance');
+    crm_check(array_key_exists('recorded_sales_net_irr', (array) ($three['financial'] ?? [])), '360 missing sales');
+    crm_check(array_key_exists('sales_document_count', (array) ($three['financial'] ?? [])), '360 missing sales count');
+    crm_check(array_key_exists('activities', $three), '360 missing activities');
+    crm_check((int) ($three['financial']['sales_document_count'] ?? 0) >= 1, '360 did not show C-100 sales documents');
+
+    [$status, $missingParty] = $get($admin, '/crm/customers/99999991', $scopeQuery);
+    crm_check($status === 422 && ($missingParty['error'] ?? '') === 'crm_party_not_found', 'missing party 360 was not rejected');
+
+    [$status, $pipeBody] = $get($admin, '/crm/pipeline', $scopeQuery);
+    crm_check($status === 200 && array_key_exists('open_count', (array) ($pipeBody['result'] ?? [])), 'pipeline summary failed: '.json_encode($pipeBody, JSON_UNESCAPED_UNICODE));
+
+    [$status, $followBody] = $get($admin, '/crm/followups', $scopeQuery);
+    crm_check($status === 200 && ! empty($followBody['ok']), 'follow-up queue failed: '.json_encode($followBody, JSON_UNESCAPED_UNICODE));
+    if (! empty($followBody['result']['empty'])) {
+        crm_check(($followBody['result']['empty_message'] ?? '') === 'در صف پیگیری این شرکت موردی نیست.', 'empty follow-up Persian message missing');
+    } else {
+        crm_check(($followBody['result']['rows'] ?? []) !== [], 'follow-up queue claimed rows without data');
+    }
+
+    [$status] = $get($admin, '/crm/customers', ['q' => 'C-100']);
+    crm_check($status === 422, "CRM read without company returned $status");
+
+    [$status] = $get($limited, '/crm/customers', $scopeQuery + ['q' => 'C-100']);
+    crm_check($status === 403, "CRM view without permission returned $status");
+    [$status] = $get($limited, '/crm/customers/'.$partyId, $scopeQuery);
+    crm_check($status === 403, "customer 360 without permission returned $status");
+    [$status] = $get($limited, '/crm/pipeline', $scopeQuery);
+    crm_check($status === 403, "pipeline without permission returned $status");
+    [$status] = $get($limited, '/crm/followups', $scopeQuery);
+    crm_check($status === 403, "follow-up queue without permission returned $status");
+
+    $gatewaySrc = (string) file_get_contents($root.'/erpsmart/modules/AiBridge/app/Services/RootAppGateway.php');
+    crm_check(str_contains($gatewaySrc, "in_array('crm.view'"), 'crmRead does not require crm.view');
+    crm_check(str_contains($gatewaySrc, 'Never writes Contacts or Deals'), 'crmRead write-guard comment missing');
+    Tenant::bindServiceContext($wid, ['crm.view'], $uid);
+    $direct = CrmDomain::customer360($wid, $cid, $partyId);
+    crm_check(($direct['party']['code'] ?? '') === 'C-100', 'CrmDomain 360 with crm.view missed C-100');
+    InProcessKernel::clearScope();
+
+    crm_check((int) DB::table('deals')->count() === $dealsBefore, 'CRM 360 read created an ErpSmart Deal');
+    crm_check((int) DB::table('contacts')->count() === $contactsBefore, 'CRM 360 read created an ErpSmart Contact');
+    crm_check((int) $one("SELECT COUNT(*) FROM acc_parties WHERE workspace_id=? AND company_id=? AND code='C-100' AND active=1", [$wid, $cid]) === 1, 'fixture C-100 changed');
 } catch (Throwable $e) {
     $failure = $e->getMessage().' @'.$e->getFile().':'.$e->getLine();
 } finally {
