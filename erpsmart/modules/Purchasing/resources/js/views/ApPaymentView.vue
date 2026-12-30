@@ -14,7 +14,9 @@ const fields = [
   { key: 'payment_no', label: 'شماره' },
   { key: 'payment_date', label: 'تاریخ' },
   { key: 'amount', label: 'مبلغ' },
+  { key: 'unallocated_amount', label: 'مانده تخصیص‌نیافته' },
   { key: 'status', label: 'وضعیت' },
+  { key: 'settlement_label', label: 'وضعیت تسویه' },
   { key: 'payment_method', label: 'روش' }
 ]
 </script>

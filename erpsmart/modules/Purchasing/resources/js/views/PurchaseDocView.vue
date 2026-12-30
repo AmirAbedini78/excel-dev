@@ -18,7 +18,9 @@ const fields = [
   { key: 'doc_type', label: 'نوع' },
   { key: 'document_date', label: 'تاریخ' },
   { key: 'net_total', label: 'مبلغ' },
-  { key: 'workflow_status', label: 'وضعیت' }
+  { key: 'open_amount', label: 'مانده باز' },
+  { key: 'workflow_status', label: 'وضعیت' },
+  { key: 'settlement_label', label: 'وضعیت تسویه' }
 ]
 const relatedColumns = [
   { key: 'line_no', label: 'ردیف' },

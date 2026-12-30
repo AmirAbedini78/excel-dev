@@ -20,7 +20,9 @@ final class ShellPostingDomain
         'shell_post_purchase_invoice' => ['acc_purchase_docs', 'ثبت قطعی فاکتور خرید', ['accounting.vouchers.manage'], 'finance', 'gl', false],
         'shell_post_ar_receipt' => ['erp_ar_receipts', 'ثبت قطعی دریافت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
         'shell_reverse_ar_receipt' => ['erp_ar_receipts', 'برگشت دریافت ثبت‌شده', ['accounting.vouchers.manage'], 'finance', 'gl_cash', false],
+        'shell_allocate_ar_receipt' => ['erp_ar_receipts', 'تخصیص دریافت به فاکتور', ['accounting.treasury.manage'], 'finance', 'settlement', false],
         'shell_post_ap_payment' => ['erp_ap_payments', 'ثبت قطعی پرداخت', ['accounting.vouchers.manage', 'accounting.treasury.manage'], 'finance', 'gl_cash', false],
+        'shell_allocate_ap_payment' => ['erp_ap_payments', 'تخصیص پرداخت به فاکتور خرید', ['accounting.treasury.manage'], 'finance', 'settlement', false],
         'shell_reverse_ap_invoice' => ['acc_purchase_docs', 'برگشت فاکتور خرید ثبت‌شده', ['accounting.vouchers.manage'], 'finance', 'gl', false],
         'shell_inventory_receipt' => ['acc_purchase_docs', 'رسید انبار خرید', ['inventory.manage'], 'inventory', 'stock', true],
         'shell_create_check' => ['acc_cash_accounts', 'ثبت چک', ['accounting.treasury.manage'], 'finance', 'check', true],
@@ -183,7 +185,9 @@ final class ShellPostingDomain
                 'shell_post_purchase_invoice' => ApPostingDomain::postSupplierInvoice($wid, $cid, $uid, $id, $key),
                 'shell_post_ar_receipt' => self::postReceipt($wid, $cid, $uid, $row, $key),
                 'shell_reverse_ar_receipt' => ArSettlementDomain::reverseReceipt($wid, $cid, $uid, $id, (string) ($data['reversal_date'] ?? '')),
+                'shell_allocate_ar_receipt' => ArSettlementDomain::allocate($wid, $cid, $uid, $id, (int) ($data['invoice_doc_id'] ?? 0), (string) ($data['amount'] ?? ''), $key),
                 'shell_post_ap_payment' => self::postPayment($wid, $cid, $uid, $row),
+                'shell_allocate_ap_payment' => ApSettlementDomain::allocate($wid, $cid, $uid, $id, (int) ($data['invoice_doc_id'] ?? 0), (string) ($data['amount'] ?? ''), $key),
                 'shell_reverse_ap_invoice' => ApPostingDomain::reversePostedInvoice($wid, $cid, $uid, $id, (string) ($data['reversal_date'] ?? '')),
                 'shell_inventory_receipt' => InventoryDomain::createReceipt($wid, $cid, $uid, ['purchase_doc_id' => $id] + $data),
                 'shell_create_check' => AiToolRegistry::executeProposal([
@@ -216,7 +220,8 @@ final class ShellPostingDomain
             'shell_inventory_receipt' => ['inventory-receipts', (int) ($out['id'] ?? 0)],
             'shell_create_check' => ['acc-checks', (int) ($out['id'] ?? 0)],
             'shell_post_sales_invoice', 'shell_post_purchase_invoice', 'shell_post_ar_receipt', 'shell_post_ap_payment' => ['vouchers', (int) ($out['voucher_id'] ?? 0)],
-            'shell_reverse_ar_receipt' => ['ar-receipts', $id],
+            'shell_reverse_ar_receipt', 'shell_allocate_ar_receipt' => ['ar-receipts', $id],
+            'shell_allocate_ap_payment' => ['ap-payments', $id],
             'shell_reverse_ap_invoice' => ['purchase-docs', $id],
             'shell_validate_purchase_invoice', 'shell_approve_purchase_invoice', 'shell_p2p_approve_order' => ['purchase-docs', $id],
             'shell_p2p_submit_bill' => ['vendor-bills', (int) ($out['id'] ?? 0)],
@@ -314,6 +319,10 @@ final class ShellPostingDomain
                 return $status === 'posted' ? ['id' => $id, 'status' => 'posted', 'voucher_id' => (int) $row['voucher_id'], 'existing' => true] : null;
             case 'shell_reverse_ar_receipt':
                 return $status === 'reversed' ? ['id' => $id, 'status' => 'reversed', 'reversal_voucher_id' => (int) ($row['reversal_voucher_id'] ?? 0), 'existing' => true] : null;
+            case 'shell_allocate_ar_receipt':
+                return self::allocationReplay($wid, $cid, 'erp_ar_allocations', $key);
+            case 'shell_allocate_ap_payment':
+                return self::allocationReplay($wid, $cid, 'erp_ap_allocations', $key);
             case 'shell_reverse_ap_invoice':
                 $wf = ApPostingDomain::workflowStatus($wid, $cid, $id);
 
@@ -432,6 +441,8 @@ final class ShellPostingDomain
             'shell_post_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'approved'),
             'shell_post_ar_receipt', 'shell_post_ap_payment' => in_array($status, ['draft', 'approved'], true),
             'shell_reverse_ar_receipt' => $status === 'posted',
+            'shell_allocate_ar_receipt' => $status === 'posted' && ArSettlementDomain::unallocatedReceiptAmount($wid, $cid, $id) > 0,
+            'shell_allocate_ap_payment' => $status === 'posted' && ApSettlementDomain::unallocatedPaymentAmount($wid, $cid, $id) > 0,
             'shell_reverse_ap_invoice' => in_array($type, ['purchase_invoice_goods', 'purchase_invoice_service'], true) && ApPostingDomain::workflowStatus($wid, $cid, $id)['status'] === 'posted',
             'shell_inventory_receipt' => in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true) && !in_array($status, ['void', 'cancelled'], true),
             'shell_create_check' => (int) $row['active'] === 1,
@@ -573,6 +584,9 @@ final class ShellPostingDomain
             case 'shell_reverse_ar_receipt':
             case 'shell_reverse_ap_invoice':
                 return ['reversal_date' => $S::date(($in['reversal_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ برگشت')];
+            case 'shell_allocate_ar_receipt':
+            case 'shell_allocate_ap_payment':
+                return self::allocateData($tool, $wid, $cid, $row, $in);
             case 'shell_create_check':
                 $data = [
                     'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),
@@ -594,9 +608,137 @@ final class ShellPostingDomain
         return [];
     }
 
-    private static function effectKey(int $wid, int $cid, int $proposalId, string $tool, int $id): string
+    /** Stored once per proposal so execute retries reuse the same allocation key. */
+    public static function effectKey(int $wid, int $cid, int $proposalId, string $tool, int $id): string
     {
         return hash('sha256', 'shell-post:'.$wid.':'.$cid.':'.$proposalId.':'.$tool.':'.$id);
+    }
+
+    /** @return array{invoice_doc_id:int,amount:string} */
+    private static function allocateData(string $tool, int $wid, int $cid, array $row, array $in): array
+    {
+        $S = ShellFormSupport::class;
+        $ar = $tool === 'shell_allocate_ar_receipt';
+        $invoiceTable = $ar ? 'acc_sales_docs' : 'acc_purchase_docs';
+        $invoiceLabel = $ar ? 'فاکتور فروش' : 'فاکتور خرید';
+        $invoiceId = (int) $S::ref($invoiceTable, $in['invoice_doc_id'] ?? 0, $wid, $cid, true, $invoiceLabel);
+        $amount = number_format($S::number($in['amount'] ?? 0, 0.01, null, 'مبلغ تخصیص'), 2, '.', '');
+        $scaled = PurchaseMatchingDomain::scaled($amount, 2, 10000000000);
+        $id = (int) $row['id'];
+        if ((string) ($row['status'] ?? '') !== 'posted') {
+            throw new RuntimeException($ar ? 'فقط رسید ثبت‌شده قابل تخصیص است.' : 'فقط پرداخت ثبت‌شده قابل تخصیص است.');
+        }
+        $unalloc = $ar
+            ? ArSettlementDomain::unallocatedReceiptAmount($wid, $cid, $id)
+            : ApSettlementDomain::unallocatedPaymentAmount($wid, $cid, $id);
+        if ($scaled > $unalloc) {
+            throw new RuntimeException($ar ? 'مبلغ تخصیص از مانده رسید بیشتر است.' : 'مبلغ تخصیص از مانده پرداخت بیشتر است.');
+        }
+        if ($ar) {
+            $st = pdo()->prepare('SELECT d.party_id, d.doc_type FROM erp_ar_postings p JOIN acc_sales_docs d ON d.id=p.invoice_doc_id AND d.workspace_id=p.workspace_id WHERE p.workspace_id=? AND p.company_id=? AND p.invoice_doc_id=? LIMIT 1');
+            $st->execute([$wid, $cid, $invoiceId]);
+            $inv = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$inv || (string) ($inv['doc_type'] ?? '') !== 'invoice') {
+                throw new RuntimeException('فاکتور AR ثبت‌شده پیدا نشد.');
+            }
+            if ((int) $inv['party_id'] !== (int) $row['party_id']) {
+                throw new RuntimeException('مشتری رسید و فاکتور یکسان نیست.');
+            }
+            if ($scaled > ArSettlementDomain::invoiceOpenAmount($wid, $cid, $invoiceId)) {
+                throw new RuntimeException('مبلغ تخصیص از مانده فاکتور بیشتر است.');
+            }
+        } else {
+            $st = pdo()->prepare('SELECT d.party_id, d.doc_type, p.reversal_voucher_id FROM erp_ap_postings p JOIN acc_purchase_docs d ON d.id=p.invoice_doc_id AND d.workspace_id=p.workspace_id WHERE p.workspace_id=? AND p.company_id=? AND p.invoice_doc_id=? LIMIT 1');
+            $st->execute([$wid, $cid, $invoiceId]);
+            $inv = $st->fetch(PDO::FETCH_ASSOC);
+            if (!$inv || !in_array((string) ($inv['doc_type'] ?? ''), ['purchase_invoice_goods', 'purchase_invoice_service'], true)) {
+                throw new RuntimeException('فاکتور AP ثبت‌شده پیدا نشد.');
+            }
+            if (!empty($inv['reversal_voucher_id'])) {
+                throw new RuntimeException('فاکتور معکوس‌شده قابل تخصیص نیست.');
+            }
+            if ((int) $inv['party_id'] !== (int) $row['party_id']) {
+                throw new RuntimeException('تأمین‌کننده پرداخت و فاکتور یکسان نیست.');
+            }
+            $open = PurchaseMatchingDomain::scaled((string) (ApPostingDomain::invoiceOutstanding($wid, $cid, $invoiceId)['outstanding'] ?? '0'), 2, 10000000000);
+            if ($scaled > $open) {
+                throw new RuntimeException('مبلغ تخصیص از مانده فاکتور بیشتر است.');
+            }
+        }
+
+        return ['invoice_doc_id' => $invoiceId, 'amount' => $amount];
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function allocationReplay(int $wid, int $cid, string $table, string $key): ?array
+    {
+        if ($key === '' || !in_array($table, ['erp_ar_allocations', 'erp_ap_allocations'], true)) {
+            return null;
+        }
+        $st = pdo()->prepare("SELECT id, status FROM `$table` WHERE workspace_id=? AND company_id=? AND idempotency_key=? LIMIT 1");
+        $st->execute([$wid, $cid, $key]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+
+        return $row ? ['id' => (int) $row['id'], 'status' => (string) $row['status'], 'existing' => true] : null;
+    }
+
+    /**
+     * Settlement display for shell surfaces. Posted cash is not PAID until allocated.
+     *
+     * @return array{unallocated:?string,settlement_label:string}
+     */
+    public static function cashSettlementView(string $kind, int $wid, int $cid, int $id, string $status, string $amount): array
+    {
+        $labels = [
+            'draft' => 'پیش‌نویس',
+            'approved' => 'تأییدشده',
+            'posted' => 'ثبت‌شده',
+            'reversed' => 'برگشت‌شده',
+        ];
+        $base = $labels[$status] ?? $status;
+        if ($status !== 'posted' || $wid < 1 || $cid < 1 || $id < 1) {
+            return ['unallocated' => null, 'settlement_label' => $base];
+        }
+        try {
+            $left = $kind === 'ar'
+                ? ArSettlementDomain::unallocatedReceiptAmount($wid, $cid, $id)
+                : ApSettlementDomain::unallocatedPaymentAmount($wid, $cid, $id);
+        } catch (Throwable) {
+            return ['unallocated' => null, 'settlement_label' => $base];
+        }
+        $fixed = PurchaseMatchingDomain::fixed(max(0, $left), 2);
+        $total = PurchaseMatchingDomain::scaled($amount !== '' ? $amount : '0', 2, 10000000000);
+        if ($left <= 0) {
+            $claim = 'ثبت‌شده — تخصیص‌شده';
+        } elseif ($left < $total) {
+            $claim = 'ثبت‌شده — تخصیص جزئی';
+        } else {
+            $claim = 'ثبت‌شده — تخصیص‌نیافته';
+        }
+
+        return ['unallocated' => $fixed, 'settlement_label' => $claim];
+    }
+
+    /**
+     * @return array{open_amount:?string,settlement_label:string}
+     */
+    public static function invoiceSettlementView(string $kind, int $wid, int $cid, int $invoiceDocId): array
+    {
+        try {
+            if ($kind === 'ar') {
+                $st = ArSettlementDomain::invoiceSettlementStatus($wid, $cid, $invoiceDocId);
+                $map = ['OPEN' => 'باز', 'PARTIALLY_SETTLED' => 'تسویه جزئی', 'SETTLED' => 'تسویه‌شده'];
+
+                return ['open_amount' => (string) $st['open_amount'], 'settlement_label' => $map[$st['status']] ?? (string) $st['status']];
+            }
+            $st = ApPostingDomain::invoiceOutstanding($wid, $cid, $invoiceDocId);
+            $map = ['NOT_POSTED' => 'ثبت‌نشده', 'OPEN' => 'باز', 'SETTLED' => 'تسویه‌شده', 'REVERSED' => 'برگشت‌شده', 'OVER_ALLOCATED' => 'تخصیص بیش از مانده'];
+            $status = (string) ($st['status'] ?? '');
+
+            return ['open_amount' => $st['outstanding'] !== null ? (string) $st['outstanding'] : null, 'settlement_label' => $map[$status] ?? $status];
+        } catch (Throwable) {
+            return ['open_amount' => null, 'settlement_label' => '—'];
+        }
     }
 
     /** @return array<string, mixed>|null */

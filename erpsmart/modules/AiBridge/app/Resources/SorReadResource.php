@@ -100,8 +100,16 @@ abstract class SorReadResource extends Resource implements Exportable
 
         $this->constrainSorQuery($query);
 
-        return SorReadTable::make($query, $request, $identifier)
+        $table = SorReadTable::make($query, $request, $identifier)
             ->orderBy(static::$orderBy === 'id' ? 'id' : static::$orderBy, static::$orderByDir);
+        $name = static::tableName();
+        if (in_array($name, ['erp_ar_receipts', 'erp_ap_payments'], true)) {
+            $table->select(['status', 'amount']);
+        } elseif (in_array($name, ['acc_sales_docs', 'acc_purchase_docs'], true)) {
+            $table->select(['doc_type']);
+        }
+
+        return $table;
     }
 
     public function displayQuery(): Builder
@@ -277,6 +285,9 @@ abstract class SorReadResource extends Resource implements Exportable
                 $extra[] = SorSelect::make($name, $label)->relation($target);
             }
         }
+        foreach (self::settlementFields($table) as $field) {
+            $extra[] = $field;
+        }
 
         // Keep timestamps at the end.
         $tail = [];
@@ -326,7 +337,100 @@ abstract class SorReadResource extends Resource implements Exportable
             }
         }
 
+        if (in_array($table, ['erp_ar_receipts', 'erp_ap_payments'], true)) {
+            foreach ($out as $field) {
+                if ($field->attribute === 'status') {
+                    $field->displayUsing(function ($model) {
+                        $status = (string) $model->getAttribute('status');
+
+                        return [
+                            'draft' => 'پیش‌نویس',
+                            'approved' => 'تأییدشده',
+                            'posted' => 'ثبت‌شده',
+                            'reversed' => 'برگشت‌شده',
+                        ][$status] ?? $status;
+                    });
+                }
+            }
+        }
+
         return $out;
+    }
+
+    /** Remaining unallocated cash and invoice open amounts; posted cash is never labeled PAID. */
+    private static function settlementFields(string $table): array
+    {
+        $scope = ShellCompanyScope::current();
+        $ready = $scope && SorForms::boot();
+        $wid = (int) ($scope['workspace_id'] ?? 0);
+        $cid = (int) ($scope['company_id'] ?? 0);
+        $fields = [];
+        if (in_array($table, ['erp_ar_receipts', 'erp_ap_payments'], true)) {
+            $kind = $table === 'erp_ar_receipts' ? 'ar' : 'ap';
+            $fields[] = Numeric::make('unallocated_amount', 'مانده تخصیص‌نیافته')
+                ->resolveUsing(function ($model) use ($kind, $ready, $wid, $cid) {
+                    if (! $ready) {
+                        return null;
+                    }
+                    $view = \ShellPostingDomain::cashSettlementView($kind, $wid, $cid, (int) $model->getKey(), (string) $model->getAttribute('status'), (string) $model->getAttribute('amount'));
+
+                    return $view['unallocated'];
+                });
+            $fields[] = Text::make('settlement_label', 'وضعیت تسویه')
+                ->resolveUsing(function ($model) use ($kind, $ready, $wid, $cid) {
+                    if (! $ready) {
+                        return '—';
+                    }
+                    $view = \ShellPostingDomain::cashSettlementView($kind, $wid, $cid, (int) $model->getKey(), (string) $model->getAttribute('status'), (string) $model->getAttribute('amount'));
+
+                    return $view['settlement_label'];
+                });
+        } elseif (in_array($table, ['acc_sales_docs', 'acc_purchase_docs'], true)) {
+            $kind = $table === 'acc_sales_docs' ? 'ar' : 'ap';
+            $fields[] = Numeric::make('open_amount', 'مانده باز')
+                ->resolveUsing(function ($model) use ($kind, $ready, $wid, $cid) {
+                    if (! $ready) {
+                        return null;
+                    }
+                    if ($kind === 'ar' && (string) $model->getAttribute('doc_type') !== 'invoice') {
+                        return null;
+                    }
+                    if ($kind === 'ap' && ! str_starts_with((string) $model->getAttribute('doc_type'), 'purchase_invoice_')) {
+                        return null;
+                    }
+                    $view = \ShellPostingDomain::invoiceSettlementView($kind, $wid, $cid, (int) $model->getKey());
+
+                    return $view['open_amount'];
+                });
+            $fields[] = Text::make('settlement_label', 'وضعیت تسویه')
+                ->resolveUsing(function ($model) use ($kind, $ready, $wid, $cid) {
+                    if (! $ready) {
+                        return '—';
+                    }
+                    if ($kind === 'ar' && (string) $model->getAttribute('doc_type') !== 'invoice') {
+                        return '—';
+                    }
+                    if ($kind === 'ap' && ! str_starts_with((string) $model->getAttribute('doc_type'), 'purchase_invoice_')) {
+                        return '—';
+                    }
+                    $view = \ShellPostingDomain::invoiceSettlementView($kind, $wid, $cid, (int) $model->getKey());
+
+                    return $view['settlement_label'];
+                });
+        }
+        foreach ($fields as $field) {
+            $name = $field->attribute;
+            $field->disableInlineEdit()->excludeFromCreate()->excludeFromUpdate()->searchable(false);
+            $field->excludeFromIndexQuery = true;
+            $field->tapIndexColumn(function (Column $column) use ($field, $name) {
+                $column->queryAs(DB::raw('NULL as `'.$name.'`'))->sortable(false);
+                $column->fillRowDataUsing(function (array &$row, $model) use ($field, $name) {
+                    $row[$name] = $field->resolve($model);
+                });
+            });
+        }
+
+        return $fields;
     }
 
     public function create(Model $model, ResourceRequest $request): Model
@@ -632,14 +736,69 @@ abstract class SorReadResource extends Resource implements Exportable
             $actions[] = $propose('shell_post_voucher');
         } elseif ($table === 'acc_fiscal_years' && $when('open')) {
             $actions[] = $propose('shell_close_fiscal_year');
-        } elseif ($table === 'erp_ar_receipts' && $when('draft', 'approved')) {
-            $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
-        } elseif ($table === 'erp_ar_receipts' && $when('posted')) {
-            $actions[] = $propose('shell_reverse_ar_receipt', [
-                'reversal_date' => ['date', 'تاریخ برگشت', $today],
-            ]);
-        } elseif ($table === 'erp_ap_payments' && $when('draft', 'approved')) {
-            $actions[] = $propose('shell_post_ap_payment', [], 'accounting.treasury.manage');
+        } elseif ($table === 'erp_ar_receipts') {
+            // ActionRequest nulls $record, and $when() is then true for every state.
+            // Keep post, reverse, and allocate registered so POST .../actions/.../run can resolve.
+            if ($when('draft', 'approved')) {
+                $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
+            }
+            if ($when('posted')) {
+                $actions[] = $propose('shell_reverse_ar_receipt', [
+                    'reversal_date' => ['date', 'تاریخ برگشت', $today],
+                ]);
+                $partyId = (int) $record?->getAttribute('party_id');
+                $wid = (int) ($scope['workspace_id'] ?? 0);
+                $cid = (int) ($scope['company_id'] ?? 0);
+                $invoiceFilter = $record && $partyId > 0 && $wid > 0 && $cid > 0
+                    ? "party_id=$partyId AND doc_type='invoice' AND id IN (SELECT invoice_doc_id FROM erp_ar_postings WHERE workspace_id=$wid AND company_id=$cid)"
+                    : "doc_type='invoice'";
+                $remain = '';
+                $remainLeft = null;
+                if ($record && $ready) {
+                    try {
+                        $remainLeft = \ArSettlementDomain::unallocatedReceiptAmount($scope['workspace_id'], $scope['company_id'], (int) $record->getKey());
+                        $remain = \PurchaseMatchingDomain::fixed($remainLeft, 2);
+                    } catch (\Throwable) {
+                        $remain = '';
+                        $remainLeft = null;
+                    }
+                }
+                if ($remainLeft === null || $remainLeft > 0) {
+                    $actions[] = $propose('shell_allocate_ar_receipt', [
+                        'invoice_doc_id' => ['ref', 'فاکتور فروش ثبت‌شده', ['table' => 'acc_sales_docs', 'required' => true, 'filter' => $invoiceFilter]],
+                        'amount' => ['number', 'مبلغ تخصیص', ['required' => true, 'help' => $remain !== '' ? 'مانده تخصیص‌نیافته رسید: '.$remain : 'سقف مانده تخصیص‌نیافته رسید و مانده باز فاکتور']],
+                    ]);
+                }
+            }
+        } elseif ($table === 'erp_ap_payments') {
+            if ($when('draft', 'approved')) {
+                $actions[] = $propose('shell_post_ap_payment', [], 'accounting.treasury.manage');
+            }
+            if ($when('posted')) {
+                $partyId = (int) $record?->getAttribute('party_id');
+                $wid = (int) ($scope['workspace_id'] ?? 0);
+                $cid = (int) ($scope['company_id'] ?? 0);
+                $invoiceFilter = $record && $partyId > 0 && $wid > 0 && $cid > 0
+                    ? "party_id=$partyId AND doc_type IN ('purchase_invoice_goods','purchase_invoice_service') AND id IN (SELECT invoice_doc_id FROM erp_ap_postings WHERE workspace_id=$wid AND company_id=$cid AND reversal_voucher_id IS NULL)"
+                    : "doc_type IN ('purchase_invoice_goods','purchase_invoice_service')";
+                $remain = '';
+                $remainLeft = null;
+                if ($record && $ready) {
+                    try {
+                        $remainLeft = \ApSettlementDomain::unallocatedPaymentAmount($scope['workspace_id'], $scope['company_id'], (int) $record->getKey());
+                        $remain = \PurchaseMatchingDomain::fixed($remainLeft, 2);
+                    } catch (\Throwable) {
+                        $remain = '';
+                        $remainLeft = null;
+                    }
+                }
+                if ($remainLeft === null || $remainLeft > 0) {
+                    $actions[] = $propose('shell_allocate_ap_payment', [
+                        'invoice_doc_id' => ['ref', 'فاکتور خرید ثبت‌شده', ['table' => 'acc_purchase_docs', 'required' => true, 'filter' => $invoiceFilter]],
+                        'amount' => ['number', 'مبلغ تخصیص', ['required' => true, 'help' => $remain !== '' ? 'مانده تخصیص‌نیافته پرداخت: '.$remain : 'سقف مانده تخصیص‌نیافته پرداخت و مانده باز فاکتور']],
+                    ]);
+                }
+            }
         } elseif ($table === 'acc_cash_accounts' && (! $record || $record->getAttribute('active'))) {
             $actions[] = $propose('shell_create_check', [
                 'direction' => ['choice', 'نوع چک', ['required' => true, 'options' => ['receivable' => 'دریافتنی', 'payable' => 'پرداختنی']]],

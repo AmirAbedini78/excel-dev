@@ -2,9 +2,9 @@
 
 فقط ردیف‌های **ناقص** یا **پیاده نشده**. ردیف‌های عمداً خارج از دامنه اینجا تکرار نشده‌اند.
 
-تعداد شکاف: **63**
+تعداد شکاف: **62**
 
-پس از پذیرش P01، ED-IR-002 و ED-WB-004 از این فهرست خارج شدند.
+پس از پذیرش P01، ED-IR-002 و ED-WB-004 از این فهرست خارج شدند. پس از پذیرش P03، ED-AR-003 از این فهرست خارج شد.
 
 ## ED-PLT-001 — ناقص
 
@@ -438,22 +438,6 @@
 
 **شواهد.** ShellPostingDomain postReceipt auto-approves; merge 17-NATIVE-MODULES lists this
 
-## ED-AR-003 — پیاده نشده
-
-**محصول / حوزه.** excel-dev / treasury
-
-**الزام.** تخصیص رسید ثبت‌شده به فاکتور ثبت‌شده با سقف مانده تخصیص‌نیافته.
-
-**حالت‌های تفصیلی.** شاد: allocate. لبه: مبلغ بیش از باز رد. مجوز: accounting.treasury.manage.
-
-**آنچه کم است.** UI و ابزار پیشنهاد تخصیص AR.
-
-**مسدودکننده.** کاتالوگ اقدام پوسته.
-
-**منتظر پاسخ کاربر؟** خیر.
-
-**شواهد.** ArSettlementDomain::allocate line 464; erpsmart grep allocate empty
-
 ## ED-TRS-001 — ناقص
 
 **محصول / حوزه.** excel-dev / treasury
@@ -494,13 +478,13 @@
 
 **حالت‌های تفصیلی.** شاد: چرخه پرداخت و allocate.
 
-**آنچه کم است.** تخصیص پرداخت و در صورت نیاز گام تأیید جدا.
+**آنچه کم است.** گام تأیید جدا پرداخت. تخصیص P03 روی پوسته آمد.
 
-**مسدودکننده.** کاتالوگ اقدام.
+**مسدودکننده.** ثبت هنوز تأیید را خودکار می‌کند؛ تأیید جدا P13 است.
 
 **منتظر پاسخ کاربر؟** خیر.
 
-**شواهد.** ApSettlementDomain::allocate line 285; erpsmart grep empty
+**شواهد.** shell_allocate_ap_payment; APP-B4E134 مانده ۱۶۰۰ پس از تخصیص ۴۰۰؛ ثبت خودکار تأیید می‌کند
 
 ## ED-TRS-004 — ناقص
 
@@ -542,13 +526,13 @@
 
 **حالت‌های تفصیلی.** شاد: شمارنده‌ها. خالی: بدون شرکت. مجوز: procurement.view.
 
-**آنچه کم است.** شمارنده‌ها و poLifecycle میز TR-1.
+**آنچه کم است.** شمارنده‌ها و poLifecycle میز TR-1. برش P03 برچسب PAID روی پرداخت تخصیص‌نیافته را در فهرست/جزئیات خزانه بست.
 
 **مسدودکننده.** سطح DomainSurface نازک.
 
 **منتظر پاسخ کاربر؟** خیر.
 
-**شواهد.** DomainSurfaceReader TradingCockpitDomain::searchDomestic; poLifecycle unused in erpsmart
+**شواهد.** /trading و /procurement بدون PAID؛ پرداخت posted بدون تخصیص «ثبت‌شده — تخصیص‌نیافته»؛ poLifecycle unused in erpsmart
 
 ## ED-MF-005 — ناقص
 
@@ -948,7 +932,7 @@
 
 **منتظر پاسخ کاربر؟** خیر.
 
-**شواهد.** native accounting module; gaps ED-AR-003 ED-ACC-008 ED-IR-002
+**شواهد.** native accounting module; gaps ED-ACC-008 ED-IR-002
 
 ## ES-PLT-005 — ناقص
 
