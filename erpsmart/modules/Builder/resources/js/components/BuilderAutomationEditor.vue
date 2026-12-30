@@ -64,11 +64,11 @@
             <div class="grid gap-4 md:grid-cols-3">
               <IFormGroup :label="$t('core::builder.type')">
                 <IFormSelect v-model="workflow.trigger.type" @change="changed">
-                  <option value="record_created">record_created</option>
-                  <option value="record_updated">record_updated</option>
-                  <option value="field_changed">field_changed</option>
-                  <option value="status_changed">status_changed</option>
-                  <option value="manual">manual</option>
+                  <option value="record_created">{{ tokenLabel('trigger_types', 'record_created') }}</option>
+                  <option value="record_updated">{{ tokenLabel('trigger_types', 'record_updated') }}</option>
+                  <option value="field_changed">{{ tokenLabel('trigger_types', 'field_changed') }}</option>
+                  <option value="status_changed">{{ tokenLabel('trigger_types', 'status_changed') }}</option>
+                  <option value="manual">{{ tokenLabel('trigger_types', 'manual') }}</option>
                 </IFormSelect>
               </IFormGroup>
 
@@ -92,7 +92,7 @@
                   :checked="workflow.trigger.modes.includes(mode)"
                   @change="toggleArrayValue(workflow.trigger.modes, mode)"
                 />
-                <IFormCheckboxLabel :text="$t('core::builder.applies_on', { mode })" />
+                <IFormCheckboxLabel :text="$t('core::builder.applies_on', { mode: tokenLabel('modes', mode) })" />
               </IFormCheckboxField>
             </div>
           </div>
@@ -130,12 +130,12 @@
 
                   <IFormGroup :label="$t('core::builder.operator')">
                     <IFormSelect v-model="condition.operator" @change="changed">
-                      <option value="equals">equals</option>
-                      <option value="not_equals">not_equals</option>
-                      <option value="empty">empty</option>
-                      <option value="not_empty">not_empty</option>
-                      <option value="greater_than">greater_than</option>
-                      <option value="less_than">less_than</option>
+                      <option value="equals">{{ tokenLabel('operators', 'equals') }}</option>
+                      <option value="not_equals">{{ tokenLabel('operators', 'not_equals') }}</option>
+                      <option value="empty">{{ tokenLabel('operators', 'empty') }}</option>
+                      <option value="not_empty">{{ tokenLabel('operators', 'not_empty') }}</option>
+                      <option value="greater_than">{{ tokenLabel('operators', 'greater_than') }}</option>
+                      <option value="less_than">{{ tokenLabel('operators', 'less_than') }}</option>
                     </IFormSelect>
                   </IFormGroup>
 
@@ -145,8 +145,8 @@
 
                   <IFormGroup :label="$t('core::builder.join')">
                     <IFormSelect v-model="condition.join" @change="changed">
-                      <option value="and">and</option>
-                      <option value="or">or</option>
+                      <option value="and">{{ tokenLabel('joins', 'and') }}</option>
+                      <option value="or">{{ tokenLabel('joins', 'or') }}</option>
                     </IFormSelect>
                   </IFormGroup>
                 </div>
@@ -190,11 +190,11 @@
 
                   <IFormGroup :label="$t('core::builder.type')">
                     <IFormSelect v-model="action.type" @change="actionTypeChanged(action)">
-                      <option value="create_task">create_task</option>
-                      <option value="send_email">send_email</option>
-                      <option value="send_notification">send_notification</option>
-                      <option value="request_approval">request_approval</option>
-                      <option value="webhook">webhook</option>
+                      <option value="create_task">{{ tokenLabel('action_types', 'create_task') }}</option>
+                      <option value="send_email">{{ tokenLabel('action_types', 'send_email') }}</option>
+                      <option value="send_notification">{{ tokenLabel('action_types', 'send_notification') }}</option>
+                      <option value="request_approval">{{ tokenLabel('action_types', 'request_approval') }}</option>
+                      <option value="webhook">{{ tokenLabel('action_types', 'webhook') }}</option>
                     </IFormSelect>
                   </IFormGroup>
 
@@ -267,6 +267,10 @@
 <script setup>
 import { computed } from 'vue'
 
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { t, tokenLabel } = useBuilderLabels()
+
 const props = defineProps({
   definition: { type: Object, required: true },
 })
@@ -285,7 +289,7 @@ function addWorkflow() {
   automation.value.enabled = true
   automation.value.workflows.push({
     id: `workflow_${index}`,
-    name: `Workflow ${index}`,
+    name: t('core::builder.workflow_n', { n: index }),
     description: '',
     enabled: true,
     trigger: {
@@ -333,7 +337,7 @@ function addAction(workflow) {
     id: `action_${index}`,
     type: 'create_task',
     enabled: true,
-    label: `Action ${index}`,
+    label: t('core::builder.action_n', { n: index }),
     order: index,
     config: defaultActionConfig(),
   })

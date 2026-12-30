@@ -22,8 +22,8 @@
 
         <IFormGroup :label="$t('core::builder.mode')">
           <IFormSelect v-model="layout.mode" @change="modeChanged">
-            <option value="standard">standard</option>
-            <option value="stepper">stepper</option>
+            <option value="standard">{{ tokenLabel('layout_modes', 'standard') }}</option>
+            <option value="stepper">{{ tokenLabel('layout_modes', 'stepper') }}</option>
           </IFormSelect>
         </IFormGroup>
       </div>
@@ -81,7 +81,7 @@
                   :checked="section.modes.includes(mode)"
                   @change="toggleArrayValue(section.modes, mode)"
                 />
-                <IFormCheckboxLabel :text="$t('core::builder.show_on', { mode })" />
+                <IFormCheckboxLabel :text="$t('core::builder.show_on', { mode: tokenLabel('modes', mode) })" />
               </IFormCheckboxField>
             </div>
 
@@ -121,9 +121,9 @@
                   <div class="grid gap-4 md:grid-cols-3">
                     <IFormGroup :label="$t('core::builder.width')">
                       <IFormSelect v-model="fieldLayout.width" @change="changed">
-                        <option value="full">full</option>
-                        <option value="1/2">1/2</option>
-                        <option value="1/3">1/3</option>
+                        <option value="full">{{ tokenLabel('widths', 'full') }}</option>
+                        <option value="1/2">{{ tokenLabel('widths', '1/2') }}</option>
+                        <option value="1/3">{{ tokenLabel('widths', '1/3') }}</option>
                       </IFormSelect>
                     </IFormGroup>
 
@@ -152,7 +152,7 @@
                             :checked="fieldLayout.readonlyOn.includes(mode)"
                             @change="toggleArrayValue(fieldLayout.readonlyOn, mode)"
                           />
-                          <IFormCheckboxLabel :text="mode" />
+                          <IFormCheckboxLabel :text="tokenLabel('modes', mode)" />
                         </IFormCheckboxField>
                       </div>
                     </div>
@@ -165,7 +165,7 @@
                             :checked="fieldLayout.hiddenOn.includes(mode)"
                             @change="toggleArrayValue(fieldLayout.hiddenOn, mode)"
                           />
-                          <IFormCheckboxLabel :text="mode" />
+                          <IFormCheckboxLabel :text="tokenLabel('modes', mode)" />
                         </IFormCheckboxField>
                       </div>
                     </div>
@@ -282,10 +282,10 @@
 
             <IFormGroup :label="$t('core::builder.operator')">
               <IFormSelect v-model="condition.operator" @change="changed">
-                <option value="equals">equals</option>
-                <option value="not_equals">not_equals</option>
-                <option value="empty">empty</option>
-                <option value="not_empty">not_empty</option>
+                <option value="equals">{{ tokenLabel('operators', 'equals') }}</option>
+                <option value="not_equals">{{ tokenLabel('operators', 'not_equals') }}</option>
+                <option value="empty">{{ tokenLabel('operators', 'empty') }}</option>
+                <option value="not_empty">{{ tokenLabel('operators', 'not_empty') }}</option>
               </IFormSelect>
             </IFormGroup>
 
@@ -295,10 +295,10 @@
 
             <IFormGroup :label="$t('core::builder.effect')">
               <IFormSelect v-model="condition.effect" @change="changed">
-                <option value="show">show</option>
-                <option value="hide">hide</option>
-                <option value="require">require</option>
-                <option value="readonly">readonly</option>
+                <option value="show">{{ tokenLabel('effects', 'show') }}</option>
+                <option value="hide">{{ tokenLabel('effects', 'hide') }}</option>
+                <option value="require">{{ tokenLabel('effects', 'require') }}</option>
+                <option value="readonly">{{ tokenLabel('effects', 'readonly') }}</option>
               </IFormSelect>
             </IFormGroup>
           </div>
@@ -309,7 +309,7 @@
                 :checked="condition.appliesTo.includes(mode)"
                 @change="toggleArrayValue(condition.appliesTo, mode)"
               />
-              <IFormCheckboxLabel :text="$t('core::builder.applies_to', { mode })" />
+              <IFormCheckboxLabel :text="$t('core::builder.applies_to', { mode: tokenLabel('modes', mode) })" />
             </IFormCheckboxField>
           </div>
         </div>
@@ -322,6 +322,10 @@
 
 <script setup>
 import { computed, reactive } from 'vue'
+
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { t, tokenLabel } = useBuilderLabels()
 
 const props = defineProps({
   definition: { type: Object, required: true },
@@ -344,7 +348,7 @@ function addSection() {
   layout.value.enabled = true
   layout.value.sections.push({
     id: `section_${index}`,
-    label: `Section ${index}`,
+    label: t('core::builder.section_n', { n: index }),
     description: '',
     order: index,
     modes: ['create', 'update', 'detail'],
@@ -423,7 +427,7 @@ function addStep() {
   layout.value.stepper.enabled = true
   layout.value.stepper.steps.push({
     id: `step_${index}`,
-    label: `Step ${index}`,
+    label: t('core::builder.step_n', { n: index }),
     sectionIds: [],
     order: index,
   })

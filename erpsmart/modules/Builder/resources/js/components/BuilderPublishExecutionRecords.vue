@@ -7,7 +7,7 @@
     <ICardBody class="space-y-4">
       <IAlert variant="info">
         <IAlertBody>
-          Execution record only. This acquires lock, runs preflight, and writes staging/rollback manifests under storage. It does not publish or write runtime files.
+          {{ $t('core::builder.execution_record_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -21,7 +21,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Staged validation only. This checks storage artifacts and does not copy files to runtime, run migrations, register routes, or publish.
+          {{ $t('core::builder.staged_validation_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -36,7 +36,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Plan only. This maps staged files to future runtime paths and does not copy files, run migrations, register routes, or publish.
+          {{ $t('core::builder.plan_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -51,7 +51,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Final confirmation only. This records human confirmation state and does not write runtime files, copy staged artifacts, run migrations, register routes, or publish.
+          {{ $t('core::builder.final_confirmation_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -66,7 +66,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Preflight only. This checks final confirmation and runtime write readiness. It does not write runtime files, copy staged artifacts, run migrations, register routes, or publish.
+          {{ $t('core::builder.write_preflight_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -81,7 +81,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Backup artifact only. This backs up existing future runtime target files into storage and does not copy staged files to runtime, run migrations, register routes, or publish.
+          {{ $t('core::builder.backup_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -96,7 +96,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Readiness only. This checks backup artifacts and runtime write prerequisites. It does not copy staged files to runtime, run migrations, register routes, or publish.
+          {{ $t('core::builder.post_backup_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -111,7 +111,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Kill-switch guard only. This checks whether runtime write is enabled, but does not execute runtime write, copy staged files, run migrations, register routes, or publish.
+          {{ $t('core::builder.kill_switch_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -126,7 +126,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Operator acknowledgement only. This records human runbook acknowledgement and does not execute runtime write, copy staged files, run migrations, register routes, or publish.
+          {{ $t('core::builder.operator_ack_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -141,7 +141,7 @@
 
       <IAlert variant="warning">
         <IAlertBody>
-          Runtime write copies staged generated files into allowlisted runtime paths only. It does not publish, run migrations, register routes, mark the module published, or execute rollback.
+          {{ $t('core::builder.runtime_write_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -157,7 +157,7 @@
 
       <IAlert variant="info">
         <IAlertBody>
-          Post-write smoke only. This verifies committed runtime files and does not publish, run migrations, register routes, mark the module published, modify runtime files, or execute rollback.
+          {{ $t('core::builder.post_write_smoke_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -173,27 +173,27 @@
       <div v-if="latestReport" class="space-y-3">
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ latestReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_writes_performed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_writes_performed') }}</span>
             <span class="font-mono">{{ latestReport.runtime_writes_performed }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
             <span class="font-mono">{{ String(latestReport.publish_executed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">lock</span>
-            <span class="font-mono">acquired={{ String(latestReport.lock?.acquired) }}, released={{ String(latestReport.lock?.released) }}</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('lock') }}</span>
+            <span class="font-mono">{{ reportFieldLabel('acquired') }}={{ String(latestReport.lock?.acquired) }}, {{ reportFieldLabel('released') }}={{ String(latestReport.lock?.released) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">staging_root</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('staging_root') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ latestReport.staging_root || '-' }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">rollback_manifest_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('rollback_manifest_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ latestReport.rollback_manifest_path || '-' }}</span>
           </div>
         </div>
@@ -223,19 +223,19 @@
         <ITextDark class="font-medium" :text="$t('core::builder.staged_validation')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ validationReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">safe</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('safe') }}</span>
             <span class="font-mono">{{ String(validationReport.safe) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">validation_report_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('validation_report_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ validationReport.validation_report_path || '-' }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">files</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('files') }}</span>
             <span class="font-mono">{{ validationReport.summary?.total_files || 0 }}</span>
           </div>
         </div>
@@ -287,19 +287,19 @@
         <ITextDark class="font-medium" :text="$t('core::builder.runtime_write_plan')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ runtimeWritePlanReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">safe</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('safe') }}</span>
             <span class="font-mono">{{ String(runtimeWritePlanReport.safe) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_write_plan_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_write_plan_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ runtimeWritePlanReport.runtime_write_plan_path || '-' }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">planned writes</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('planned_writes') }}</span>
             <span class="font-mono">{{ runtimeWritePlanReport.summary?.total_planned_writes || 0 }}</span>
           </div>
         </div>
@@ -352,19 +352,19 @@
 
         <div v-if="finalConfirmationReport" class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ finalConfirmationReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_writes_performed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_writes_performed') }}</span>
             <span class="font-mono">{{ finalConfirmationReport.runtime_writes_performed }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
             <span class="font-mono">{{ String(finalConfirmationReport.publish_executed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">copy_to_runtime_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('copy_to_runtime_executed') }}</span>
             <span class="font-mono">{{ String(finalConfirmationReport.copy_to_runtime_executed) }}</span>
           </div>
         </div>
@@ -390,8 +390,8 @@
             <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ confirmation.requested_at || confirmation.created_at }}</span>
           </div>
           <div class="mt-2 grid gap-1 text-xs">
-            <div>candidate_id: <span class="font-mono">{{ confirmation.candidate_id || '-' }}</span></div>
-            <div>runtime_write_plan_path: <span class="break-all font-mono">{{ confirmation.runtime_write_plan_path || '-' }}</span></div>
+            <div>{{ reportFieldLabel('candidate_id') }}: <span class="font-mono">{{ confirmation.candidate_id || '-' }}</span></div>
+            <div>{{ reportFieldLabel('runtime_write_plan_path') }}: <span class="break-all font-mono">{{ confirmation.runtime_write_plan_path || '-' }}</span></div>
           </div>
           <div class="mt-3 flex flex-wrap gap-2">
             <IButton
@@ -427,15 +427,15 @@
         <ITextDark class="font-medium" :text="$t('core::builder.execution_preflight')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ runtimeWritePreflightReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">ready_for_future_runtime_write</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('ready_for_future_runtime_write') }}</span>
             <span class="font-mono">{{ String(runtimeWritePreflightReport.ready_for_future_runtime_write) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">preflight_report_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('preflight_report_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ runtimeWritePreflightReport.preflight_report_path || '-' }}</span>
           </div>
         </div>
@@ -487,19 +487,19 @@
         <ITextDark class="font-medium" :text="$t('core::builder.backup_artifact')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ runtimeWriteBackupsReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">backup_manifest_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('backup_manifest_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ runtimeWriteBackupsReport.backup_manifest_path || '-' }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">existing_files_backed_up</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('existing_files_backed_up') }}</span>
             <span class="font-mono">{{ runtimeWriteBackupsReport.summary?.existing_files_backed_up || 0 }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">new_files_no_backup_needed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('new_files_no_backup_needed') }}</span>
             <span class="font-mono">{{ runtimeWriteBackupsReport.summary?.new_files_no_backup_needed || 0 }}</span>
           </div>
         </div>
@@ -551,15 +551,15 @@
         <ITextDark class="font-medium" :text="$t('core::builder.post_backup_readiness')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ postBackupReadinessReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">ready_for_runtime_write_execution</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('ready_for_runtime_write_execution') }}</span>
             <span class="font-mono">{{ String(postBackupReadinessReport.ready_for_runtime_write_execution) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">readiness_report_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('readiness_report_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ postBackupReadinessReport.readiness_report_path || '-' }}</span>
           </div>
         </div>
@@ -611,19 +611,19 @@
         <ITextDark class="font-medium" :text="$t('core::builder.kill_switch_guard')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ runtimeWriteKillSwitchGuardReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_write_enabled</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_write_enabled') }}</span>
             <span class="font-mono">{{ String(runtimeWriteKillSwitchGuardReport.runtime_write_enabled) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_write_guard_passed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_write_guard_passed') }}</span>
             <span class="font-mono">{{ String(runtimeWriteKillSwitchGuardReport.runtime_write_guard_passed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">guard_report_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('guard_report_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ runtimeWriteKillSwitchGuardReport.guard_report_path || '-' }}</span>
           </div>
         </div>
@@ -676,19 +676,19 @@
 
         <div v-if="runtimeWriteOperatorAcknowledgementReport" class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ runtimeWriteOperatorAcknowledgementReport.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_writes_performed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_writes_performed') }}</span>
             <span class="font-mono">{{ runtimeWriteOperatorAcknowledgementReport.runtime_writes_performed }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
             <span class="font-mono">{{ String(runtimeWriteOperatorAcknowledgementReport.publish_executed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">copy_to_runtime_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('copy_to_runtime_executed') }}</span>
             <span class="font-mono">{{ String(runtimeWriteOperatorAcknowledgementReport.copy_to_runtime_executed) }}</span>
           </div>
         </div>
@@ -714,9 +714,9 @@
             <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ acknowledgement.acknowledged_at || acknowledgement.created_at }}</span>
           </div>
           <div class="mt-2 grid gap-1 text-xs">
-            <div>runbook_version: <span class="font-mono">{{ acknowledgement.runbook_version || '-' }}</span></div>
-            <div>kill_switch_guard_path: <span class="break-all font-mono">{{ acknowledgement.kill_switch_guard_path || '-' }}</span></div>
-            <div>post_backup_readiness_path: <span class="break-all font-mono">{{ acknowledgement.post_backup_readiness_path || '-' }}</span></div>
+            <div>{{ reportFieldLabel('runbook_version') }}: <span class="font-mono">{{ acknowledgement.runbook_version || '-' }}</span></div>
+            <div>{{ reportFieldLabel('kill_switch_guard_path') }}: <span class="break-all font-mono">{{ acknowledgement.kill_switch_guard_path || '-' }}</span></div>
+            <div>{{ reportFieldLabel('post_backup_readiness_path') }}: <span class="break-all font-mono">{{ acknowledgement.post_backup_readiness_path || '-' }}</span></div>
           </div>
           <div class="mt-3 flex flex-wrap gap-2">
             <IButton
@@ -744,39 +744,39 @@
         <ITextDark class="font-medium" :text="$t('core::builder.runtime_write_execution')" />
         <div class="grid gap-2 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_write_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_write_executed') }}</span>
             <span class="font-mono">{{ String(runtimeWriteExecutionReport.runtime_write_executed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">files_committed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('files_committed') }}</span>
             <span class="font-mono">{{ runtimeWriteExecutionReport.files_committed?.length || 0 }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_writes_performed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_writes_performed') }}</span>
             <span class="font-mono">{{ runtimeWriteExecutionReport.runtime_writes_performed }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
             <span class="font-mono">{{ String(runtimeWriteExecutionReport.publish_executed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">migrations_run</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('migrations_run') }}</span>
             <span class="font-mono">{{ String(runtimeWriteExecutionReport.migrations_run) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">routes_registered</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('routes_registered') }}</span>
             <span class="font-mono">{{ String(runtimeWriteExecutionReport.routes_registered) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">module_marked_published</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('module_marked_published') }}</span>
             <span class="font-mono">{{ String(runtimeWriteExecutionReport.module_marked_published) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">rollback_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('rollback_executed') }}</span>
             <span class="font-mono">{{ String(runtimeWriteExecutionReport.rollback_executed) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_write_report_path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_write_report_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ runtimeWriteExecutionReport.runtime_write_report_path || '-' }}</span>
           </div>
         </div>
@@ -828,7 +828,7 @@
         <ITextDark class="font-medium" :text="$t('core::builder.post_write_smoke')" />
         <div class="grid gap-2 text-sm">
           <div v-for="field in smokeSummaryFields" :key="field.key" class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">{{ field.key }}</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel(field.key) }}</span>
             <span :class="field.breakable ? 'break-all text-right font-mono text-xs' : 'font-mono'">{{ field.value }}</span>
           </div>
         </div>
@@ -864,7 +864,7 @@
           <ITextDark class="font-medium" :text="$t('core::builder.file_results')" />
           <div v-for="file in runtimeWritePostWriteSmokeReport.files" :key="file.runtime_path" class="mt-2 rounded-md border border-neutral-200 p-3 text-xs dark:border-neutral-700">
             <div class="break-all font-mono">{{ file.runtime_path }}</div>
-            <div class="mt-1">exists={{ String(file.exists) }}, allowlisted={{ String(file.allowlisted) }}, hash_matches={{ String(file.hash_matches) }}, syntax_valid={{ String(file.syntax_valid) }}, json_valid={{ String(file.json_valid) }}</div>
+            <div class="mt-1">{{ reportFieldLabel('exists') }}={{ String(file.exists) }}, {{ reportFieldLabel('allowlisted') }}={{ String(file.allowlisted) }}, {{ reportFieldLabel('hash_matches') }}={{ String(file.hash_matches) }}, {{ reportFieldLabel('syntax_valid') }}={{ String(file.syntax_valid) }}, {{ reportFieldLabel('json_valid') }}={{ String(file.json_valid) }}</div>
           </div>
         </div>
 
@@ -890,9 +890,9 @@
             <span class="text-xs text-neutral-500 dark:text-neutral-400">{{ record.created_at }}</span>
           </div>
           <div class="mt-2 grid gap-1 text-xs">
-            <div>candidate_id: <span class="font-mono">{{ record.candidate_id || '-' }}</span></div>
-            <div>staging_root: <span class="break-all font-mono">{{ record.staging_root || '-' }}</span></div>
-            <div>rollback_manifest_path: <span class="break-all font-mono">{{ record.rollback_manifest_path || '-' }}</span></div>
+            <div>{{ reportFieldLabel('candidate_id') }}: <span class="font-mono">{{ record.candidate_id || '-' }}</span></div>
+            <div>{{ reportFieldLabel('staging_root') }}: <span class="break-all font-mono">{{ record.staging_root || '-' }}</span></div>
+            <div>{{ reportFieldLabel('rollback_manifest_path') }}: <span class="break-all font-mono">{{ record.rollback_manifest_path || '-' }}</span></div>
           </div>
         </div>
       </div>
@@ -902,9 +902,10 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { t, reportFieldLabel } = useBuilderLabels()
 
 const props = defineProps({
   records: {

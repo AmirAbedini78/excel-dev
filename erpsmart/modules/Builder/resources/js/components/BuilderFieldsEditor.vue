@@ -16,7 +16,7 @@
         <div class="mb-4 flex items-center justify-between gap-3">
           <div>
             <ITextDark class="font-medium" :text="field.label || field.name" />
-            <IText class="text-sm" :text="field.type" />
+            <IText class="text-sm" :text="tokenLabel('field_types', field.type)" />
           </div>
 
           <div class="flex gap-2">
@@ -39,7 +39,7 @@
           <IFormGroup :label="$t('core::builder.type')">
             <IFormSelect v-model="field.type" @change="changed">
               <option v-for="type in fieldTypes" :key="type" :value="type">
-                {{ type }}
+                {{ tokenLabel('field_types', type) }}
               </option>
             </IFormSelect>
           </IFormGroup>
@@ -119,7 +119,7 @@
               v-model:checked="field.visibility[key]"
               @change="changed"
             />
-            <IFormCheckboxLabel :text="$t('core::builder.visible_on', { mode: key })" />
+            <IFormCheckboxLabel :text="$t('core::builder.visible_on', { mode: tokenLabel('modes', key) })" />
           </IFormCheckboxField>
         </div>
       </div>
@@ -128,9 +128,9 @@
 </template>
 
 <script setup>
-import { useI18n } from 'vue-i18n'
+import { useBuilderLabels } from '../utils/builderLabels'
 
-const { t } = useI18n()
+const { t, tokenLabel } = useBuilderLabels()
 const props = defineProps({
   definition: { type: Object, required: true },
 })

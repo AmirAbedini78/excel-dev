@@ -256,7 +256,7 @@ async function createDraft() {
 
   try {
     const { data } = await createDefinition({
-      name: 'Custom Records Draft',
+      name: t('core::builder.default_draft_name'),
       definition_json: neutralDefinition(),
     })
 

@@ -7,36 +7,36 @@
     <ICardBody class="space-y-3">
       <IAlert variant="info">
         <IAlertBody>
-          Review only. Dry-run artifacts must not be copied into runtime paths. Publish is not available in this MVP.
+          {{ $t('core::builder.dry_run_review_only') }}
         </IAlertBody>
       </IAlert>
 
       <IAlert variant="info">
         <IAlertBody>
-          Dry-run only. Files are generated under storage/app/builder-publish-dry-runs for review. No runtime modules, migrations, tables, routes, or publish actions are performed.
+          {{ $t('core::builder.dry_run_only') }}
         </IAlertBody>
       </IAlert>
 
       <div v-if="report" class="space-y-4">
         <div class="grid gap-3 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">dry_run_root</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('dry_run_root') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ report.dry_run_root }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">manifest path</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('manifest_path') }}</span>
             <span class="break-all text-right font-mono text-xs">{{ manifestPath }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">artifacts count</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('artifacts_count') }}</span>
             <span class="font-mono">{{ report.dry_run_artifacts_written }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_writes_performed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_writes_performed') }}</span>
             <span class="font-mono">{{ report.runtime_writes_performed }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
             <span class="font-mono">{{ String(report.publish_executed) }}</span>
           </div>
         </div>
@@ -52,10 +52,10 @@
             <table class="min-w-full text-left text-xs">
               <thead class="bg-neutral-50 dark:bg-neutral-900">
                 <tr>
-                  <th class="px-3 py-2">type</th>
-                  <th class="px-3 py-2">future_runtime_path</th>
-                  <th class="px-3 py-2">dry_run_path</th>
-                  <th class="px-3 py-2">runtime_written</th>
+                  <th class="px-3 py-2">{{ reportFieldLabel('type') }}</th>
+                  <th class="px-3 py-2">{{ reportFieldLabel('future_runtime_path') }}</th>
+                  <th class="px-3 py-2">{{ reportFieldLabel('dry_run_path') }}</th>
+                  <th class="px-3 py-2">{{ reportFieldLabel('runtime_written') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -119,9 +119,10 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 
-const { t } = useI18n()
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { t, reportFieldLabel } = useBuilderLabels()
 
 const props = defineProps({
   report: Object,

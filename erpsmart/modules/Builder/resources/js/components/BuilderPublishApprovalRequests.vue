@@ -7,7 +7,7 @@
     <ICardBody class="space-y-3">
       <IAlert variant="info">
         <IAlertBody>
-          Approval does not publish. It only records human review state for a candidate snapshot.
+          {{ $t('core::builder.approval_only') }}
         </IAlertBody>
       </IAlert>
 
@@ -32,11 +32,11 @@
 
           <div class="grid gap-2 text-xs">
             <div class="flex justify-between gap-3">
-              <span class="text-neutral-500 dark:text-neutral-400">checksum</span>
+              <span class="text-neutral-500 dark:text-neutral-400">{{ $t('core::builder.checksum') }}</span>
               <span class="max-w-44 truncate font-mono">{{ request.definition_checksum || '-' }}</span>
             </div>
             <div class="flex justify-between gap-3">
-              <span class="text-neutral-500 dark:text-neutral-400">candidate_snapshot_path</span>
+              <span class="text-neutral-500 dark:text-neutral-400">{{ $t('core::builder.report_fields.candidate_snapshot_path') }}</span>
               <span class="max-w-44 truncate font-mono">{{ request.candidate_snapshot_path }}</span>
             </div>
           </div>

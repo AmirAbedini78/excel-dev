@@ -16,7 +16,7 @@
         <div class="mb-4 flex items-center justify-between gap-3">
           <div>
             <ITextDark class="font-medium" :text="relation.name || $t('core::builder.relations')" />
-            <IText class="text-sm" :text="relation.type" />
+            <IText class="text-sm" :text="tokenLabel('relation_types', relation.type)" />
           </div>
 
           <IButton basic icon="Trash" :text="$t('core::builder.remove')" @click="removeRelation(index)" />
@@ -30,7 +30,7 @@
           <IFormGroup :label="$t('core::builder.type')">
             <IFormSelect v-model="relation.type" @change="changed">
               <option v-for="type in relationTypes" :key="type" :value="type">
-                {{ type }}{{ futureTypes.includes(type) ? $t('core::builder.future_suffix') : '' }}
+                {{ tokenLabel('relation_types', type) }}{{ futureTypes.includes(type) ? $t('core::builder.future_suffix') : '' }}
               </option>
             </IFormSelect>
           </IFormGroup>
@@ -73,7 +73,7 @@
         <div class="mt-4 grid gap-3 md:grid-cols-4">
           <IFormCheckboxField v-for="key in booleanKeys" :key="key">
             <IFormCheckbox v-model:checked="relation[key]" @change="changed" />
-            <IFormCheckboxLabel :text="key" />
+            <IFormCheckboxLabel :text="tokenLabel('relation_flags', key)" />
           </IFormCheckboxField>
         </div>
       </div>
@@ -84,6 +84,10 @@
 </template>
 
 <script setup>
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { tokenLabel } = useBuilderLabels()
+
 const props = defineProps({
   definition: { type: Object, required: true },
 })

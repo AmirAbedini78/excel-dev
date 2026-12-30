@@ -30,7 +30,7 @@
               @change="changed(capability)"
             />
             <IFormCheckboxLabel>
-              {{ capability }}
+              {{ tokenLabel('capability_labels', capability) }}
               <span v-if="group.future" class="text-warning-600">
                 ({{ $t('core::builder.preview_warning_only') }})
               </span>
@@ -43,6 +43,10 @@
 </template>
 
 <script setup>
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { tokenLabel } = useBuilderLabels()
+
 const props = defineProps({
   definition: { type: Object, required: true },
 })

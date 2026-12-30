@@ -1,3 +1,5 @@
+import { translate } from '@/Core/i18n'
+
 import routes from './routes'
 
 if (window.Innoclapps) {
@@ -9,7 +11,7 @@ if (window.Innoclapps) {
       name: 'settings-software-customization',
       redirect: { name: 'builder-definitions-index' },
       meta: {
-        title: 'Software Customization',
+        title: translate('core::builder.studio'),
         superAdmin: true,
       },
     })

@@ -1,3 +1,5 @@
+import { translate } from '@/Core/i18n'
+
 import BuilderDefinitionsIndex from './views/BuilderDefinitionsIndex.vue'
 import BuilderDefinitionView from './views/BuilderDefinitionView.vue'
 
@@ -11,7 +13,7 @@ export default [
     name: 'builder-definitions-index',
     component: BuilderDefinitionsIndex,
     meta: {
-      title: 'Builder Studio',
+      title: translate('core::builder.studio'),
       superAdmin: true,
     },
   },
@@ -20,7 +22,7 @@ export default [
     name: 'builder-definition-view',
     component: BuilderDefinitionView,
     meta: {
-      title: 'Builder Definition',
+      title: translate('core::builder.definition'),
       superAdmin: true,
     },
   },

@@ -22,19 +22,19 @@
       <div v-if="report" class="space-y-4">
         <div class="grid gap-3 text-sm">
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">eligible_for_future_publish</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('eligible_for_future_publish') }}</span>
             <span class="font-mono">{{ String(report.eligible_for_future_publish) }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">status</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('status') }}</span>
             <span class="font-mono">{{ report.status }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">runtime_writes_performed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_writes_performed') }}</span>
             <span class="font-mono">{{ report.runtime_writes_performed }}</span>
           </div>
           <div class="flex justify-between gap-4">
-            <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+            <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
             <span class="font-mono">{{ String(report.publish_executed) }}</span>
           </div>
         </div>
@@ -104,9 +104,9 @@
 </template>
 
 <script setup>
-import { useI18n } from 'vue-i18n'
+import { useBuilderLabels } from '../utils/builderLabels'
 
-const { t } = useI18n()
+const { t, reportFieldLabel } = useBuilderLabels()
 
 defineProps({
   report: Object,

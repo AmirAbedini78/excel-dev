@@ -504,7 +504,7 @@ async function runReadinessAnalysis() {
   try {
     const { data } = await analyzePublishReadiness(definition.value.id)
     publishReadinessReport.value = data
-    Innoclapps.success('Publish readiness analysis completed. No runtime writes were performed.')
+    Innoclapps.success(t('core::builder.readiness_completed'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -519,7 +519,7 @@ async function runDryRunGeneration() {
   try {
     const { data } = await generatePublishDryRun(definition.value.id)
     publishDryRunReport.value = data
-    Innoclapps.success('Publish dry run generated under storage. No runtime writes were performed.')
+    Innoclapps.success(t('core::builder.dry_run_generated'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -536,7 +536,7 @@ async function runCandidateSnapshotCreation() {
     publishCandidateSnapshot.value = data
     publishReadinessReport.value = data.readiness || publishReadinessReport.value
     publishDryRunReport.value = data.dry_run || publishDryRunReport.value
-    Innoclapps.success('Publish candidate snapshot created under storage. No approval or publish was performed.')
+    Innoclapps.success(t('core::builder.candidate_created'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -588,7 +588,7 @@ async function requestApproval() {
     const { data } = await requestPublishApproval(definition.value.id)
     publishCandidateSnapshot.value = data.approval_request?.snapshot_json || publishCandidateSnapshot.value
     await loadApprovalRequests()
-    Innoclapps.success('Approval requested. No publish was performed.')
+    Innoclapps.success(t('core::builder.approval_requested'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -597,14 +597,14 @@ async function requestApproval() {
 }
 
 async function approveCandidate(request) {
-  const note = window.prompt('Decision note for approval') || ''
+  const note = window.prompt(t('core::builder.prompt_approval_note')) || ''
   approvalRequestLoading.value = true
   apiError.value = null
 
   try {
     await approvePublishApprovalRequest(request.id, note)
     await loadApprovalRequests()
-    Innoclapps.success('Candidate approved for review state only. No publish was performed.')
+    Innoclapps.success(t('core::builder.candidate_approved'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -613,14 +613,14 @@ async function approveCandidate(request) {
 }
 
 async function rejectCandidate(request) {
-  const note = window.prompt('Decision note for rejection') || ''
+  const note = window.prompt(t('core::builder.prompt_rejection_note')) || ''
   approvalRequestLoading.value = true
   apiError.value = null
 
   try {
     await rejectPublishApprovalRequest(request.id, note)
     await loadApprovalRequests()
-    Innoclapps.success('Candidate rejected. No publish was performed.')
+    Innoclapps.success(t('core::builder.candidate_rejected'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -629,14 +629,14 @@ async function rejectCandidate(request) {
 }
 
 async function revokeApproval(request) {
-  const note = window.prompt('Decision note for revocation') || ''
+  const note = window.prompt(t('core::builder.prompt_revocation_note')) || ''
   approvalRequestLoading.value = true
   apiError.value = null
 
   try {
     await revokePublishApprovalRequest(request.id, note)
     await loadApprovalRequests()
-    Innoclapps.success('Approval revoked. No publish was performed.')
+    Innoclapps.success(t('core::builder.approval_revoked'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -651,7 +651,7 @@ async function checkApprovedCandidatePreflight() {
   try {
     const { data } = await getApprovedCandidatePreflight(definition.value.id)
     approvedCandidatePreflight.value = data
-    Innoclapps.success('Approved candidate preflight completed. No publish was performed.')
+    Innoclapps.success(t('core::builder.preflight_completed'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -667,7 +667,7 @@ async function createExecutionRecord() {
     const { data } = await createPublishExecutionRecord(definition.value.id)
     publishExecutionReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Publish execution record prepared. No publish or runtime writes were performed.')
+    Innoclapps.success(t('core::builder.execution_prepared'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -687,7 +687,7 @@ async function validateStagedFiles(executionId) {
     const { data } = await validatePublishExecutionStagedFiles(executionId)
     stagedFileValidationReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Staged files validated under storage. No publish or runtime writes were performed.')
+    Innoclapps.success(t('core::builder.staged_validated'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -708,7 +708,7 @@ async function createRuntimeWritePlanArtifact(executionId) {
     runtimeWritePlanReport.value = data
     await loadPublishExecutions()
     await loadRuntimeWriteFinalConfirmations(executionId)
-    Innoclapps.success('Runtime write plan created under storage. No publish or runtime writes were performed.')
+    Innoclapps.success(t('core::builder.write_plan_created'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -724,7 +724,7 @@ async function requestFinalConfirmation(executionId) {
     const { data } = await requestRuntimeWriteFinalConfirmation(executionId)
     runtimeWriteFinalConfirmationReport.value = data
     await loadRuntimeWriteFinalConfirmations(executionId)
-    Innoclapps.success('Runtime write final confirmation requested. No runtime write or publish was performed.')
+    Innoclapps.success(t('core::builder.final_confirmation_requested'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -733,7 +733,7 @@ async function requestFinalConfirmation(executionId) {
 }
 
 async function grantFinalConfirmation(confirmation) {
-  const note = window.prompt('Decision note for final confirmation') || ''
+  const note = window.prompt(t('core::builder.prompt_final_confirmation_note')) || ''
   runtimeWriteFinalConfirmationLoading.value = true
   apiError.value = null
 
@@ -741,7 +741,7 @@ async function grantFinalConfirmation(confirmation) {
     const { data } = await grantRuntimeWriteFinalConfirmation(confirmation.id, note)
     runtimeWriteFinalConfirmationReport.value = data
     await loadRuntimeWriteFinalConfirmations(confirmation.builder_publish_execution_id)
-    Innoclapps.success('Final confirmation granted as control-plane state only. No runtime write or publish was performed.')
+    Innoclapps.success(t('core::builder.final_confirmation_granted'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -750,7 +750,7 @@ async function grantFinalConfirmation(confirmation) {
 }
 
 async function rejectFinalConfirmation(confirmation) {
-  const note = window.prompt('Decision note for final confirmation rejection') || ''
+  const note = window.prompt(t('core::builder.prompt_final_confirmation_rejection_note')) || ''
   runtimeWriteFinalConfirmationLoading.value = true
   apiError.value = null
 
@@ -758,7 +758,7 @@ async function rejectFinalConfirmation(confirmation) {
     const { data } = await rejectRuntimeWriteFinalConfirmation(confirmation.id, note)
     runtimeWriteFinalConfirmationReport.value = data
     await loadRuntimeWriteFinalConfirmations(confirmation.builder_publish_execution_id)
-    Innoclapps.success('Final confirmation rejected. No runtime write or publish was performed.')
+    Innoclapps.success(t('core::builder.final_confirmation_rejected'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -767,7 +767,7 @@ async function rejectFinalConfirmation(confirmation) {
 }
 
 async function revokeFinalConfirmation(confirmation) {
-  const note = window.prompt('Decision note for final confirmation revocation') || ''
+  const note = window.prompt(t('core::builder.prompt_final_confirmation_revocation_note')) || ''
   runtimeWriteFinalConfirmationLoading.value = true
   apiError.value = null
 
@@ -775,7 +775,7 @@ async function revokeFinalConfirmation(confirmation) {
     const { data } = await revokeRuntimeWriteFinalConfirmation(confirmation.id, note)
     runtimeWriteFinalConfirmationReport.value = data
     await loadRuntimeWriteFinalConfirmations(confirmation.builder_publish_execution_id)
-    Innoclapps.success('Final confirmation revoked. No runtime write or publish was performed.')
+    Innoclapps.success(t('core::builder.final_confirmation_revoked'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -795,7 +795,7 @@ async function runRuntimeWritePreflight(executionId) {
     const { data } = await runRuntimeWriteExecutionPreflight(executionId)
     runtimeWriteExecutionPreflightReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Runtime write preflight completed. No runtime write, copy, or publish was performed.')
+    Innoclapps.success(t('core::builder.write_preflight_completed'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -815,7 +815,7 @@ async function prepareRuntimeWriteBackupArtifact(executionId) {
     const { data } = await prepareRuntimeWriteBackups(executionId)
     runtimeWriteBackupsReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Runtime write backups prepared under storage. No runtime write, copy, or publish was performed.')
+    Innoclapps.success(t('core::builder.backups_prepared'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -835,7 +835,7 @@ async function checkPostBackupReadiness(executionId) {
     const { data } = await runPostBackupRuntimeWriteReadiness(executionId)
     postBackupReadinessReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Post-backup runtime write readiness checked. No runtime write, copy, or publish was performed.')
+    Innoclapps.success(t('core::builder.post_backup_checked'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -856,7 +856,7 @@ async function checkRuntimeWriteKillSwitchGuardReport(executionId) {
     runtimeWriteKillSwitchGuardReport.value = data
     await loadPublishExecutions()
     await loadRuntimeWriteOperatorAcknowledgements(executionId)
-    Innoclapps.success('Runtime write kill-switch guard checked. No runtime write, copy, or publish was performed.')
+    Innoclapps.success(t('core::builder.kill_switch_checked'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -876,7 +876,7 @@ async function requestOperatorAcknowledgement(executionId) {
     const { data } = await requestRuntimeWriteOperatorAcknowledgement(executionId)
     runtimeWriteOperatorAcknowledgementReport.value = data
     await loadRuntimeWriteOperatorAcknowledgements(executionId)
-    Innoclapps.success('Operator runbook acknowledgement requested. No runtime write, copy, or publish was performed.')
+    Innoclapps.success(t('core::builder.runbook_requested'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -885,7 +885,7 @@ async function requestOperatorAcknowledgement(executionId) {
 }
 
 async function acknowledgeOperatorRunbook(acknowledgement) {
-  const note = window.prompt('Operator acknowledgement note') || ''
+  const note = window.prompt(t('core::builder.prompt_operator_ack_note')) || ''
   runtimeWriteOperatorAcknowledgementLoading.value = true
   apiError.value = null
 
@@ -894,7 +894,7 @@ async function acknowledgeOperatorRunbook(acknowledgement) {
     runtimeWriteOperatorAcknowledgementReport.value = data
     await loadRuntimeWriteOperatorAcknowledgements(acknowledgement.builder_publish_execution_id)
     await loadPublishExecutions()
-    Innoclapps.success('Operator runbook acknowledged. Runtime write remains gated by kill-switch, typed confirmation, and execution checks.')
+    Innoclapps.success(t('core::builder.runbook_acknowledged'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -908,7 +908,7 @@ async function executeRuntimeWriteFromUi(execution) {
   }
 
   const confirmed = window.confirm(
-    'Runtime write copies staged generated files into allowlisted runtime paths. It does not publish, run migrations, register routes, mark the module published, or execute rollback.'
+    t('core::builder.runtime_write_confirm')
   )
 
   if (!confirmed) {
@@ -916,10 +916,10 @@ async function executeRuntimeWriteFromUi(execution) {
   }
 
   const expected = String(execution.uuid || execution.id)
-  const typed = window.prompt(`Type ${expected} to execute runtime write`) || ''
+  const typed = window.prompt(t('core::builder.runtime_write_type_confirm', { expected })) || ''
 
   if (typed !== expected) {
-    Innoclapps.error('Runtime write confirmation did not match. No action was performed.')
+    Innoclapps.error(t('core::builder.runtime_write_mismatch'))
     return
   }
 
@@ -930,7 +930,7 @@ async function executeRuntimeWriteFromUi(execution) {
     const { data } = await executeRuntimeWrite(execution.id)
     runtimeWriteExecutionReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Runtime write execution finished. Publish, migrations, routes, and rollback were not executed.')
+    Innoclapps.success(t('core::builder.runtime_write_finished'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -950,7 +950,7 @@ async function runRuntimeWritePostWriteSmokeFromUi(executionId) {
     const { data } = await runRuntimeWritePostWriteSmoke(executionId)
     runtimeWritePostWriteSmokeReport.value = data
     await loadPublishExecutions()
-    Innoclapps.success('Post-write smoke finished. Runtime files were verified without publish, migrations, route registration, mark-published, rollback, or runtime file modification.')
+    Innoclapps.success(t('core::builder.post_write_smoke_finished'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -959,7 +959,7 @@ async function runRuntimeWritePostWriteSmokeFromUi(executionId) {
 }
 
 async function revokeOperatorAcknowledgement(acknowledgement) {
-  const note = window.prompt('Operator acknowledgement revocation note') || ''
+  const note = window.prompt(t('core::builder.prompt_operator_ack_revocation_note')) || ''
   runtimeWriteOperatorAcknowledgementLoading.value = true
   apiError.value = null
 
@@ -967,7 +967,7 @@ async function revokeOperatorAcknowledgement(acknowledgement) {
     const { data } = await revokeRuntimeWriteOperatorAcknowledgement(acknowledgement.id, note)
     runtimeWriteOperatorAcknowledgementReport.value = data
     await loadRuntimeWriteOperatorAcknowledgements(acknowledgement.builder_publish_execution_id)
-    Innoclapps.success('Operator runbook acknowledgement revoked. No runtime write, copy, or publish was performed.')
+    Innoclapps.success(t('core::builder.runbook_revoked'))
   } catch (error) {
     apiError.value = errorMessage(error)
   } finally {
@@ -1137,7 +1137,7 @@ function normalizeFormLayout(formLayout) {
 
   formLayout.sections.forEach((section, index) => {
     section.id ||= `section_${index + 1}`
-    section.label ||= `Section ${index + 1}`
+    section.label ||= t('core::builder.section_n', { n: index + 1 })
     section.description ||= ''
     section.order ||= index + 1
     section.modes ||= ['create', 'update', 'detail']
@@ -1156,7 +1156,7 @@ function normalizeFormLayout(formLayout) {
 
   formLayout.stepper.steps.forEach((step, index) => {
     step.id ||= `step_${index + 1}`
-    step.label ||= `Step ${index + 1}`
+    step.label ||= t('core::builder.step_n', { n: index + 1 })
     step.sectionIds ||= []
     step.order ||= index + 1
   })
@@ -1177,7 +1177,7 @@ function normalizeAutomation(automation) {
 
   automation.workflows.forEach((workflow, workflowIndex) => {
     workflow.id ||= `workflow_${workflowIndex + 1}`
-    workflow.name ||= `Workflow ${workflowIndex + 1}`
+    workflow.name ||= t('core::builder.workflow_n', { n: workflowIndex + 1 })
     workflow.description ||= ''
     workflow.enabled = Boolean(workflow.enabled ?? true)
     workflow.trigger ||= {}
@@ -1200,7 +1200,7 @@ function normalizeAutomation(automation) {
       action.id ||= `action_${actionIndex + 1}`
       action.type ||= 'create_task'
       action.enabled = Boolean(action.enabled ?? true)
-      action.label ||= `Action ${actionIndex + 1}`
+      action.label ||= t('core::builder.action_n', { n: actionIndex + 1 })
       action.order ||= actionIndex + 1
       action.config ||= {}
       action.config.taskTitle ??= ''

@@ -128,19 +128,19 @@
         <div v-if="publishReadinessReport" class="space-y-3">
           <div class="grid gap-3 text-sm">
             <div class="flex justify-between gap-4">
-              <span class="text-neutral-500 dark:text-neutral-400">writes_performed</span>
+              <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('writes_performed') }}</span>
               <span class="font-mono">{{ publishReadinessReport.writes_performed }}</span>
             </div>
             <div class="flex justify-between gap-4">
-              <span class="text-neutral-500 dark:text-neutral-400">publish_executed</span>
+              <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('publish_executed') }}</span>
               <span class="font-mono">{{ String(publishReadinessReport.publish_executed) }}</span>
             </div>
             <div class="flex justify-between gap-4">
-              <span class="text-neutral-500 dark:text-neutral-400">runtime_module_effect</span>
+              <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('runtime_module_effect') }}</span>
               <span class="font-mono">{{ publishReadinessReport.runtime_module_effect }}</span>
             </div>
             <div class="flex justify-between gap-4">
-              <span class="text-neutral-500 dark:text-neutral-400">diagnostic_artifact_path</span>
+              <span class="text-neutral-500 dark:text-neutral-400">{{ reportFieldLabel('diagnostic_artifact_path') }}</span>
               <span class="break-all text-right font-mono text-xs">{{ publishReadinessReport.diagnostic_artifact_path || '-' }}</span>
             </div>
           </div>
@@ -286,7 +286,8 @@
 
 <script setup>
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+
+import { useBuilderLabels } from '../utils/builderLabels'
 
 import BuilderApprovedCandidatePreflight from './BuilderApprovedCandidatePreflight.vue'
 import BuilderPublishApprovalRequests from './BuilderPublishApprovalRequests.vue'
@@ -295,7 +296,7 @@ import BuilderPublishDryRunReview from './BuilderPublishDryRunReview.vue'
 import BuilderPublishExecutionRecords from './BuilderPublishExecutionRecords.vue'
 import BuilderStatusBadge from './BuilderStatusBadge.vue'
 
-const { t } = useI18n()
+const { t, reportFieldLabel } = useBuilderLabels()
 
 const props = defineProps({
   saving: Boolean,

@@ -70,9 +70,9 @@
 
         <IFormGroup :label="$t('core::builder.global_search_action')">
           <IFormSelect v-model="definition.resource.globalSearchAction" @change="emitChanged">
-            <option value="float">float</option>
-            <option value="navigate">navigate</option>
-            <option value="none">none</option>
+            <option value="float">{{ tokenLabel('search_actions', 'float') }}</option>
+            <option value="navigate">{{ tokenLabel('search_actions', 'navigate') }}</option>
+            <option value="none">{{ tokenLabel('search_actions', 'none') }}</option>
           </IFormSelect>
         </IFormGroup>
       </div>
@@ -92,6 +92,10 @@
 
 <script setup>
 import { reactive } from 'vue'
+
+import { useBuilderLabels } from '../utils/builderLabels'
+
+const { tokenLabel } = useBuilderLabels()
 
 const props = defineProps({
   definition: { type: Object, required: true },
