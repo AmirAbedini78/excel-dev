@@ -15,6 +15,8 @@ const fields = [
   { key: 'name', label: 'نام' },
   { key: 'account_kind', label: 'نوع' },
   { key: 'bank_name', label: 'بانک' },
+  { key: 'account_no', label: 'شماره حساب' },
+  { key: 'iban', label: 'شبا' },
   { key: 'opening_balance', label: 'مانده افتتاحیه' },
   { key: 'active', label: 'فعال' }
 ]

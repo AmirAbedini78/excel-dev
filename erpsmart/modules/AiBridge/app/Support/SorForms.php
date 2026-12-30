@@ -26,6 +26,7 @@ class SorForms
         'acc_projects' => ['master', 'projects'],
         'acc_warehouses' => ['master', 'warehouses'],
         'acc_accounts' => ['master', 'accounts'],
+        'acc_cash_accounts' => ['treasury', 'cash_accounts'],
         'acc_fiscal_years' => ['master', 'fiscal_years'],
         'acc_company_profiles' => ['profile', 'company_profile'],
         'acc_sales_docs' => ['draft', 'sales'],
@@ -108,6 +109,7 @@ class SorForms
         $spec = match ($family) {
             'master' => \MasterDataDomain::formSpec($entity)['fields'],
             'profile' => self::profileSpec(),
+            'treasury' => $entity === 'cash_accounts' ? \TreasuryCashDomain::formSpec() : [],
             'draft' => self::draftSpec($entity),
             'workbench' => self::workbenchSpec($entity),
             'legacy_field' => \WorkbenchDomain::legacyFieldSpec(),
@@ -118,7 +120,7 @@ class SorForms
             ] + self::domainSpec(\EnterpriseDomain::spec($entity)['fields'], true),
             default => [],
         };
-        if (in_array($family, ['master', 'legacy_field'], true)) {
+        if (in_array($family, ['master', 'legacy_field', 'treasury'], true)) {
             foreach ($spec as $name => $def) {
                 if ($def[0] === 'choice') {
                     $spec[$name][2]['preselect'] = true;

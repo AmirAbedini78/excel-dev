@@ -2,7 +2,7 @@
   <SorResourceIndex
     resource-name="cash-accounts"
     empty-title="حساب‌های خزانه"
-    empty-description="برای این شرکت رکوردی در هسته اکسل‌دو نیست. ایجاد و ویرایش از این صفحه انجام نمی‌شود."
+    empty-description="برای این شرکت حساب خزانه ثبت نشده است. ایجاد حساب با مجوز مدیریت خزانه انجام می‌شود."
   />
 </template>
 

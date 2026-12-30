@@ -53,6 +53,8 @@ class CashAccount extends SorReadResource implements AcceptsCustomFields, Tablea
                 ->tapIndexColumn(fn (Column $column) => $column->width('280px')->minWidth('180px')->primary()->route('/cash-accounts/{id}')),
             Text::make('account_kind', __('treasury::treasury.fields.account_kind')),
             Text::make('bank_name', __('treasury::treasury.fields.bank_name')),
+            Text::make('account_no', __('treasury::treasury.fields.account_no')),
+            Text::make('iban', __('treasury::treasury.fields.iban')),
             Numeric::make('opening_balance', __('treasury::treasury.fields.opening_balance')),
             Boolean::make('active', __('treasury::treasury.fields.active')),
             CreatedAt::make()->hidden(),

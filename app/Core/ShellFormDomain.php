@@ -21,7 +21,7 @@ final class ShellFormDomain
     public static function module(string $family, string $entity): string
     {
         return match ($family) {
-            'master', 'profile' => 'finance',
+            'master', 'profile', 'treasury' => 'finance',
             'draft' => self::DRAFT_MODULES[$entity] ?? throw new RuntimeException('shell_draft_not_allowed'),
             'workbench', 'legacy_field' => 'core_workbench',
             'suite' => ErpSuiteDomain::spec($entity)['module'],
@@ -35,6 +35,7 @@ final class ShellFormDomain
         return match ($family) {
             'master' => $verb === 'delete' && !empty(MasterDataDomain::formEntities()[$entity]['no_archive']) ? null : 'accounting.master.manage',
             'profile' => $verb === 'delete' ? null : 'accounting.master.manage',
+            'treasury' => $verb === 'create' && $entity === 'cash_accounts' ? 'accounting.treasury.manage' : null,
             'draft' => $verb === 'create' ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null) : null,
             'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
             'legacy_field' => 'custom_fields.manage',
@@ -55,6 +56,7 @@ final class ShellFormDomain
         return match ($family) {
             'master' => MasterDataDomain::saveForm($entity, $wid, $cid, $uid, $input, $id, $key, $custom, $registered),
             'profile' => self::saveProfile($wid, $cid, $uid, $input, $id, $key),
+            'treasury' => self::saveTreasury($entity, $wid, $cid, $uid, $input, $id, $key),
             'draft' => ShellDraftDomain::create($entity, $wid, $cid, $uid, $input, $key),
             'workbench' => WorkbenchDomain::save($entity, $wid, $cid, $uid, $input, $id, $key, $extra),
             'legacy_field' => WorkbenchDomain::saveLegacyField($wid, $cid, $uid, $input, $id, $key),
@@ -88,6 +90,7 @@ final class ShellFormDomain
         [$module, $permission] = match ($action) {
             'sales.invoice_draft' => ['finance', 'accounting.sales.manage'],
             'treasury.cash_gl' => ['finance', 'accounting.settings.manage'],
+            'treasury.cash_gl_company' => ['finance', 'accounting.settings.manage'],
             'treasury.ar_map' => ['finance', 'accounting.settings.manage'],
             'treasury.ap_map' => ['finance', 'accounting.settings.manage'],
             'crm.complete', 'crm.move' => ['crm', 'crm.manage'],
@@ -109,6 +112,9 @@ final class ShellFormDomain
                 return ShellPostingDomain::draftInvoiceFromDelivery($wid, $cid, $uid, $id);
             case 'treasury.cash_gl':
                 ArSettlementDomain::setCashAccountGl($wid, $cid, $uid, $id, ShellFormSupport::ref('acc_accounts', $input['gl_account_id'] ?? 0, $wid, $cid, true, 'حساب معین'));
+                break;
+            case 'treasury.cash_gl_company':
+                ArSettlementDomain::setCashGlMap($wid, $cid, $uid, ShellFormSupport::ref('acc_accounts', $input['cash_gl_account_id'] ?? 0, $wid, $cid, true, 'حساب نقد/بانک دفتر کل'));
                 break;
             case 'treasury.ar_map':
                 ShellFormSupport::ref('acc_accounts', $id, $wid, $cid, true, 'حساب');
@@ -200,6 +206,15 @@ final class ShellFormDomain
             $title = ModuleRegistry::definitions()[$module]['title'] ?? $module;
             throw new RuntimeException('ماژول «'.$title.'» در این فضای کاری غیرفعال است.');
         }
+    }
+
+    private static function saveTreasury(string $entity, int $wid, int $cid, int $uid, array $input, ?int $id, string $key): int
+    {
+        if ($entity !== 'cash_accounts' || $id !== null) {
+            throw new RuntimeException('permission_denied');
+        }
+
+        return ShellFormSupport::once($wid, $cid, $uid, 'treasury.cash_accounts', $key, $input, static fn () => TreasuryCashDomain::create($wid, $cid, $uid, $input));
     }
 
     private static function saveProfile(int $wid, int $cid, int $uid, array $input, ?int $id, string $key): int

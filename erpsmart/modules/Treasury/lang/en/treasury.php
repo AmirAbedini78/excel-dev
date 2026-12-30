@@ -6,11 +6,13 @@ return [
     'cashtransaction' => ['plural' => 'گردش خزانه', 'singular' => 'گردش خزانه'],
     'fields' => [
         'account_kind' => 'نوع',
+        'account_no' => 'شماره حساب',
         'active' => 'فعال',
         'amount' => 'مبلغ',
         'bank_name' => 'بانک',
         'check_no' => 'شماره چک',
         'code' => 'کد',
+        'iban' => 'شبا',
         'direction' => 'جهت',
         'due_date' => 'سررسید',
         'method' => 'روش',

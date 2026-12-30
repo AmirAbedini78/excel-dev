@@ -1104,8 +1104,8 @@ final class AccountingIndustrialModule
 
     private static function saveCash(): void
     {
-        Tenant::requirePermission('accounting.treasury.manage');$name=trim((string)($_POST['name']??''));if($name==='')throw new RuntimeException('عنوان بانک/صندوق الزامی است.');
-        pdo()->prepare("INSERT INTO acc_cash_accounts (workspace_id,company_id,account_kind,code,name,bank_name,account_no,iban,opening_balance,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,NOW(),NOW())")->execute([Tenant::id(),AccountingRepository::companyId(),trim((string)($_POST['account_kind']??'bank')),trim((string)($_POST['code']??'')),$name,trim((string)($_POST['bank_name']??'')),trim((string)($_POST['account_no']??'')),trim((string)($_POST['iban']??'')),(float)($_POST['opening_balance']??0)]);self::audit('acc.cash.create','acc_cash_accounts',(int)pdo()->lastInsertId(),'ایجاد بانک/صندوق');self::back('treasury');
+        TreasuryCashDomain::create(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], $_POST);
+        self::back('treasury');
     }
 
     private static function saveCheck(): void

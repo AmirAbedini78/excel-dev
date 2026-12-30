@@ -45,6 +45,7 @@ require_once APP_ROOT . '/app/Core/SalesDomain.php';
 require_once APP_ROOT . '/app/Core/OrderToCashDomain.php';
 require_once APP_ROOT . '/app/Core/AccountingPostingDomain.php';
 require_once APP_ROOT . '/app/Core/ArSettlementDomain.php';
+require_once APP_ROOT . '/app/Core/TreasuryCashDomain.php';
 require_once APP_ROOT . '/app/Core/ApPostingDomain.php';
 require_once APP_ROOT . '/app/Core/ApSettlementDomain.php';
 require_once APP_ROOT . '/app/Core/VoucherDomain.php';

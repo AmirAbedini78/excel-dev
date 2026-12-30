@@ -809,6 +809,7 @@ abstract class SorReadResource extends Resource implements Exportable
                 'notes' => ['text', 'توضیحات', ['max' => 500]],
             ]);
             $actions[] = $A::domain('sor-cash-gl', 'نگاشت به حساب دفتر کل', 'treasury.cash_gl', 'accounting.settings.manage', 'finance')->with(['gl_account_id' => $gl]);
+            $actions[] = $A::domain('sor-cash-gl-company', 'نگاشت پیش‌فرض صندوق شرکت', 'treasury.cash_gl_company', 'accounting.settings.manage', 'finance')->with(['cash_gl_account_id' => ['ref', 'حساب نقد/بانک دفتر کل', ['table' => 'acc_accounts', 'required' => true, 'filter' => "active=1 AND allow_posting=1 AND account_type='asset'"]]])->confirmed('این نگاشت فقط fallback شرکت است. نگاشت هر حساب خزانه اولویت دارد.');
         } elseif ($table === 'acc_accounts' && $record && $record->getAttribute('active') && $ready && ShellCompanyScope::rootCan('accounting.settings.manage')) {
             $acc = fn (string $label, bool $required, ?string $accType = null) => ['ref', $label, ['table' => 'acc_accounts', 'required' => $required, 'filter' => "active=1 AND allow_posting=1 AND account_type='".($accType ?? $record->getAttribute('account_type'))."'"]];
             if (in_array($record->getAttribute('account_type'), ['income', 'revenue'], true)) {
