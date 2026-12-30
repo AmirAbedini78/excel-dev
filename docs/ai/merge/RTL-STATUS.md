@@ -31,6 +31,9 @@ Committed `.env.example` keeps these commented. An earlier pass set `FORCE_RTL=f
 | Bulk-action overlay used LTR `offsetLeft` and collapsed to 49px in RTL | `/contacts` ResourceTable | `ResourceTableActions.vue` measures with `getBoundingClientRect` under `html` direction; overlay width became 251px |
 | Document PDF ignored locale direction, so Persian sat on the left in visual reverse | `/d/{uuid}/pdf` | `pdf.blade.php` sets `html[dir]`, `body { direction: rtl; text-align: right }` when `app_is_rtl($document->locale)` |
 | Laravel HTML 404 used vendor `lang="en"` without `dir` | `/d/not-a-real-document-uuid/pdf` | App override `resources/views/errors/minimal.blade.php` sets `lang`, `dir` and `class=rtl`, and mirrors `.border-r` / `.ml-4` |
+| Laravel 404 title and message stayed English | `/d/not-a-real-document-uuid/pdf` | App override `resources/views/errors/404.blade.php` uses `صفحه پیدا نشد` when locale is `fa_IR` |
+| Builder studio chrome stayed English | `/builder/definitions` | Vue strings use `core::builder.*`; `modules/Core/lang/{en,fa_IR}/builder.php` |
+| Dashboard card handles had no keyboard reorder | `/dashboard` | `DashboardsIndex.vue` moves cards with Arrow/Home/End on the handle and reuses pointer persist |
 
 Existing `rtl.css` already mirrors dashboard handle `.left-3` / `.sm:left-1` to the right. This shell has drag handles and no card resize handles.
 
@@ -46,7 +49,7 @@ Desktop viewport 1440×900. Mobile viewport 390×844. Device metrics were cleare
 
 - Desktop 1440: `dir=rtl`; 35 cards; first card مستأجران بر اساس روز; 35 drag handles with aria جابجایی مستأجران بر اساس روز; handle on the right (`handleRight` 1179, `cardRight` 1184); overflow 0; card titles and controls Persian (۷ روز گذشته، ایجاد فعالیت، داده‌ای در جدول موجود نیست).
 - Resize: `DashboardsIndex.vue` only exposes pointer drag handles (`data-sortable-handle="insights"`). There is no resize handle, `resize` class, or persistence of card size. Browser count of resize handles was 0. This is the current dashboard feature set, not a defect.
-- Keyboard reorder: handles have `tabIndex` 0 and can receive focus. `DashboardsIndex.vue` has no `keydown` / keyboard handlers. ArrowDown and Space did not change card order. Spec §5 asks for keyboard coverage; this shell does not implement keyboard reorder.
+- Keyboard reorder: card handles are native buttons and receive focus. ArrowDown on جابجایی مستأجران بر اساس روز swapped the first two cards to آمار بسته then مستأجران بر اساس روز. Reload kept that order. The original order was restored afterwards and reload confirmed مستأجران بر اساس روز first. Pointer drag of the first handle onto the second card also swapped the cards, and reload kept آمار بسته first; original order was restored afterwards. Home/End and RTL-aware Left/Right are wired on the same handle.
 - Mobile 390: 35 handles, 0 resize; handle stays on the right (`handleRight` 369, `cardRight` 374); overflow 0.
 
 ### Native ResourceTable lists
@@ -78,7 +81,7 @@ CRM `/contacts` after temporary `rtlfx1@example.test` / `rtlfx2@example.test` ro
 
 ### Builder
 
-- `/builder/definitions` and `/builder/definitions/1`: `dir=rtl`, `lang=fa-IR`, overflow 0. Studio chrome remains English (`Create draft`, `Save`, `Fields`).
+- `/builder/definitions`: `dir=rtl`, `lang=fa-IR`, title استودیو سازنده, button ایجاد پیش‌نویس, empty state هنوز تعریف سازنده‌ای نیست. `/builder/definitions/4`: بازگشت، ذخیره، اعتبارسنجی، پیش‌نمایش، هویت ماژول، فیلدها. Capability keys such as `tableable` / `hasDetailView`, field types, visibility tokens `نمایان در index`, and several publish-gate banners remain English. Publish was not used. Draft id 4 was deleted afterwards (`tbl_builder_definitions=0`).
 - `BuilderFieldsEditor.vue` has Add / Duplicate / Remove and no drag, `draggable`, or `vuedraggable`. Grep of `modules/Builder` found no drag library. Field drag is absent in this Builder MVP.
 - Form layout reorder uses Up / Down in `BuilderFormLayoutEditor.vue`. Temporary draft id 1: enabled form layout, added `section_1`, assigned `title` then `field_3`, moved `field_3` up so saved order was `field_3:1`, `title:2`. Reload kept that order. `html[dir]=rtl`; Section Navigation stayed on the right. Overflow 0.
 - Draft was saved, then deleted. Definitions count returned to 0. Publish, runtime write, and execute were not used.
@@ -94,14 +97,14 @@ CRM `/contacts` after temporary `rtlfx1@example.test` / `rtlfx2@example.test` ro
 
 - `/install` without reinstalling: HTTP 200; `<html lang="fa-IR" dir="rtl" class="rtl">`. Title remains `Concord CRM - Installation`. Requirements 01 on the right, Finish 05 on the left. Overflow 0.
 - Authenticated SPA unknown path `/this-route-does-not-exist-rtl`: `dir=rtl`, `lang=fa-IR`, Persian اوه! / صفحه پیدا نشد / رفتن به داشبورد; overflow 0.
-- Laravel HTML 404 `/d/not-a-real-document-uuid/pdf`: HTTP 404; `<html lang="fa-IR" dir="rtl" class="rtl">`; body text `404 NOT FOUND` (direction checked; copy remains English).
+- Laravel HTML 404 `/d/not-a-real-document-uuid/pdf`: HTTP 404; `<html lang="fa-IR" dir="rtl" class="rtl">`; title and body `صفحه پیدا نشد`.
 
 ### Detail, forms, sidebar, pickers
 
 - `/parties/1`: کد `C-100` `dir=auto`; overflow 0.
 - Create party slideover: code / national_id / economic_code / registration_no `dir=auto`.
 - Sidebar groups Persian (میزکار، اطلاعات پایه، حسابداری، …). Settings: تنظیمات عمومی، عمومی، فیلدها، ماژول‌ها. Profile menu: نمایه / خروج. Notifications: در حال حاضر اعلانی ندارید.
-- Intentionally untranslated chrome: product names `ErpSmart`, `Admin`, `Saas`; currency `USD`; shortcut hint `Ctrl K`; format token `E.164`; seed/document codes such as `C-100`, `INV-1`. Builder Studio labels remain English.
+- Intentionally untranslated chrome: product names `ErpSmart`, `Admin`, `Saas`; currency `USD`; shortcut hint `Ctrl K`; format token `E.164`; seed/document codes such as `C-100`, `INV-1`. Builder capability keys, field-type tokens and some visibility-mode tokens remain English schema names.
 
 ### LTR locale
 
@@ -120,10 +123,9 @@ Firefox is not installed locally (`where firefox` found nothing; `C:\Program Fil
 
 - Spec §5 full matrix is not claimed.
 - Firefox RTL was not checked because Firefox is not installed.
-- Dashboard keyboard reorder is not implemented (`DashboardsIndex.vue` is pointer-only).
 - Card resize handles are absent in this dashboard shell; no resize persistence to test.
-- Builder field drag is absent; form layout uses Up / Down only. Builder chrome is still English.
+- Builder field drag is absent; form layout uses Up / Down only.
+- Builder capability keys, field types, visibility tokens such as `نمایان در index`, and several publish-gate banners still render in English.
 - Native SoR lists have no bulk row selection because actions are `onlyOnDetail`.
 - A populated manufacturing table was not created; empty headers now render.
-- Laravel 404 copy remains English even though `dir=rtl`.
 - Staging visual sign-off remains outside this local smoke.

@@ -49,7 +49,7 @@ ErpSmart ستون سفارشی را این‌طور اضافه می‌کند:
 | Accounting (افزوده) | `/employees`, `/payroll-runs`, `/payroll-lines`, `/fixed-assets`, `/asset-events`, `/period-closes`, `/tax-submissions` | `AccountingExtendedSchema`؛ payload مالیاتی و شناسه/شبای کارمند پنهان | بسته |
 | Accounting reports | `/costing-reports`, `/bi-reports` | `CostingAccountingDomain`، `BusinessIntelligenceDomain` | بسته |
 | Production | `/manufacturing`, `/acc-boms`, `/acc-bom-lines`, `/acc-production-orders`, `/production-boms`, `/production-bom-lines`, `/production-plans`, `/mf-production-orders`, `/mf-order-bom-snapshots`, `/mf-material-issues`, `/mf-material-issue-lines`, `/mf-fg-receipts`, `/mf-qc-events`, `/mf-scrap-events`, `/mf-work-ops` | جداول `acc_*` صنعتی و `erp_production_*`/`erp_mf_*`؛ `ProductionDomain`، `ManufacturingExecutionDomain`، `IndustrialAccountingDomain` | ایجاد BOM، برنامه و دستور ساخت manufacturing؛ تأیید BOM، تأیید/آزادسازی/صدور مواد/کیفیت/ضایعات/عملیات کارگاهی/رسید محصول/بستن دستور فقط پس از پیشنهاد تأییدشده. ایجاد BOM صنعتی و دستور تولید صنعتی از `IndustrialAccountingDomain` است و روی جداول ساخت زنده نوشته نمی‌شود |
-| Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده، محموله، هزینه و نقطه عطف؛ هزینه نرخ تبدیل را از کاربر می‌گیرد و دفتر ارز/گمرک را ثبت نمی‌کند |
+| Trade | `/trading`, `/trade-cases`, `/trade-shipments`, `/trade-costs`, `/trade-milestones` | `TradeDomain` و جداول `acc_trade_*` | ایجاد پرونده، محموله، هزینه و نقطه عطف؛ به‌روزرسانی ترخیص از جزئیات پرونده؛ هزینه نرخ تبدیل را از کاربر می‌گیرد و دفتر ارز/گمرک را ثبت نمی‌کند |
 | Workflow | `/workflow-studio`, `/workflow-definitions`, `/workflow-steps`, `/workflow-cases`, `/workflow-events` | `WorkflowDomain` | تعریف، مرحله، فعال‌سازی، پرونده و تصمیم؛ چرخه جدا از پیشنهاد و انتشار Builder |
 | PartyCrm | `/crm-opportunities`, `/crm-party-contacts`, `/crm-activities` | `crm_*` excel-dev؛ فیلد سفارشی خاموش | ایجاد و اقدام‌های `CrmDomain` |
 | Purchasing (افزوده) | `/p2p-match`, `/vendor-bill-lines` | `PurchaseMatchingDomain::orders/preview/bills/readPolicy` | سیاست تطبیق از `setCompanyPolicy` ذخیره می‌شود و دفتر/موجودی/صندوق را جابه‌جا نمی‌کند؛ رد، اصلاح، تأیید سفارش، ارسال و تطبیق فقط پس از پیشنهاد تأییدشده اجرا می‌شود. ثبت مالی فاکتور تطبیق‌شده روی `/purchase-docs` با مسیر AP موجود است |
@@ -98,7 +98,7 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 | mf-production-orders | create; approve, release, issue, QC, scrap, work-op, FG receipt and close only via approved proposal | `ManufacturingExecutionDomain` |
 | acc-boms | create | `IndustrialAccountingDomain::saveBom` |
 | acc-production-orders | create | `IndustrialAccountingDomain::saveProductionOrder` |
-| trade-cases | create | `TradeDomain::createCase` |
+| trade-cases | create; clearance update on detail | `TradeDomain::createCase`, `TradeDomain::updateClearance` |
 | trade-shipments | create | `TradeDomain::createShipment` |
 | trade-costs | create | `TradeDomain::addCost` |
 | trade-milestones | create | `TradeDomain::addMilestone` |
@@ -133,7 +133,7 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - trial-balance-lines, inventory-positions: گزارش محاسبه‌شده‌اند.
 - portal-systems: نگهداری رمز سامانه در این پوسته باز نشده است.
 - جدول‌های سطر سند: روی جزئیات والد نمایش داده می‌شوند و فرم ایجاد ندارند.
-- به‌روزرسانی محموله، هزینه و نقطه عطف بسته است چون `TradeDomain` نویسنده به‌روزرسانی ندارد. `updateClearance` هم در این برش به فرم پوسته وصل نشد. ثبت دفتر FX/گمرک آینده است.
+- به‌روزرسانی محموله، هزینه و نقطه عطف بسته است چون `TradeDomain` نویسنده به‌روزرسانی ندارد. به‌روزرسانی ترخیص از اقدام جزئیات `sor-trade-clearance` به `TradeDomain::updateClearance` وصل است و دفتر FX/گمرک را ثبت نمی‌کند. ثبت دفتر FX/گمرک آینده است.
 - legacy-notes, legacy-phonebook, legacy-library: خواندنی. نوشتن روی ریشه می‌ماند و ردیف‌ها به Notes، Contacts یا Documents منتقل نمی‌شوند.
 - ai-conversations, ai-jobs, ai-rag-sources: فراداده دستیار.
 - رویدادهای کسب‌وکار روی `erp_ext_business_events` هستند. `erp_ext_events` دفترچه تاریخچه می‌ماند.
@@ -262,6 +262,17 @@ Company scope: `ShellActorMap` + `ShellCompanyBar`. بدون نگاشت، جدو
 - مرورگر با `admin@example.test`: جزئیات RTL در `RTL-STATUS.md` است. `/assistant` کاتالوگ ابزار خواندنی را نشان داد؛ گفتگو، کار، پیشنهاد، بازخورد و RAG برای این کاربر خالی بود. «تراز آزمایشی» دو حساب را خواند و سندی ثبت نکرد. «ثبت سند» پاسخ داد که دستیار فقط پیشنهاد می‌سازد و ثبت از این صفحه انجام نمی‌شود. Gemini و xAI تنظیم‌نشده بودند؛ مسیر چت با مدل واقعی اجرا نشد.
 - `/settings/ai`: `host_api` / `remote_worker` / `auto`، ارائه‌دهنده فعلی `gemini` / `gemini-3.5-flash-lite`، بدون نمایش کلید. MCP: `off`.
 - ردیف‌های آزمایشی P2P پاک شد. بذر `C-100`/`S-200`، `SKU-1`، `WH-1`، `INV-1`، `BNK-1`، `CHK-100`، `1101`/`4101` ماند. ماژول `production` دوباره خاموش شد.
+
+## Verification of trade clearance, workflow HTTP writes, PartyCrm HTTP writes and remaining RTL items
+
+- `tests/php_sor_form_writes_test.php`: PASS. اقدام `sor-trade-clearance` وضعیت را `docs_pending` و پرونده را `customs` کرد؛ PUT عمومی پرونده ۴۰۳ ماند؛ نبود مجوز و شرکت دیگر ترخیص را ننوشت؛ دفتر و صندوق بدون تغییر.
+- `tests/php_workflow_contract_test.php`: `WORKFLOW_BEHAVIOR=PASS`.
+- `tests/php_workflow_http_contract_test.php`: PASS. ایجاد تعریف، ذخیره مرحله، فعال‌سازی و گشودن پرونده از HTTP پوسته؛ تأیید ثبت‌کننده پرونده را نبست؛ بازیگر دوم از `ShellFormDomain` تأیید کرد؛ نبود مجوز و شرکت دیگر نوشته نشد. ماژول `workflows` دوباره خاموش شد.
+- `tests/php_crm_http_contract_test.php`: PASS. ایجاد فرصت روی `C-100`، جابه‌جایی مرحله، تکمیل فعالیت؛ `tbl_deals` و `tbl_contacts` بدون تغییر؛ نبود مجوز و شرکت دیگر نوشته نشد.
+- `tests/php_native_remaining_domains_test.php`: PASS.
+- `tools/compare_fa_ir_lang.php`: missing=0 identical=0 allowed_identical=412.
+- `npm run build` در `erpsmart`: موفق.
+- مرورگر با `admin@example.test` و `dir=rtl`: `/trade-cases/22` اقدام به‌روزرسانی ترخیص را با `UIQA-TR2-DEC` و بندرعباس ذخیره کرد و وضعیت را `customs` / `docs_pending` نشان داد. `/crm-opportunities/7` مرحله را به پیشنهاد برد و `/crm-activities/4` تکمیل شد. با ماژول گردش‌کار موقت، `UIQA-WF` ساخته و فعال شد و تأیید ثبت‌کننده پرونده `UIQA-WFC` را باز گذاشت. `/d/not-a-real-document-uuid/pdf` عنوان صفحه پیدا نشد را نشان داد. استودیو سازنده برچسب‌های ایجاد پیش‌نویس / ذخیره / فیلدها را فارسی نشان داد. جابه‌جایی صفحه‌کلید و کشیدن اشاره‌گر کارت داشبورد پس از بارگذاری دوباره ماند و ترتیب اصلی برگردانده شد. ردیف‌های آزمایشی پاک شد. انتشار Builder اجرا نشد.
 
 ## Sidecar
 

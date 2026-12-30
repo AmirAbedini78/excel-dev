@@ -5663,9 +5663,9 @@
       "tenant": "workspace_id where the table has that column",
       "dest": "ErpSmart native surface over excel-dev SoR",
       "entry": "app/Core/AccountingSchema.php",
-      "rw": "native create of cases, shipments, costs and milestones through TradeDomain; updates closed",
+      "rw": "native create of cases, shipments, costs and milestones through TradeDomain; clearance update through TradeDomain::updateClearance; shipment/cost/milestone updates closed",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "php_sor_form_writes_test.php created shipment, cost and milestone without GL",
+      "test": "php_sor_form_writes_test.php clearance update without GL; browser /trade-cases/22",
       "status": "تکمیل و آزموده",
       "rollback": "do not drop; native writes go through domain services"
     },
@@ -6939,8 +6939,8 @@
       "entry": "app/Core/WorkflowDomain.php",
       "rw": "native create/activate/retire",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "native form present; not every write path retested in this slice",
-      "status": "در حال انتقال",
+      "test": "php_workflow_http_contract_test.php; browser /workflow-definitions/7",
+      "status": "تکمیل و آزموده",
       "rollback": "do not drop; native writes go through domain services"
     },
     {
@@ -6952,8 +6952,8 @@
       "entry": "app/Core/WorkflowDomain.php",
       "rw": "native step create",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "native form present; not every write path retested in this slice",
-      "status": "در حال انتقال",
+      "test": "php_workflow_http_contract_test.php; browser add step UIQA step",
+      "status": "تکمیل و آزموده",
       "rollback": "do not drop; native writes go through domain services"
     },
     {
@@ -6965,8 +6965,8 @@
       "entry": "app/Core/WorkflowDomain.php",
       "rw": "native open and decide",
       "migration": "CREATE/ALTER inside domain migrate or ensureSchema",
-      "test": "native form present; not every write path retested in this slice",
-      "status": "در حال انتقال",
+      "test": "php_workflow_http_contract_test.php opener deny and second-actor approve; browser /workflow-cases/5 stayed open",
+      "status": "تکمیل و آزموده",
       "rollback": "do not drop; native writes go through domain services"
     },
     {
