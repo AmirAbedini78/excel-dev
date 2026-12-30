@@ -31,6 +31,7 @@
       </ul>
 
       <div ref="logEl" class="ai-copilot-log">
+        <p v-if="!messages.length" class="assistant">گفتگوی بازی نیست. پیام بفرستید تا در صف ai_jobs ثبت شود.</p>
         <p v-for="(line, index) in messages" :key="index" :class="line.role">
           {{ line.text }}
         </p>
@@ -53,6 +54,9 @@
 <script setup>
 import { computed, nextTick, onMounted, ref } from 'vue'
 
+import { useShellScope } from '../composables/useShellScope'
+
+const { loadScope, scopeParams } = useShellScope()
 const open = ref(false)
 const busy = ref(false)
 const draft = ref('')
@@ -60,6 +64,7 @@ const messages = ref([])
 const connection = ref(null)
 const catalogTools = ref([])
 const logEl = ref(null)
+const conversationId = ref(null)
 
 const tools = computed(() => {
   const fromCatalog = catalogTools.value.map(tool => ({
@@ -85,7 +90,7 @@ const statusLine = computed(() => {
     return 'چت باز است. داده زنده SoR تنظیم نشده؛ ابزارها فقط خواندنی‌اند.'
   }
 
-  return 'ابزارهای خواندنی هسته ریشه. تأیید این پنل سند یا موجودی ثبت نمی‌کند.'
+  return 'صف ai_jobs و موتور ریشه. تأیید در /ai-proposals اجرا نیست.'
 })
 
 function onToggle(event) {
@@ -99,6 +104,7 @@ function onToggle(event) {
 
 async function loadConnection() {
   try {
+    await loadScope()
     const { data } = await Innoclapps.request('/aibridge/connection')
     connection.value = data.connection
     catalogTools.value = data.tools || []
@@ -114,6 +120,30 @@ async function loadConnection() {
       text: 'خواندن وضعیت دستیار ناموفق بود.',
     })
   }
+}
+
+function chatPayload(message) {
+  const payload = { message }
+  if (conversationId.value) {
+    payload.conversation_id = conversationId.value
+  }
+  try {
+    return { ...payload, ...scopeParams() }
+  } catch {
+    return payload
+  }
+}
+
+function assistantText(data) {
+  const bits = [data.reply || 'پاسخی دریافت نشد.']
+  bits.push(data.llm_round ? 'دور مدل زبانی اجرا شد.' : 'دور مدل زبانی اجرا نشد.')
+  if (data.fallback) {
+    bits.push('این پاسخ fallback است.')
+  }
+  if (data.job_id) {
+    bits.push('کار #' + data.job_id)
+  }
+  return bits.join('\n')
 }
 
 function askTool(tool) {
@@ -132,22 +162,27 @@ async function send() {
   busy.value = true
 
   try {
-    const { data } = await Innoclapps.request().post('/aibridge/chat', {
-      message,
-    })
+    const { data } = await Innoclapps.request().post('/aibridge/chat', chatPayload(message))
     connection.value = data.connection || connection.value
+    if (data.conversation_id) {
+      conversationId.value = data.conversation_id
+    }
     if (Array.isArray(data.tools) && data.tools.length) {
       catalogTools.value = data.tools
     }
     messages.value.push({
       role: 'assistant',
-      text: data.reply || 'پاسخی دریافت نشد.',
+      text: assistantText(data),
     })
   } catch (error) {
     const reply =
-      error?.response?.data?.reply ||
-      error?.response?.data?.message ||
-      'درخواست چت ناموفق بود.'
+      error?.response?.status === 429
+        ? 'محدودیت نرخ 429. دور مدل کامل نشد.'
+        : error?.code === 'ECONNABORTED'
+          ? 'درخواست چت زمان‌بر شد (timeout).'
+          : error?.response?.data?.reply ||
+            error?.response?.data?.message ||
+            'درخواست چت ناموفق بود.'
     messages.value.push({ role: 'assistant', text: reply })
   } finally {
     busy.value = false
@@ -275,5 +310,16 @@ onMounted(() => {
   padding: 0.45rem 0.6rem;
   background: transparent;
   color: inherit;
+}
+
+@media (max-width: 640px) {
+  .ai-copilot-panel {
+    inset-inline: 0;
+    bottom: 0;
+    width: 100vw;
+    max-width: 100vw;
+    max-height: min(85vh, 40rem);
+    border-radius: 0.75rem 0.75rem 0 0;
+  }
 }
 </style>

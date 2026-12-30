@@ -44,8 +44,11 @@ foreach (['prompt', 'result_text', 'result_json', 'error_text'] as $hidden) {
 }
 
 $chat = file_get_contents($root.'/erpsmart/modules/AiBridge/app/Services/AiBridgeChatService.php');
-if (! str_contains($chat, 'proposal_required') || ! str_contains($chat, "'llm_round' => false")) {
-    ap_fail('chat must refuse business mutations and not claim an LLM round');
+if (! str_contains($chat, 'proposal_required') || ! str_contains($chat, 'llm_round')) {
+    ap_fail('chat must refuse business mutations and report llm_round honestly');
+}
+if (! str_contains($chat, 'ai_jobs') || ! str_contains($chat, 'queueChat')) {
+    ap_fail('chat must enqueue the root ai_jobs queue');
 }
 
 $mcp = (string) config('aibridge.mcp_default', 'off');

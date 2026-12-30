@@ -22,6 +22,7 @@
 - **وابستگی:** پیش‌فرض Q5؛ اگر مالک میلادی خواست این مورد عوض می‌شود.
 
 ## P02 — وصل دستیار به حلقه اصلی و رفع باگ ابزار
+- **وضعیت:** پذیرفته‌شده توسط لید. پیش‌فرض Q10 اعمال شد. دور مدل زنده اجرا نشد چون کلید PHP و worker سالم نبود.
 - **نیازمندی‌ها:** ED-AI-001, ED-AI-004, ED-AI-008, ED-AI-010, ED-AI-015, ED-AI-016, ED-AI-022, UNIFY از دستور اجرایی
 - **دامنه:** `/assistant` و sidecar به `ai_jobs` و host_api/remote_worker/auto. صداقت `llm_round`. ترتیب `preg_match` طوری که «ابزار trial_balance» تراز را اجرا کند نه کاتالوگ را. `party_ledger` در خواندن grounded مانده.
 - **فایل‌ها:** `AiBridgeChatService.php`, `AssistantHome.vue`, `AiCopilotDrawer.vue`, صف ریشه

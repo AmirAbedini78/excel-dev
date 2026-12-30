@@ -377,7 +377,7 @@ final class InProcessKernel
     {
         return match ($tool) {
             'master_data_search', 'search_parties', 'search_items' => 'accounting.master.view',
-            'trial_balance' => 'accounting.reports.view',
+            'trial_balance', 'party_ledger' => 'accounting.reports.view',
             'recent_sales' => 'sales.view',
             'inventory_position', 'search_warehouses' => 'inventory.view',
             'search_cash_accounts', 'check_analytics' => 'accounting.view',

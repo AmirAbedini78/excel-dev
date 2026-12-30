@@ -215,6 +215,7 @@ class AiBridgeController extends Controller
             'message' => 'required|string|max:2000',
             'workspace_id' => 'nullable|integer|min:1',
             'company_id' => 'nullable|integer|min:1',
+            'conversation_id' => 'nullable|integer|min:1',
         ]);
 
         try {
@@ -228,7 +229,8 @@ class AiBridgeController extends Controller
                 }
             }
 
-            $payload = $chat->reply($validated['message']);
+            $conversationId = isset($validated['conversation_id']) ? (int) $validated['conversation_id'] : null;
+            $payload = $chat->reply($validated['message'], $conversationId ?: null);
             $payload['llm_round'] = (bool) ($payload['llm_round'] ?? false);
 
             return response()->json($payload);

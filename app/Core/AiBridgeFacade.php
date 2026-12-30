@@ -24,6 +24,7 @@ final class AiBridgeFacade
         'search_warehouses',
         'search_cash_accounts',
         'check_analytics',
+        'party_ledger',
     ];
 
     private static function json(array $payload, int $status = 200): void
@@ -111,6 +112,7 @@ final class AiBridgeFacade
             'recent_sales' => 'builder.sales_read',
             'inventory_position', 'search_warehouses' => 'builder.inventory_read',
             'search_cash_accounts', 'check_analytics' => 'builder.treasury_read',
+            'party_ledger' => 'builder.trial_balance_read',
             default => 'builder.aibridge_catalog',
         };
     }

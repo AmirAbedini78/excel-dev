@@ -30,9 +30,11 @@
             </span>
           </p>
           <p class="mb-3 text-sm text-neutral-500">
-            پاسخ واژه‌ای این صفحه دور مدل زبانی نیست. اگر کلید ارائه‌دهنده تنظیم نشده باشد، مسیر چت با مدل واقعی اجرا نمی‌شود.
-            ابزار نوشتنی فقط پیشنهاد می‌سازد و تأیید اجرا نیست.
+            گفتگو در صف ai_jobs ثبت می‌شود و موتور ریشه با حالت host_api / remote_worker / auto آن را برمی‌دارد.
+            llm_round فقط وقتی درست است که دور مدل واقعی اجرا شده باشد. اگر کلید یا worker نباشد، پیام صادق می‌آید و پاسخ grounded با برچسب fallback است.
+            ابزار نوشتنی فقط پیشنهاد می‌سازد. تأیید در /ai-proposals اجرا نیست.
           </p>
+          <p v-if="!messages.length" class="mb-3 text-sm text-neutral-500">گفتگوی بازی در این صفحه نیست. پیام بفرستید تا کار در صف ساخته شود.</p>
           <div ref="logEl" class="mb-4 max-h-96 space-y-3 overflow-auto">
             <article
               v-for="(line, index) in messages"
@@ -150,6 +152,7 @@ const draft = ref('')
 const busy = ref(false)
 const logEl = ref(null)
 const scoped = ref(false)
+const conversationId = ref(null)
 const plane = ref({
   conversations: [],
   jobs: [],
@@ -160,6 +163,9 @@ const plane = ref({
 
 function chatPayload(message) {
   const payload = { message }
+  if (conversationId.value) {
+    payload.conversation_id = conversationId.value
+  }
   if (!scoped.value) {
     return payload
   }
@@ -168,6 +174,22 @@ function chatPayload(message) {
   } catch {
     return payload
   }
+}
+
+function assistantText(data) {
+  const bits = [data.reply || 'پاسخی دریافت نشد.']
+  if (data.llm_round) {
+    bits.push('دور مدل زبانی اجرا شد.')
+  } else {
+    bits.push('دور مدل زبانی اجرا نشد.')
+  }
+  if (data.fallback) {
+    bits.push('این پاسخ fallback است.')
+  }
+  if (data.job_id) {
+    bits.push('کار #' + data.job_id)
+  }
+  return bits.join('\n')
 }
 
 async function loadConnection() {
@@ -223,14 +245,23 @@ async function send() {
   busy.value = true
   try {
     const { data } = await Innoclapps.request().post('/aibridge/chat', chatPayload(message))
-    messages.value.push({ role: 'assistant', text: data.reply || 'پاسخی دریافت نشد.' })
+    if (data.conversation_id) {
+      conversationId.value = data.conversation_id
+    }
+    messages.value.push({ role: 'assistant', text: assistantText(data) })
     if (Array.isArray(data.tools) && data.tools.length) {
       catalog.value = data.tools
     }
+    await loadPlane()
   } catch (error) {
     messages.value.push({
       role: 'assistant',
-      text: error?.response?.data?.reply || error?.response?.data?.error || 'درخواست چت ناموفق بود.',
+      text:
+        error?.response?.status === 429
+          ? 'محدودیت نرخ 429. دور مدل کامل نشد.'
+          : error?.code === 'ECONNABORTED'
+            ? 'درخواست چت زمان‌بر شد (timeout).'
+            : error?.response?.data?.reply || error?.response?.data?.error || 'درخواست چت ناموفق بود.',
     })
   } finally {
     busy.value = false

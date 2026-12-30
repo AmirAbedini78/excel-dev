@@ -107,6 +107,14 @@ class CapabilityCatalog
                 'sor_owner' => 'AiToolRegistry',
             ],
             [
+                'name' => 'party_ledger',
+                'mode' => 'read',
+                'risk' => 'low',
+                'builder_surface' => 'builder.trial_balance_read',
+                'description' => 'گردش و مانده یک طرف‌حساب. ابتدا طرف را جستجو کنید.',
+                'sor_owner' => 'AiToolRegistry',
+            ],
+            [
                 'name' => 'erp_entity_catalog',
                 'mode' => 'read',
                 'risk' => 'low',

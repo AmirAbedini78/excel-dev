@@ -175,6 +175,71 @@ class RootAppGateway
         return $this->call($actor, $fn);
     }
 
+    /**
+     * Queue a shell chat on the root ai_jobs table. Company is the mapped actor company.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function queueChat(string $prompt, array $actor, ?int $conversationId = null): array
+    {
+        return $this->call($actor, static function (array $scope) use ($prompt, $conversationId): array {
+            $jobId = \AiRepository::queueChat(
+                $prompt,
+                (int) $scope['company_id'],
+                $conversationId
+            );
+            $st = pdo()->prepare('SELECT conversation_id, status, error_text, result_text, result_json, required_capability FROM ai_jobs WHERE id=? LIMIT 1');
+            $st->execute([$jobId]);
+            $row = $st->fetch() ?: [];
+            $job = \Modules\AiBridge\Support\AssistantPlaneReader::job($jobId);
+
+            return [
+                'ok' => true,
+                'mutation' => false,
+                'job_id' => $jobId,
+                'conversation_id' => (int) ($row['conversation_id'] ?? 0),
+                'status' => (string) ($row['status'] ?? ''),
+                'error_text' => (string) ($row['error_text'] ?? ''),
+                'result_text' => (string) ($row['result_text'] ?? ''),
+                'result_json' => (string) ($row['result_json'] ?? ''),
+                'required_capability' => (string) ($row['required_capability'] ?? ''),
+                'job' => $job['job'] ?? $job,
+            ];
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function jobSnapshot(int $jobId, array $actor): array
+    {
+        return $this->call($actor, static function (array $scope) use ($jobId): array {
+            return \Modules\AiBridge\Support\AssistantPlaneReader::job($jobId);
+        });
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function engineReadiness(): array
+    {
+        $this->bootKernel();
+        $hasKey = class_exists('AiHostApiEngine') && \AiHostApiEngine::hasHostApiCredentials();
+        $mode = class_exists('AiHostApiEngine') ? \AiHostApiEngine::configuredModeRaw() : 'auto';
+        $resolved = class_exists('AiHostApiEngine') ? \AiHostApiEngine::resolveMode(null) : 'remote_worker';
+        $worker = class_exists('AiHostApiEngine') && \AiHostApiEngine::workerHealthy(null);
+
+        return [
+            'configured_mode' => $mode,
+            'resolved_mode' => $resolved,
+            'host_api_credentials' => $hasKey,
+            'worker_healthy' => $worker,
+            'llm_round' => false,
+        ];
+    }
+
     public function kernel(): void
     {
         $this->bootKernel();

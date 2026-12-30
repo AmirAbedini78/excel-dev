@@ -5,8 +5,8 @@ namespace Modules\AiBridge\Services;
 use Throwable;
 
 /**
- * Shell chat over the in-process root kernel.
- * Does not approve proposals or mutate GL, stock, or cash.
+ * Shell chat over the root excel-dev queue and engine.
+ * Keyword replies are labeled fallback. Mutations stay proposals; approval is not execute.
  */
 class AiBridgeChatService
 {
@@ -32,10 +32,26 @@ class AiBridgeChatService
      */
     public function connection(): array
     {
-        $mode = $this->storedMode();
+        $stored = $this->storedMode();
+        $readiness = [
+            'configured_mode' => $stored,
+            'resolved_mode' => $stored,
+            'host_api_credentials' => $this->secretPresent('GEMINI_API_KEY') || $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY'),
+            'worker_healthy' => false,
+        ];
+        if ($this->root->available()) {
+            try {
+                $readiness = $this->root->engineReadiness();
+            } catch (Throwable) {
+            }
+        }
+
+        $resolved = (string) ($readiness['resolved_mode'] ?? $stored);
 
         return [
-            'engine_mode' => $mode,
+            'engine_mode' => $resolved,
+            'stored_mode' => $stored,
+            'configured_mode' => (string) ($readiness['configured_mode'] ?? $stored),
             'modes' => ['host_api', 'remote_worker', 'auto'],
             'providers' => [
                 [
@@ -49,7 +65,8 @@ class AiBridgeChatService
                     'configured' => $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY'),
                 ],
             ],
-            'worker_configured' => trim((string) env('EXCELDEV_AI_WORKER_URL', '')) !== '',
+            'worker_configured' => ! empty($readiness['worker_healthy']),
+            'host_api_credentials' => ! empty($readiness['host_api_credentials']),
             'sor_configured' => $this->root->available() || $this->sor->configured(),
             'root_in_process' => $this->root->available(),
             'transport' => $this->root->available() ? 'in-process' : 'unmounted',
@@ -57,6 +74,7 @@ class AiBridgeChatService
             'mutations' => 'forbidden_on_bridge',
             'contract' => CapabilityCatalog::CONTRACT_VERSION,
             'engine' => $this->engineDisplay(),
+            'queue' => 'ai_jobs',
         ];
     }
 
@@ -102,88 +120,123 @@ class AiBridgeChatService
     }
 
     /**
+     * Keyword / tool routing used by the no-model fallback. Tool names win over catalog words.
+     *
+     * @param  list<array<string, mixed>>  $tools
+     * @return array{kind:string,tool:?string}
+     */
+    public function matchIntent(string $message, array $tools): array
+    {
+        $message = trim($message);
+        if ($message === '') {
+            return ['kind' => 'greeting', 'tool' => null];
+        }
+        if (preg_match('/ثبت قطعی|ثبت سند|اجرا کن|execute|post voucher|پرداخت نقد|تغییر موجودی/u', $message)) {
+            return ['kind' => 'mutation', 'tool' => null];
+        }
+        if (preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
+            return ['kind' => 'greeting', 'tool' => null];
+        }
+        if (preg_match('/وضعیت|اتصال|status/u', $message)) {
+            return ['kind' => 'status', 'tool' => null];
+        }
+
+        $matched = $this->matchToolName($message, $tools);
+        if ($matched !== null) {
+            return ['kind' => 'read', 'tool' => $matched];
+        }
+        if (preg_match('/تراز|trial.?balance/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'trial_balance'];
+        }
+        if (preg_match('/مانده|party_ledger|گردش حساب|دفتر طرف/u', $message)) {
+            return ['kind' => 'party_ledger', 'tool' => 'party_ledger'];
+        }
+        if (preg_match('/موجودی|inventory_position/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'inventory_position'];
+        }
+        if (preg_match('/انبار|warehouse/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'search_warehouses'];
+        }
+        if (preg_match('/فاکتور|صورتحساب|فروش|recent_sales/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'recent_sales'];
+        }
+        if (preg_match('/خزانه|حساب بانک|چک/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'check_analytics'];
+        }
+        if (preg_match('/جستجو|search/u', $message)) {
+            return ['kind' => 'search', 'tool' => null];
+        }
+        if (preg_match('/طرف.?حساب|مشتری|تأمین|تامین|search_parties/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'search_parties'];
+        }
+        if (preg_match('/کالا|search_items/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'search_items'];
+        }
+        if (preg_match('/نمای شرکت|اسنپ‌شات|snapshot|company_snapshot/u', $message)) {
+            return ['kind' => 'read', 'tool' => 'company_snapshot'];
+        }
+        if (preg_match('/صندوق پیشنهاد|inbox|proposal|پیشنهاد/u', $message)) {
+            return ['kind' => 'proposals', 'tool' => null];
+        }
+        if (preg_match('/^(?:ابزارها|فهرست(?:\s*ابزارها)?|tools|کاتالوگ)(?:\s|$)/u', $message)
+            || preg_match('/فهرست ابزار|کاتالوگ ابزار|لیست ابزار/u', $message)) {
+            return ['kind' => 'catalog', 'tool' => null];
+        }
+
+        return ['kind' => 'engine', 'tool' => null];
+    }
+
+    /**
      * @return array<string, mixed>
      */
-    public function reply(string $message): array
+    public function reply(string $message, ?int $conversationId = null): array
     {
         $message = trim($message);
         $connection = $this->connection();
         $tools = $this->tools();
-        $toolResult = null;
+        $intent = $this->matchIntent($message, $tools);
 
-        if (preg_match('/ثبت قطعی|ثبت سند|اجرا کن|execute|post voucher|پرداخت نقد|تغییر موجودی/u', $message)) {
-            return [
-                'ok' => true,
-                'reply' => 'این دستور داده کسب‌وکار را عوض می‌کند. دستیار فقط پیشنهاد می‌سازد؛ تأیید پیشنهاد اجرا نیست و ثبت از این صفحه انجام نمی‌شود.',
-                'tools' => $tools,
-                'connection' => $connection,
-                'tool_result' => ['ok' => false, 'error' => 'proposal_required', 'llm_round' => false],
-                'mutation' => false,
-                'llm_round' => false,
-                'proposal_required' => true,
-            ];
+        if ($intent['kind'] === 'mutation') {
+            return $this->payload(
+                'این دستور داده کسب‌وکار را عوض می‌کند. دستیار فقط پیشنهاد می‌سازد؛ تأیید پیشنهاد در /ai-proposals اجرا نیست و ثبت از این صفحه انجام نمی‌شود.',
+                $tools,
+                $connection,
+                ['ok' => false, 'error' => 'proposal_required', 'llm_round' => false],
+                false,
+                ['proposal_required' => true]
+            );
         }
 
-        if ($message === '' || preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
-            $reply = $this->greeting($connection, $tools);
-            if ($message !== '' && ! $this->root->available() && $this->sor->configured()) {
-                [$hostReply, $hostResult] = $this->hostChat($message);
-                if (! empty($hostResult['ok']) && is_string($hostReply) && trim($hostReply) !== '') {
-                    $reply = $hostReply;
-                    $toolResult = $hostResult;
-                }
+        $queued = $this->enqueueIfPossible($message, $conversationId);
+        $engineNote = $this->describeJob($queued, $connection);
+        $llmRound = $this->jobHadLiveModelRound($queued);
+
+        if ($llmRound) {
+            $reply = trim((string) ($queued['result_text'] ?? ''));
+            $grounded = $this->groundedIfNeeded($intent, $message);
+            if ($grounded !== null) {
+                $reply = trim($reply."\n\n".$grounded[0]);
             }
-        } elseif (preg_match('/وضعیت|اتصال|status/u', $message)) {
-            $reply = $this->describeConnection($connection);
-        } elseif (preg_match('/ابزار|tools|فهرست/u', $message)) {
-            $reply = $this->describeTools($tools);
-        } elseif (preg_match('/صندوق|پیشنهاد|inbox|proposal/u', $message)) {
-            [$reply, $toolResult] = $this->proposals();
-        } elseif (preg_match('/جستجو|search/u', $message)) {
-            [$reply, $toolResult] = $this->search($message);
-        } elseif (preg_match('/تراز|trial_balance/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('trial_balance', []);
-        } elseif (preg_match('/موجودی|inventory_position/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('inventory_position', ['limit' => 20]);
-        } elseif (preg_match('/انبار|warehouse/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('search_warehouses', ['query' => '']);
-        } elseif (preg_match('/فاکتور|صورتحساب|فروش|recent_sales/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('recent_sales', ['limit' => 15]);
-        } elseif (preg_match('/خزانه|حساب بانک|چک/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('check_analytics', [
-                'direction' => 'all',
-                'status' => 'all',
-                'due_scope' => 'all',
-                'limit' => 20,
+
+            return $this->payload($reply, $tools, $connection, $grounded[1] ?? $queued, true, [
+                'job_id' => $queued['job_id'] ?? null,
+                'conversation_id' => $queued['conversation_id'] ?? null,
+                'job' => $queued['job'] ?? null,
+                'fallback' => false,
+                'engine_path' => 'ai_jobs',
             ]);
-        } elseif (preg_match('/طرف.?حساب|مشتری|تأمین|تامین|search_parties/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('search_parties', ['query' => '%']);
-        } elseif (preg_match('/کالا|search_items/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('search_items', ['query' => '%']);
-        } elseif (preg_match('/نمای شرکت|اسنپ‌شات|snapshot|company_snapshot/u', $message)) {
-            [$reply, $toolResult] = $this->readTool('company_snapshot', []);
-        } else {
-            $matched = $this->matchToolName($message, $tools);
-            if ($matched) {
-                [$reply, $toolResult] = $this->readTool($matched, $this->argsFromMessage($message));
-            } elseif ($this->root->available()) {
-                $reply = "این دستور را نشناختم.\n".$this->describeTools($tools);
-            } elseif ($this->sor->configured()) {
-                [$reply, $toolResult] = $this->hostChat($message);
-            } else {
-                $reply = "این دستور را نشناختم.\n".$this->describeTools($tools);
-            }
         }
 
-        return [
-            'ok' => true,
-            'reply' => $reply,
-            'tools' => $tools,
-            'connection' => $connection,
-            'tool_result' => $toolResult,
-            'mutation' => false,
-            'llm_round' => (bool) (is_array($toolResult) ? ($toolResult['llm_round'] ?? false) : false),
-        ];
+        [$reply, $toolResult, $fallback] = $this->fallbackReply($intent, $message, $connection, $tools, $engineNote, $queued);
+
+        return $this->payload($reply, $tools, $connection, $toolResult, false, [
+            'job_id' => $queued['job_id'] ?? null,
+            'conversation_id' => $queued['conversation_id'] ?? null,
+            'job' => $queued['job'] ?? null,
+            'fallback' => $fallback,
+            'engine_path' => $queued === null ? 'unscoped' : 'ai_jobs',
+            'engine_note' => $engineNote,
+        ]);
     }
 
     /**
@@ -192,11 +245,16 @@ class AiBridgeChatService
     public function greeting(array $connection, array $tools): string
     {
         $names = implode('، ', array_map(static fn (array $tool): string => (string) $tool['name'], $tools));
+        $ready = ! empty($connection['host_api_credentials'])
+            ? 'کلید Host API در فرایند PHP دیده شد.'
+            : 'کلید ارائه‌دهنده در فرایند PHP تنظیم نشده است؛ دور مدل زنده تا وجود کلید یا worker سالم اجرا نمی‌شود.';
 
-        return "دستیار داخل ErpSmart باز است و ابزارهای ریشه همین مخزن را اجرا می‌کند.\n"
+        return "دستیار به صف ai_jobs و موتور ریشه وصل است.\n"
             .$this->describeConnection($connection)
-            ."\nابزارهای خواندنی: {$names}\n"
-            .'پاسخ‌های واژه‌ای این صفحه دور مدل نیستند. تأیید پیشنهاد اجرا نیست. اجرای سند، موجودی و صندوق از این برش بسته است.';
+            ."\n{$ready}\n"
+            ."ابزارهای خواندنی: {$names}\n"
+            .'پیشنهادهای جهش در /ai-proposals دیده می‌شوند. تأیید پیشنهاد اجرا نیست. '
+            .'اگر مدل در دسترس نباشد، پاسخ grounded فقط به‌عنوان fallback برچسب می‌خورد.';
     }
 
     /**
@@ -218,7 +276,7 @@ class AiBridgeChatService
         return 'حالت موتور: '.$connection['engine_mode']
             .' (host_api / remote_worker / auto). '
             .implode('؛ ', $providers)
-            .'. کارگر راه دور: '.($connection['worker_configured'] ? 'تنظیم‌شده' : 'تنظیم‌نشده')
+            .'. کارگر راه دور: '.(! empty($connection['worker_configured']) ? 'سالم' : 'آماده نیست')
             .".\n".$sor;
     }
 
@@ -241,6 +299,273 @@ class AiBridgeChatService
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    private function enqueueIfPossible(string $message, ?int $conversationId): ?array
+    {
+        if ($message === '' || ! $this->root->available()) {
+            return null;
+        }
+        if ($this->actor === null) {
+            return ['ok' => false, 'error' => 'scope_required', 'llm_round' => false];
+        }
+
+        try {
+            $queued = $this->root->queueChat($message, $this->actor, $conversationId);
+            $status = (string) ($queued['status'] ?? '');
+            if (! in_array($status, ['succeeded', 'failed'], true) && ! empty($queued['job_id'])) {
+                $queued = $this->waitForJob((int) $queued['job_id'], $queued);
+            }
+
+            return $queued;
+        } catch (Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage(), 'llm_round' => false];
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $queued
+     * @return array<string, mixed>
+     */
+    private function waitForJob(int $jobId, array $queued): array
+    {
+        if ($this->actor === null) {
+            return $queued;
+        }
+        for ($i = 0; $i < 3; $i++) {
+            usleep(400000);
+            try {
+                $snap = $this->root->jobSnapshot($jobId, $this->actor);
+                $job = $snap['job'] ?? [];
+                $status = (string) ($job['status'] ?? '');
+                $queued['status'] = $status;
+                $queued['result_text'] = (string) ($job['result_text'] ?? '');
+                $queued['error_text'] = (string) ($job['error_text'] ?? '');
+                $queued['job'] = $job;
+                if (in_array($status, ['succeeded', 'failed'], true)) {
+                    $st = null;
+                    $queued['result_json'] = json_encode([
+                        'mode' => (string) ($job['mode'] ?? ''),
+                        'model' => (string) ($job['model'] ?? ''),
+                    ], JSON_UNESCAPED_UNICODE);
+
+                    return $queued;
+                }
+            } catch (Throwable) {
+                break;
+            }
+        }
+
+        return $queued;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $queued
+     * @param  array<string, mixed>  $connection
+     */
+    private function describeJob(?array $queued, array $connection): string
+    {
+        if ($queued === null) {
+            return 'صف موتور در این فرایند صدا زده نشد.';
+        }
+        if (($queued['error'] ?? '') === 'scope_required') {
+            return 'برای صف ai_jobs، workspace_id و company_id نگاشت‌شده لازم است.';
+        }
+        if (! empty($queued['error']) && empty($queued['job_id'])) {
+            return 'ثبت کار در صف ناموفق بود: '.$queued['error'];
+        }
+
+        $jobId = (int) ($queued['job_id'] ?? 0);
+        $status = (string) ($queued['status'] ?? '');
+        $error = (string) ($queued['error_text'] ?? $queued['error'] ?? '');
+        $mode = (string) ($connection['engine_mode'] ?? 'auto');
+
+        if ($status === 'succeeded') {
+            return "کار #{$jobId} با وضعیت succeeded تمام شد.";
+        }
+        if ($status === 'failed') {
+            return 'کار #'.$jobId.' ناموفق بود: '.$this->honestEngineError($error !== '' ? $error : 'failed');
+        }
+        if (in_array($status, ['queued', 'leased', 'running', ''], true) && $jobId > 0) {
+            $why = empty($connection['host_api_credentials']) && empty($connection['worker_configured'])
+                ? 'کلید Host API در PHP نیست و worker سالم ثبت نشده است.'
+                : 'کار هنوز در صف است.';
+
+            return "درخواست در ai_jobs ثبت شد (کار #{$jobId}، حالت {$mode}، وضعیت ".($status !== '' ? $status : 'queued')."). {$why} دور مدل زنده اجرا نشد.";
+        }
+
+        return $this->honestEngineError($error !== '' ? $error : 'engine_unavailable');
+    }
+
+    private function honestEngineError(string $error): string
+    {
+        $error = strtolower($error);
+        if (str_contains($error, 'rate') || str_contains($error, '429')) {
+            return 'ارائه‌دهنده محدودیت نرخ (429) برگرداند. دور مدل کامل نشد.';
+        }
+        if (str_contains($error, 'timeout') || str_contains($error, 'timed out') || str_contains($error, 'curl_failed')) {
+            return 'تماس با مدل زمان‌بر شد یا قطع شد (timeout). دور مدل کامل نشد.';
+        }
+        if (str_contains($error, 'unconfigured')) {
+            return 'کلید ارائه‌دهنده تنظیم نشده است. دور مدل زنده اجرا نشد.';
+        }
+        if (str_contains($error, 'forbidden')) {
+            return 'ارائه‌دهنده دسترسی را رد کرد. دور مدل زنده اجرا نشد.';
+        }
+
+        return 'موتور پاسخ مدل نداد ('.$error.'). دور مدل زنده اجرا نشد.';
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $queued
+     */
+    private function jobHadLiveModelRound(?array $queued): bool
+    {
+        if ($queued === null || ($queued['status'] ?? '') !== 'succeeded') {
+            return false;
+        }
+        $text = trim((string) ($queued['result_text'] ?? ''));
+        if ($text === '') {
+            return false;
+        }
+        $meta = json_decode((string) ($queued['result_json'] ?? ''), true);
+        if (! is_array($meta)) {
+            $meta = [];
+        }
+        $model = strtolower((string) ($meta['model'] ?? (($queued['job']['model'] ?? '') ?: '')));
+        $mode = (string) ($meta['mode'] ?? (($queued['job']['mode'] ?? '') ?: ''));
+        if ($model === 'none' || $mode === 'degraded' || str_contains($mode, 'fallback')) {
+            return false;
+        }
+
+        return $model !== '' || $mode === 'host_api_chat';
+    }
+
+    /**
+     * @param  array{kind:string,tool:?string}  $intent
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    private function groundedIfNeeded(array $intent, string $message): ?array
+    {
+        if ($intent['kind'] === 'read' && is_string($intent['tool'])) {
+            return $this->readTool($intent['tool'], $this->argsForTool($intent['tool'], $message));
+        }
+        if ($intent['kind'] === 'party_ledger') {
+            return $this->partyBalance($message);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{kind:string,tool:?string}  $intent
+     * @param  array<string, mixed>  $connection
+     * @param  list<array<string, mixed>>  $tools
+     * @param  array<string, mixed>|null  $queued
+     * @return array{0: string, 1: array<string, mixed>|null, 2: bool}
+     */
+    private function fallbackReply(array $intent, string $message, array $connection, array $tools, string $engineNote, ?array $queued): array
+    {
+        $prefix = $engineNote !== '' ? $engineNote."\n" : '';
+        $label = "پاسخ fallback واژه‌ای/grounded است و دور مدل زبانی محسوب نمی‌شود.\n";
+
+        if ($intent['kind'] === 'greeting' || $message === '') {
+            return [$this->greeting($connection, $tools)."\n".$prefix.$label, $queued, true];
+        }
+        if ($intent['kind'] === 'status') {
+            return [$prefix.$this->describeConnection($connection)."\n".$label, $queued, true];
+        }
+        if ($intent['kind'] === 'catalog') {
+            return [$prefix.$this->describeTools($tools)."\n".$label, $queued, true];
+        }
+        if ($intent['kind'] === 'proposals') {
+            [$reply, $toolResult] = $this->proposals();
+
+            return [$prefix.$reply."\n".$label, $toolResult, true];
+        }
+        if ($intent['kind'] === 'search') {
+            [$reply, $toolResult] = $this->search($message);
+
+            return [$prefix.$reply."\n".$label, $toolResult, true];
+        }
+        if ($intent['kind'] === 'party_ledger') {
+            [$reply, $toolResult] = $this->partyBalance($message);
+
+            return [$prefix.$reply."\n".$label, $toolResult, true];
+        }
+        if ($intent['kind'] === 'read' && is_string($intent['tool'])) {
+            [$reply, $toolResult] = $this->readTool($intent['tool'], $this->argsForTool($intent['tool'], $message));
+
+            return [$prefix.$reply."\n".$label, $toolResult, true];
+        }
+
+        return [$prefix."این پیام در صف موتور ثبت شد، اما دور مدل زنده اجرا نشد.\n".$label.$this->describeTools($tools), $queued, true];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function argsForTool(string $tool, string $message): array
+    {
+        if (in_array($tool, ['search_parties', 'search_items', 'search_warehouses', 'search_cash_accounts'], true)) {
+            $query = trim((string) preg_replace('/ابزار|'.preg_quote($tool, '/').'|جستجو|search/u', ' ', $message));
+            $query = trim(preg_replace('/\s+/u', ' ', $query) ?? '');
+
+            return ['query' => $query === '' ? '%' : $query];
+        }
+        if ($tool === 'inventory_position' || $tool === 'recent_sales') {
+            return ['limit' => 20];
+        }
+        if ($tool === 'check_analytics') {
+            return ['direction' => 'all', 'status' => 'all', 'due_scope' => 'all', 'limit' => 20];
+        }
+        if ($tool === 'party_ledger' && preg_match('/party_id[:= ]+(\d+)/u', $message, $match)) {
+            return ['party_id' => (int) $match[1]];
+        }
+
+        return $this->argsFromMessage($message);
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function partyBalance(string $message): array
+    {
+        if ($this->actor === null) {
+            return ['برای مانده طرف‌حساب، workspace_id و company_id نگاشت‌شده لازم است.', ['ok' => false, 'error' => 'scope_required', 'llm_round' => false]];
+        }
+        if (preg_match('/party_id[:= ]+(\d+)/u', $message, $match)) {
+            return $this->readTool('party_ledger', ['party_id' => (int) $match[1]]);
+        }
+
+        $query = trim((string) preg_replace('/مانده|گردش|دفتر|حساب|مشتری|طرف.?حساب|party_ledger|ledger|balance|ابزار/u', ' ', $message));
+        $query = trim(preg_replace('/\s+/u', ' ', $query) ?? '');
+        if ($query === '') {
+            $query = '%';
+        }
+
+        [$searchReply, $searchPayload] = $this->readTool('search_parties', ['query' => $query]);
+        $rows = [];
+        $result = $searchPayload['result'] ?? null;
+        if (is_array($result) && array_is_list($result)) {
+            $rows = $result;
+        } elseif (is_array($result) && isset($result['rows']) && is_array($result['rows'])) {
+            $rows = $result['rows'];
+        }
+        if (count($rows) === 1 && isset($rows[0]['id'])) {
+            [$ledgerReply, $ledgerPayload] = $this->readTool('party_ledger', ['party_id' => (int) $rows[0]['id']]);
+            $ledgerPayload['routed'] = ['search_parties', 'party_ledger'];
+
+            return [$searchReply."\n".$ledgerReply, $ledgerPayload];
+        }
+        if ($rows === []) {
+            return [$searchReply, $searchPayload];
+        }
+
+        return [$searchReply."\nبرای مانده، یک طرف‌حساب را دقیق‌تر مشخص کنید تا party_ledger خوانده شود.", $searchPayload];
+    }
+
+    /**
      * @return array{0: string, 1: array<string, mixed>}
      */
     private function proposals(): array
@@ -253,7 +578,7 @@ class AiBridgeChatService
                 $rows = $this->root->proposals(20, $this->actor);
                 $count = count($rows);
 
-                return ["صندوق پیشنهادهای این شرکت: {$count} مورد. تأیید هنوز اجرا نیست.", ['ok' => true, 'proposals' => $rows, 'execute' => false, 'llm_round' => false]];
+                return ["صندوق پیشنهادهای این شرکت: {$count} مورد. تأیید هنوز اجرا نیست. مسیر واقعی: /ai-proposals.", ['ok' => true, 'proposals' => $rows, 'execute' => false, 'llm_round' => false]];
             } catch (Throwable $e) {
                 return ['خواندن صندوق ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
             }
@@ -344,11 +669,19 @@ class AiBridgeChatService
                 if ($this->actor === null) {
                     return ["برای {$tool}، workspace_id و company_id نگاشت‌شده لازم است.", ['ok' => false, 'error' => 'scope_required', 'tool' => $tool, 'llm_round' => false]];
                 }
+                if ($tool === 'party_ledger' && (int) ($args['party_id'] ?? 0) < 1) {
+                    return $this->partyBalance('مانده');
+                }
                 $payload = $this->root->read($tool, $args, $this->actor);
 
                 return [$this->summarizeRead($tool, $payload['result'] ?? null), $payload];
             } catch (Throwable $e) {
-                return ["اجرای {$tool} ناموفق بود: ".$e->getMessage(), ['ok' => false, 'error' => $e->getMessage(), 'tool' => $tool]];
+                $code = $e->getMessage();
+                if ($code === 'scope_required') {
+                    return ["برای {$tool}، workspace_id و company_id نگاشت‌شده لازم است.", ['ok' => false, 'error' => 'scope_required', 'tool' => $tool, 'llm_round' => false]];
+                }
+
+                return ["اجرای {$tool} ناموفق بود: ".$code, ['ok' => false, 'error' => $code, 'tool' => $tool]];
             }
         }
 
@@ -381,9 +714,16 @@ class AiBridgeChatService
      */
     private function matchToolName(string $message, array $tools): ?string
     {
+        $names = [];
         foreach ($tools as $tool) {
             $name = (string) ($tool['name'] ?? '');
-            if ($name !== '' && str_contains($message, $name)) {
+            if ($name !== '') {
+                $names[] = $name;
+            }
+        }
+        usort($names, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+        foreach ($names as $name) {
+            if (str_contains($message, $name)) {
                 return $name;
             }
         }
@@ -401,34 +741,6 @@ class AiBridgeChatService
         }
 
         return [];
-    }
-
-    /**
-     * @return array{0: string, 1: array<string, mixed>}
-     */
-    private function hostChat(string $message): array
-    {
-        if (! $this->sor->configured()) {
-            return [$this->unconfigured('host_chat'), ['ok' => false, 'error' => 'sor_unconfigured']];
-        }
-
-        try {
-            $payload = $this->sor->call('host_chat', [], [
-                'message' => $message,
-            ], 'POST', 45);
-            $reply = trim((string) ($payload['reply'] ?? ''));
-            if (! empty($payload['ok']) && $reply !== '') {
-                $payload['llm_round'] = true;
-
-                return [$reply, $payload];
-            }
-
-            $err = (string) ($payload['error'] ?? 'host_chat_failed');
-
-            return ['پاسخ مدل میزبان نرسید: '.$err, $payload];
-        } catch (Throwable $e) {
-            return ['تماس با مدل میزبان ناموفق بود: '.$e->getMessage(), ['ok' => false, 'error' => $e->getMessage()]];
-        }
     }
 
     private function summarizeRead(string $tool, mixed $result): string
@@ -455,6 +767,12 @@ class AiBridgeChatService
         if ($tool === 'trial_balance') {
             return 'تراز آزمایشی خوانده شد: '.count($rows).' حساب. سندی ثبت نشد.'.$shown;
         }
+        if ($tool === 'party_ledger') {
+            $balance = is_array($result) ? ($result['balance'] ?? 0) : 0;
+            $party = is_array($result) ? ($result['party_id'] ?? '') : '';
+
+            return "دفتر طرف‌حساب {$party} خوانده شد. مانده {$balance}. ".count($rows).' ردیف. سندی ثبت نشد.';
+        }
         if ($tool === 'recent_sales') {
             return 'صورتحساب‌های فروش خوانده شد: '.count($rows).' سند. فاکتوری صادر نشد.'.$shown;
         }
@@ -472,6 +790,9 @@ class AiBridgeChatService
         }
         if ($tool === 'search_warehouses') {
             return 'انبارها خوانده شد: '.count($rows).' انبار.'.$shown;
+        }
+        if ($tool === 'search_parties') {
+            return 'طرف‌حساب‌ها خوانده شد: '.count($rows).' ردیف.'.$shown;
         }
 
         return "ابزار خواندنی {$tool} از هسته ریشه اجرا شد. ".count($rows).' ردیف. تغییری ثبت نشده است.'.$shown;
@@ -504,7 +825,33 @@ class AiBridgeChatService
 
     private function secretPresent(string $key): bool
     {
-        return trim((string) env($key, '')) !== '';
+        $fromEnv = trim((string) env($key, ''));
+        if ($fromEnv !== '') {
+            return true;
+        }
+        $fromGetenv = getenv($key);
+
+        return is_string($fromGetenv) && trim($fromGetenv) !== '';
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $tools
+     * @param  array<string, mixed>  $connection
+     * @param  array<string, mixed>|null  $toolResult
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function payload(string $reply, array $tools, array $connection, mixed $toolResult, bool $llmRound, array $extra = []): array
+    {
+        return array_merge([
+            'ok' => true,
+            'reply' => $reply,
+            'tools' => $tools,
+            'connection' => $connection,
+            'tool_result' => $toolResult,
+            'mutation' => false,
+            'llm_round' => $llmRound,
+        ], $extra);
     }
 
     /**

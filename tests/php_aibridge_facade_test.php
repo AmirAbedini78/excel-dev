@@ -17,6 +17,7 @@ function ab_assert(bool $cond, string $msg): void
 
 ab_assert(AiBridgeFacade::CONTRACT_VERSION === 'aibridge-read-v1', 'contract version');
 ab_assert(in_array('master_data_search', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'master_data allowlisted');
+ab_assert(in_array('party_ledger', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'party_ledger allowlisted');
 ab_assert(!in_array('propose_master_data_operation', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'propose master data NOT allowlisted');
 ab_assert(!in_array('create_voucher_draft', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'voucher draft NOT allowlisted');
 ab_assert(!in_array('create_warehouse_receipt', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'warehouse receipt NOT allowlisted');

@@ -1,9 +1,17 @@
 <?php
 final class AiRepository
 {
+    /** Session user on the root UI; mapped excel user when the ErpSmart shell binds Tenant. */
+    private static function requestedBy(): int
+    {
+        $uid=(int)Tenant::actorId();
+        if($uid<1)throw new RuntimeException('کاربر درخواست‌دهنده مشخص نیست.');
+        return $uid;
+    }
+
     public static function createConversation(?int $companyId,string $title=''): int
     {
-        $uid=(int)\ExcelDev\Auth::user()['id'];$wid=Tenant::id();
+        $uid=self::requestedBy();$wid=Tenant::id();
         if($companyId && !self::companyOwned($wid,$companyId))$companyId=null;
         $st=pdo()->prepare("INSERT INTO ai_conversations (workspace_id,company_id,user_id,title,status,created_at,updated_at) VALUES (?,?,?,?, 'active',NOW(),NOW())");
         $st->execute([$wid,$companyId,$uid,$title?:'گفت‌وگوی جدید']);
@@ -14,8 +22,11 @@ final class AiRepository
     {
         $prompt=trim($prompt);if($prompt==='')throw new RuntimeException('متن درخواست خالی است.');
         if(mb_strlen($prompt)>12000)throw new RuntimeException('متن درخواست بیش از حد طولانی است.');
-        $wid=Tenant::id();$uid=(int)\ExcelDev\Auth::user()['id'];
-        if(!$companyId)$companyId=AccountingRepository::companyId()?:null;
+        $wid=Tenant::id();$uid=self::requestedBy();
+        if(!$companyId){
+            if(Tenant::inServiceContext())throw new RuntimeException('scope_required');
+            $companyId=AccountingRepository::companyId()?:null;
+        }
         if($companyId && !self::companyOwned($wid,$companyId))throw new RuntimeException('شرکت انتخاب‌شده معتبر نیست.');
         $pageContext=AiPageContext::resolve($wid,$companyId,$contextRefs);
         $conversationId=self::conversationIdForQueue($wid,$uid,$companyId,$conversationId,$prompt);
@@ -47,7 +58,12 @@ final class AiRepository
     public static function queueCopilotChat(string $prompt,?int $companyId,?int $conversationId,array $currentPageRefs,array $attachedRefs,?string $engine=null,?string $model=null): int
     {
         $prompt=trim($prompt);if($prompt==='')throw new RuntimeException('متن درخواست خالی است.');if(mb_strlen($prompt)>12000)throw new RuntimeException('متن درخواست بیش از حد طولانی است.');
-        $wid=Tenant::id();$uid=(int)\ExcelDev\Auth::user()['id'];if(!$companyId)$companyId=AccountingRepository::companyId()?:null;if(!$companyId||!self::companyOwned($wid,$companyId))throw new RuntimeException('شرکت انتخاب‌شده معتبر نیست.');
+        $wid=Tenant::id();$uid=self::requestedBy();
+        if(!$companyId){
+            if(Tenant::inServiceContext())throw new RuntimeException('scope_required');
+            $companyId=AccountingRepository::companyId()?:null;
+        }
+        if(!$companyId||!self::companyOwned($wid,$companyId))throw new RuntimeException('شرکت انتخاب‌شده معتبر نیست.');
         $envelope=AiContextEnvelope::build($wid,$companyId,$currentPageRefs,$attachedRefs);
         $conversationId=self::conversationIdForQueue($wid,$uid,$companyId,$conversationId,$prompt);
         $context=AiToolRegistry::bootstrapContext($wid,$companyId);$context['context_envelope']=$envelope;
