@@ -39,6 +39,7 @@ require_once APP_ROOT . '/app/Core/WorkflowDomain.php';
 require_once APP_ROOT . '/app/Core/EnterpriseCatalog.php';
 require_once APP_ROOT . '/app/Core/EnterpriseDomain.php';
 require_once APP_ROOT . '/app/Core/PurchaseMatchingDomain.php';
+require_once APP_ROOT . '/app/Core/PurchaseDocumentDomain.php';
 require_once APP_ROOT . '/app/Core/TradeDomain.php';
 require_once APP_ROOT . '/app/Core/TradingCockpitDomain.php';
 require_once APP_ROOT . '/app/Core/SalesDomain.php';

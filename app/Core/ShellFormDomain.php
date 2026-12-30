@@ -36,7 +36,9 @@ final class ShellFormDomain
             'master' => $verb === 'delete' && !empty(MasterDataDomain::formEntities()[$entity]['no_archive']) ? null : 'accounting.master.manage',
             'profile' => $verb === 'delete' ? null : 'accounting.master.manage',
             'treasury' => $verb === 'create' && $entity === 'cash_accounts' ? 'accounting.treasury.manage' : null,
-            'draft' => $verb === 'create' ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null) : null,
+            'draft' => in_array($verb, ['create', 'delete'], true) && ($verb === 'create' || in_array($entity, ['sales', 'purchase', 'voucher'], true))
+                ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null)
+                : null,
             'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
             'legacy_field' => 'custom_fields.manage',
             'suite' => ErpSuiteDomain::spec($entity)['module'].'.manage',
@@ -71,10 +73,12 @@ final class ShellFormDomain
         self::guard($family, $entity, $wid, $cid, $uid, $permission);
         match ($family) {
             'master' => MasterDataDomain::archiveForm($entity, $wid, $cid, $uid, $id),
+            'draft' => ShellDraftDomain::delete($entity, $wid, $cid, $uid, $id),
             'workbench' => WorkbenchDomain::delete($entity, $wid, $cid, $uid, $id),
             'legacy_field' => WorkbenchDomain::archiveLegacyField($wid, $cid, $uid, $id),
             'suite' => ErpSuiteDomain::archive($entity, $wid, $cid, $id),
             'enterprise' => EnterpriseDomain::archive($entity, $wid, $cid, $uid, $id, $revision),
+            default => throw new RuntimeException('permission_denied'),
         };
     }
 

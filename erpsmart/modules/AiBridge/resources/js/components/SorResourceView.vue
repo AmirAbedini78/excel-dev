@@ -18,7 +18,7 @@
             icon="Trash"
             confirmable
             confirm-text="مطمئن هستید؟"
-            :text="caps.family === 'workbench' ? 'حذف' : 'بایگانی'"
+            :text="['workbench', 'draft'].includes(caps.family) ? 'حذف' : 'بایگانی'"
             @click="remove"
           />
           <ActionSelector

@@ -73,9 +73,14 @@ final class ShellDraftDomain
         switch ($kind) {
             case 'sales':
             case 'purchase':
+                $taxpayer = ['not_sent', 'waiting', 'approved', 'rejected', 'canceled'];
                 $args = [
                     'party_id' => $party(),
                     'document_date' => $S::date($in['document_date'] ?? '', true, 'تاریخ سند'),
+                    'warehouse_id' => $S::ref('acc_warehouses', $in['warehouse_id'] ?? 0, $wid, $cid, false, 'انبار'),
+                    'cost_center_id' => $S::ref('acc_cost_centers', $in['cost_center_id'] ?? 0, $wid, $cid, false, 'مرکز هزینه'),
+                    'project_id' => $S::ref('acc_projects', $in['project_id'] ?? 0, $wid, $cid, false, 'پروژه'),
+                    'taxpayer_status' => $S::choice($in['taxpayer_status'] ?? '', $taxpayer, 'not_sent', 'وضعیت مودیان'),
                     'notes' => $notes(),
                     'lines' => self::lines($in['lines'] ?? [], static function (array $l) use ($S, $wid, $cid, $kind) {
                         $line = [
@@ -93,9 +98,13 @@ final class ShellDraftDomain
                     }),
                 ];
                 if ($kind === 'sales') {
+                    $args['doc_type'] = $S::choice($in['doc_type'] ?? '', ['preinvoice', 'invoice', 'return'], 'invoice', 'نوع سند');
                     $args['due_date'] = $S::date($in['due_date'] ?? '', false, 'سررسید');
                 } else {
-                    $args['doc_type'] = $S::choice($in['doc_type'] ?? '', ['purchase_order_goods', 'purchase_invoice_goods', 'purchase_invoice_service'], 'purchase_invoice_goods', 'نوع سند');
+                    $args['doc_type'] = $S::choice($in['doc_type'] ?? '', PurchaseDocumentDomain::TYPES, 'purchase_invoice_goods', 'نوع سند');
+                    if (str_contains((string) $args['doc_type'], 'service')) {
+                        $args['warehouse_id'] = null;
+                    }
                 }
 
                 return $args;
@@ -300,6 +309,20 @@ final class ShellDraftDomain
         }
 
         throw new RuntimeException('shell_draft_not_allowed');
+    }
+
+    public static function delete(string $kind, int $wid, int $cid, int $uid, int $id): void
+    {
+        if (!in_array($kind, ['sales', 'purchase', 'voucher'], true)) {
+            throw new RuntimeException('permission_denied');
+        }
+        $permission = self::PERMISSIONS[$kind] ?? throw new RuntimeException('shell_draft_not_allowed');
+        ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        match ($kind) {
+            'sales' => OrderToCashDomain::deleteOrCancelSalesDraft($wid, $cid, $uid, $id),
+            'purchase' => PurchaseDocumentDomain::deleteDraft($wid, $cid, $uid, $id),
+            'voucher' => VoucherDomain::deleteDraft($wid, $cid, $uid, $id),
+        };
     }
 
     private static function lines($lines, callable $map): array
