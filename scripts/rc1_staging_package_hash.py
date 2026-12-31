@@ -12,6 +12,11 @@ import sys
 import zipfile
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from agentic_controlled_cpanel_sync import should_skip_package_tree_rel  # noqa: E402
+
 SKIP_DIR_NAMES = {
     ".git",
     "__pycache__",
@@ -40,11 +45,14 @@ def rel_posix(path: Path, root: Path) -> str:
 
 
 def should_skip(rel: str) -> bool:
-    parts = Path(rel).parts
+    norm = rel.replace("\\", "/")
+    if should_skip_package_tree_rel(norm):
+        return True
+    parts = Path(norm).parts
     if any(part in SKIP_DIR_NAMES for part in parts):
         return True
     for pat in SKIP_FILE_PATTERNS:
-        if pat.search(rel.replace("\\", "/")):
+        if pat.search(norm):
             return True
     return False
 

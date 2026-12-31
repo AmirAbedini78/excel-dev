@@ -169,4 +169,14 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/parties` دکمه «ایجاد طرف‌حساب»، C-100/S-200، ایجاد P18LEAD با شناسه ۳۵۲. منوی فهرست «شخصی‌سازی فیلدها» را نشان داد. `/settings/fields/parties` باز شد و MultiSelect پیام «فیلد سفارشی چندگزینه‌ای برای موجودیت‌های سیستم حسابداری هنوز پشتیبانی نمی‌شود.» داد و ردیف نساخت. `/sales-docs` دکمه ایجاد پیش‌نویس داشت و شخصی‌سازی فیلد در منو نبود؛ POST `/api/custom-fields` برای sales-docs مقدار ۴۲۲ داد. عرض ۳۹۰ روی طرف‌حساب و تنظیمات فیلد `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
 - باقیمانده غیرمسدودکننده: نشانی مستقیم `/settings/fields/sales-docs` هنوز صفحه را نشان می‌دهد، ولی ذخیره رد می‌شود. پرچم `$fieldsCustomizable` روی بعضی Resourceهای غیرپایه هنوز true است و دروازه مرکزی آن را می‌بندد.
 - طرف موقت P18LEAD پاک شد. C-100/S-200، SKU-1، INV-1 ماندند. مخاطب CRM برای P18LEAD ساخته نشد.
+- commit: `660b078`
+
+## P19 — بسته استقرار یکپارچه dry-run — پذیرفته (فقط dry-run)
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q14 اعمال شد. هیچ ادعای `STAGING_DEPLOY_VERIFIED` نشد. apply روی excel2 انجام نشد.
+- نیازمندی‌ها: ED-PLT-001 (ناقص ماند؛ dry-run آمد، میزبان خوانده نشد)، ED-PLT-005 (ناقص ماند؛ API ریشه در بسته dry-run هست، سازگاری URL روی ۸۰۸۸ تأیید نشد)، ED-REL-001 (ناقص ماند؛ تولید NOT_DEPLOYED)
+- نوبت اول لید رد شد چون dry-run پایتون `erpsmart/modules/Saas/vendor/`، فایل‌های `.log` و `erpsmart/scripts/_*` را کپی می‌کرد. نوبت دوم رد شد چون `ErpsmartControlledSync::buildPlan` همان نشت را داشت و `staging_cron_deploy.php` از همان مسیر اعمال می‌کند. پس از هم‌ترازی Python و PHP، لید دوباره آزمود و فقط dry-run را پذیرفت.
+- آزمون لید: `php -l` روی `scripts/lib/erpsmart_controlled_sync.php` و `tests/php_unified_deploy_package_hygiene_test.php` بدون خطا؛ `python scripts/agentic_controlled_cpanel_sync.py --selftest` → `selftest_ok: true`؛ `python -m unittest tests.test_unified_deploy_dry_run tests.test_staging_package_guards -v` → ۱۱ آزمون OK؛ `php tests/php_unified_deploy_package_hygiene_test.php` → ۱۵ PASS، `copy_count=6000`، `nested_vendor_count=0`. طرح پایتون و PHP هر دو ۶۰۰۰ کپی داشتند. نشت Saas vendor، nested vendor، لاگ و اسکریپت `_` صفر بود. `index.php`، `api.php`، `accounting_api.php`، `mcp_api.php`، `erpsmart/public/build/manifest.json` و `erpsmart/bootstrap/app.php` در طرح بودند. ۲۰ فایل `erpsmart/public/vendor/` عمداً ماند. `app/config.php` و `erpsmart/.env` کپی نشدند. dest آزمایشی mutate نشد. مسیر تولید رد شد. manifest مقدار `mode=dry_run`، `package_scope=unified_excel_dev_v1`، `canonical_dest_hint=/home3/zzflgmfd/excel2.bcsrp/` و `staging_deploy_verified=false` داشت. `.cpanel.yml` همچنان `/bin/false` است.
+- مرورگر: برای dry-run لازم نبود.
+- باقیمانده: apply روی میزبان منتظر Q14 و دسترسی است. Composer روی میزبان باید vendor ریشه و ماژول را نصب کند.
 
