@@ -89,6 +89,8 @@ import { computed, ref } from 'vue'
 
 import { displayDate, looksLikeDateField } from '@/Core/utils/jalali'
 
+import { useShellScope } from '../composables/useShellScope'
+
 import ShellCompanyBar from './ShellCompanyBar.vue'
 
 const props = defineProps({
@@ -99,6 +101,7 @@ const props = defineProps({
 
 const loading = ref(false)
 const error = ref('')
+const { scopeError } = useShellScope()
 const payload = ref(null)
 const policyError = ref('')
 const notice = ref('')
@@ -112,9 +115,14 @@ let requestId = 0
 const empty = computed(() => !(payload.value?.sections || []).some(section => section.key !== 'policy' && section.rows.length > 0))
 
 const errorLabels = {
-  permission_denied: 'نقش کاربر نگاشت‌شده در هسته اجازه مشاهده این گزارش را ندارد.',
-  erpsmart_permission_denied: 'اجازه مشاهده این گزارش را ندارید.',
+  permission_denied: 'نقش کاربر نگاشت‌شده در هسته اجازه مشاهده این رکوردها را ندارد.',
+  erpsmart_permission_denied: 'مجوز ErpSmart برای مشاهده این بخش را ندارید.',
   scope_unmapped: 'نگاشت فعال کاربر به شرکت اکسل ثبت نشده است.',
+  scope_required: 'برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.',
+  membership_revoked: 'عضویت کاربر نگاشت‌شده در فضای کاری لغو شده است.',
+  company_forbidden: 'شرکت نگاشت‌شده در دسترس نیست.',
+  actor_inactive: 'بازیگر نگاشت‌شده غیرفعال است.',
+  workspace_inactive: 'فضای کاری نگاشت‌شده غیرفعال است.',
 }
 
 function display(value, key = '') {
@@ -165,7 +173,7 @@ async function onScopeReady(ready, scope) {
   error.value = ''
   if (!ready || !scope) {
     loading.value = false
-    error.value = 'شرکت نگاشت‌شده انتخاب نشده است.'
+    error.value = scopeError.value || errorLabels.scope_required
     return
   }
 

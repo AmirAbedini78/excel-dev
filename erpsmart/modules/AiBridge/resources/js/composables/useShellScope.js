@@ -1,5 +1,7 @@
 import { ref } from 'vue'
 
+import { bindingDenialCode, shellErrorMessage } from './shellPermission'
+
 // Shared for the lifetime of the SPA so each page does not refetch the binding list.
 const bindings = ref([])
 const workspaceId = ref('')
@@ -41,7 +43,7 @@ export function useShellScope() {
     workspaceId.value = ''
     companyId.value = ''
     if (!rows.length) {
-      scopeError.value = 'نگاشت فعال کاربر به شرکت اکسل ثبت نشده است.'
+      scopeError.value = shellErrorMessage(bindingDenialCode(bindings.value))
     }
   }
 

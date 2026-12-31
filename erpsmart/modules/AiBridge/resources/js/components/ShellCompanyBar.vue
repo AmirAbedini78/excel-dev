@@ -19,7 +19,7 @@
       </select>
     </label>
     <p v-if="scopeError" class="text-sm text-danger-600">{{ scopeError }}</p>
-    <p v-if="!selected && !loading" class="text-sm">
+    <p v-else-if="!selected && !loading" class="text-sm">
       برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.
     </p>
   </div>
@@ -28,6 +28,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
+import { shellErrorMessage } from '../composables/shellPermission'
 import { useShellScope } from '../composables/useShellScope'
 
 const emit = defineEmits(['ready'])
@@ -66,7 +67,7 @@ async function boot() {
     await loadScope()
     await persist()
   } catch (error) {
-    scopeError.value = error?.response?.data?.error || 'خواندن نگاشت شرکت ناموفق بود.'
+    scopeError.value = shellErrorMessage(error?.response?.data?.error, 'خواندن نگاشت شرکت ناموفق بود.')
     emit('ready', false)
   } finally {
     loading.value = false

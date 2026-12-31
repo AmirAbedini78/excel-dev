@@ -251,6 +251,56 @@ class ShellCompanyScope
     }
 
     /**
+     * Why the current user has no usable company scope.
+     * Null means a mapped company is active.
+     */
+    public static function bindingDenial(): ?string
+    {
+        if (self::current() !== null) {
+            return null;
+        }
+
+        $userId = (int) (Auth::id() ?? 0);
+        if ($userId < 1) {
+            return 'scope_required';
+        }
+
+        $gateway = app(RootAppGateway::class);
+        if (! $gateway->available()) {
+            return 'scope_required';
+        }
+
+        try {
+            $bindings = $gateway->bindings($userId);
+        } catch (Throwable) {
+            return 'scope_unmapped';
+        }
+
+        $usable = array_values(array_filter($bindings, static fn (array $row): bool => ! empty($row['usable'])));
+        if ($usable !== []) {
+            return 'scope_required';
+        }
+        if ($bindings === []) {
+            return 'scope_unmapped';
+        }
+
+        $reasons = [];
+        foreach ($bindings as $row) {
+            $reason = (string) ($row['reason'] ?? '');
+            if ($reason !== '') {
+                $reasons[] = $reason;
+            }
+        }
+        foreach (['membership_revoked', 'scope_unmapped', 'company_forbidden', 'actor_inactive', 'workspace_inactive'] as $code) {
+            if (in_array($code, $reasons, true)) {
+                return $code;
+            }
+        }
+
+        return 'scope_unmapped';
+    }
+
+    /**
      * @return array{erpsmart_user_id:int,workspace_id:int,company_id:int}|null
      */
     public static function actor(): ?array

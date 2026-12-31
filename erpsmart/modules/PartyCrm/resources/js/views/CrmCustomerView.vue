@@ -97,6 +97,7 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import ShellCompanyBar from '@/AiBridge/components/ShellCompanyBar.vue'
+import { useShellScope } from '@/AiBridge/composables/useShellScope'
 
 import CrmDeskNav from '../components/CrmDeskNav.vue'
 import { dateLabel, errorLabels, money, natureLabel } from '../crmFormat'
@@ -106,6 +107,7 @@ const loading = ref(false)
 const error = ref('')
 const payload = ref(null)
 const scope = ref(null)
+const { scopeError } = useShellScope()
 let requestId = 0
 
 async function load() {
@@ -114,7 +116,7 @@ async function load() {
   error.value = ''
   if (!scope.value) {
     loading.value = false
-    error.value = errorLabels.scope_required
+    error.value = scopeError.value || errorLabels.scope_required
     return
   }
 

@@ -24,7 +24,7 @@
 | پیاده نشده | 5 |
 | عمداً خارج از دامنه | 4 |
 
-شمارش پس از پذیرش P01، P02، P03، P04، P05، P06، P07 و P08 به‌روز شد. ED-IR-002 و ED-WB-004 پیاده‌شده و آزموده شدند. ED-AI-016 از پیاده نشده به ناقص رفت چون صف job وصل شد ولی حلقه مدل زنده اجرا نشد. ED-AR-003 از پیاده نشده به پیاده‌شده و آزموده رفت. ED-TRS-003 و ED-TRD-002 ناقص ماندند. ED-TRS-001 و ED-TRS-002 پیاده‌شده و آزموده شدند. ED-SAL-001 و ED-PUR-001 پیاده‌شده و آزموده شدند. ED-ACC-003 و ED-O2C-001 ناقص ماندند. ED-CRM-001 پیاده‌شده و آزموده شد. ED-TEN-002 پیاده‌شده و آزموده ماند. ED-TEN-001 ناقص ماند. ED-TEN-003 پیاده نشده ماند. پس از پذیرش P08، ED-AI-009 از پیاده نشده به ناقص رفت. ED-AI-014 و ED-AI-021 ناقص ماندند.
+شمارش پس از پذیرش P01، P02، P03، P04، P05، P06، P07 و P08 به‌روز شد. ED-IR-002 و ED-WB-004 پیاده‌شده و آزموده شدند. ED-AI-016 از پیاده نشده به ناقص رفت چون صف job وصل شد ولی حلقه مدل زنده اجرا نشد. ED-AR-003 از پیاده نشده به پیاده‌شده و آزموده رفت. ED-TRS-003 و ED-TRD-002 ناقص ماندند. ED-TRS-001 و ED-TRS-002 پیاده‌شده و آزموده شدند. ED-SAL-001 و ED-PUR-001 پیاده‌شده و آزموده شدند. ED-ACC-003 و ED-O2C-001 ناقص ماندند. ED-CRM-001 پیاده‌شده و آزموده شد. ED-TEN-002 پیاده‌شده و آزموده ماند. ED-TEN-001 ناقص ماند. ED-TEN-003 پیاده نشده ماند. پس از پذیرش P08، ED-AI-009 از پیاده نشده به ناقص رفت. ED-AI-014 و ED-AI-021 ناقص ماندند. پس از پذیرش P09، ED-TEN-002 پیاده‌شده و آزموده ماند. ES-USR-002 ناقص ماند.
 
 جمع: **139**
 
@@ -228,7 +228,7 @@
 - در محصول یکپارچه پیاده شده؟ بله در کد؛ این نوبت آزمون MySQL دوباره اجرا نشد.
 - **وضعیت:** پیاده‌شده و آزموده
 - دلیل: آزمون‌های php_native_remaining_domains_test و php_shell_scope_proposal_test در مخزن هستند و کد 1=0 را نشان می‌دهد. این نوبت لید دوباره اجرا کرد. پس از نگاشت صریح شرکت دوم، `/parties` مقدار C-100 شرکت اول را نشان نداد.
-- شواهد: ShellCompanyScope; live /parties mapped company and switch to empty second company; php_shell_scope_proposal_test.php PASS; php_shell_mapping_admin_test.php PASS. مسیر درخواست fallback اولین شرکت ندارد. آزمون staging `company-isolation.spec.ts` شاهد ایزولاسیون نیست.
+- شواهد: ShellCompanyScope; live /parties mapped company and switch to empty second company; php_shell_scope_proposal_test.php PASS; php_shell_mapping_admin_test.php PASS; P09 php_shell_permission_matrix_test.php PASS و super-admin بی‌نگاشت روی `/parties` `/sales-docs` `/items` مقدار C-100/INV-1/SKU-1 ندید. مسیر درخواست fallback اولین شرکت ندارد. آزمون staging `company-isolation.spec.ts` شاهد ایزولاسیون نیست.
 
 ## excel-dev / access
 
@@ -1280,8 +1280,8 @@
 - ساختار منبع اصلی رعایت شده؟ CRM حفظ؛ SoR دو لایه.
 - در محصول یکپارچه پیاده شده؟ CRM بله؛ SoR مدل متفاوت.
 - **وضعیت:** ناقص
-- دلیل: دانه‌بندی own/all روی SoR نیست.
-- شواهد: SorPolicy; ShellCompanyScope::rootCan
+- دلیل: دانه‌بندی own/all روی SoR نیست. ماتریس دو لایه Spatie و نقش ریشه با پیام جدا آزموده شد.
+- شواهد: SorPolicy; ShellCompanyScope::rootCan; P09 چهار حالت مجوز پیام فارسی جدا دادند و ننوشتند
 
 ### ES-USR-003
 

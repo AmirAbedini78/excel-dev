@@ -79,7 +79,7 @@ class MasterDataDomainRead
     private static function call(string $method, ?int $id = null): mixed
     {
         $scope = ShellCompanyScope::domainScope();
-        if ($scope === null) {
+        if ($scope === null || ! ShellCompanyScope::rootCan('accounting.master.view')) {
             return $id === null ? [] : null;
         }
 

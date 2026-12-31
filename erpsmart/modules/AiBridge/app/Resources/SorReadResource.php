@@ -151,6 +151,9 @@ abstract class SorReadResource extends Resource implements Exportable
             ShellCompanyScope::constrain($query);
         }
 
+        $rootPermission = \Modules\AiBridge\Support\ShellPermission::rootViewPermission(static::$permission);
+        ShellCompanyScope::constrainRootAccess($query, $rootPermission, '');
+
         $this->constrainParentFilter($query);
     }
 
@@ -197,9 +200,7 @@ abstract class SorReadResource extends Resource implements Exportable
 
     protected function authorized(ResourceRequest $request): bool
     {
-        $user = $request->user();
-
-        return (bool) ($user?->isSuperAdmin() || $user?->can(static::$permission));
+        return \Modules\AiBridge\Support\ShellPermission::denial($request->user(), static::$permission) === null;
     }
 
     protected function registerFields(): void
@@ -881,8 +882,18 @@ abstract class SorReadResource extends Resource implements Exportable
     {
         $form = static::form();
         $user = Auth::user();
-        $view = (bool) ($user && ($user->isSuperAdmin() || $user->can(static::$permission)));
-        $caps = ['create' => false, 'update' => false, 'delete' => false, 'export' => $view, 'family' => $form[0] ?? null];
+        $denial = \Modules\AiBridge\Support\ShellPermission::denial($user, static::$permission);
+        $view = $denial === null;
+        $caps = [
+            'create' => false,
+            'update' => false,
+            'delete' => false,
+            'export' => $view,
+            'view' => $view,
+            'denial' => $denial,
+            'message' => $denial ? \Modules\AiBridge\Support\ShellPermission::message($denial) : null,
+            'family' => $form[0] ?? null,
+        ];
         if ($form && $view && SorForms::boot()) {
             foreach (['create', 'update', 'delete'] as $verb) {
                 $caps[$verb] = SorWriter::allowed($form, $verb, $user);

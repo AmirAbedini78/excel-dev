@@ -34,7 +34,8 @@
 
     <ShellCompanyBar @ready="onScopeReady" />
 
-    <p v-if="loadError" class="mx-auto max-w-5xl text-sm text-danger-600">{{ loadError }}</p>
+    <p v-if="scopeChecked && !scopeReady" class="mx-auto max-w-5xl text-sm text-danger-600">{{ scopeEmptyDescription }}</p>
+    <p v-else-if="loadError" class="mx-auto max-w-5xl text-sm text-danger-600">{{ loadError }}</p>
 
     <div v-if="componentReady" class="mx-auto max-w-5xl">
       <ICard class="mb-6">
@@ -134,6 +135,9 @@ import { useRoute, useRouter } from 'vue-router'
 import ActionSelector from '@/Core/components/Actions/ActionSelector.vue'
 import { displayDate, looksLikeDateField } from '@/Core/utils/jalali'
 
+import { shellErrorMessage } from '../composables/shellPermission'
+import { useShellScope } from '../composables/useShellScope'
+
 import ShellCompanyBar from './ShellCompanyBar.vue'
 import SorFormSlideover from './SorFormSlideover.vue'
 
@@ -168,8 +172,13 @@ const resource = ref({})
 const loadError = ref('')
 const loading = ref(false)
 const scopeReady = ref(false)
+const scopeChecked = ref(false)
 const relatedState = ref([])
 const caps = ref({})
+const { scopeError } = useShellScope()
+const scopeEmptyDescription = computed(() =>
+  scopeError.value || 'برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.'
+)
 const editing = ref(false)
 const addingTo = ref(null)
 
@@ -243,8 +252,13 @@ async function capabilitiesOf(name) {
   try {
     const { data } = await Innoclapps.request(`/aibridge/sor/${name}/capabilities`)
     return data
-  } catch {
-    return {}
+  } catch (error) {
+    const code = error?.response?.data?.error || (error?.response?.status === 403 ? 'erpsmart_permission_denied' : '')
+    return {
+      view: false,
+      denial: code || 'erpsmart_permission_denied',
+      message: shellErrorMessage(code, 'دسترسی به رکوردهای این شرکت ممکن نیست.'),
+    }
   }
 }
 
@@ -296,11 +310,13 @@ async function fetchRecord() {
 
   loading.value = true
   try {
-    const [{ data }, capabilities] = await Promise.all([
-      Innoclapps.request(`/${props.resourceName}/${id}`),
-      capabilitiesOf(props.resourceName),
-    ])
+    const capabilities = await capabilitiesOf(props.resourceName)
     caps.value = capabilities
+    if (capabilities.denial || capabilities.view === false) {
+      loadError.value = capabilities.message || shellErrorMessage(capabilities.denial, 'دسترسی به رکوردهای این شرکت ممکن نیست.')
+      return
+    }
+    const { data } = await Innoclapps.request(`/${props.resourceName}/${id}`)
     if (!data || !data.id) {
       loadError.value = 'رکورد در محدوده شرکت نگاشت‌شده پیدا نشد.'
       return
@@ -308,7 +324,8 @@ async function fetchRecord() {
     resource.value = data
     await fetchRelated(id)
   } catch (error) {
-    loadError.value = error?.response?.data?.message || 'خواندن رکورد ناموفق بود.'
+    const code = error?.response?.data?.error
+    loadError.value = shellErrorMessage(code, error?.response?.data?.message || 'خواندن رکورد ناموفق بود.')
   } finally {
     loading.value = false
   }
@@ -340,12 +357,14 @@ async function remove() {
 }
 
 function onScopeReady(ready) {
+  scopeChecked.value = true
   scopeReady.value = Boolean(ready)
   if (scopeReady.value) {
     fetchRecord()
   } else {
     resource.value = {}
     relatedState.value = []
+    loadError.value = ''
   }
 }
 

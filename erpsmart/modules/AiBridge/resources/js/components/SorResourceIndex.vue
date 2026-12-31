@@ -36,7 +36,7 @@
       </IAlertBody>
     </IAlert>
 
-    <IOverlay v-if="!tableLoaded && scopeReady" show />
+    <IOverlay v-if="scopeReady && (!capsReady || (!permissionDenied && !tableLoaded))" show />
 
     <div v-if="scopeChecked && !scopeReady" class="m-auto mt-8 max-w-5xl">
       <IEmptyState
@@ -45,7 +45,14 @@
       />
     </div>
 
-    <div v-if="scopeReady && shouldShowEmptyState" class="m-auto mt-8 max-w-5xl">
+    <div v-if="scopeReady && permissionDenied" class="m-auto mt-8 max-w-5xl">
+      <IEmptyState
+        :title="emptyTitle"
+        :description="permissionMessage"
+      />
+    </div>
+
+    <div v-if="scopeReady && !permissionDenied && shouldShowEmptyState" class="m-auto mt-8 max-w-5xl">
       <IEmptyState
         :title="emptyTitle"
         :description="caps.create ? 'هنوز رکوردی برای این شرکت ثبت نشده است.' : emptyDescription"
@@ -54,7 +61,7 @@
       />
     </div>
 
-    <div v-if="scopeReady">
+    <div v-if="scopeReady && !permissionDenied && capsReady">
       <ResourceTable
         :key="tableKey"
         :resource-name="resourceName"
@@ -82,6 +89,7 @@ import { useRouter } from 'vue-router'
 
 import { useTable } from '@/Core/composables/useTable'
 
+import { shellErrorMessage } from '../composables/shellPermission'
 import { useShellScope } from '../composables/useShellScope'
 
 import ShellCompanyBar from './ShellCompanyBar.vue'
@@ -101,12 +109,17 @@ const tableEmpty = ref(false)
 const tableLoaded = ref(false)
 const scopeReady = ref(false)
 const scopeChecked = ref(false)
+const capsReady = ref(false)
 const tableKey = ref(0)
 const caps = ref({})
 const creating = ref(false)
 const { scopeError } = useShellScope()
 
 const shouldShowEmptyState = computed(() => tableEmpty.value && tableLoaded.value)
+const permissionDenied = computed(() => Boolean(caps.value.denial) || caps.value.view === false)
+const permissionMessage = computed(() =>
+  caps.value.message || shellErrorMessage(caps.value.denial, 'دسترسی به رکوردهای این شرکت ممکن نیست.')
+)
 const scopeEmptyDescription = computed(() =>
   scopeError.value || 'برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.'
 )
@@ -123,11 +136,19 @@ function handleTableLoaded(e) {
 
 async function loadCapabilities() {
   caps.value = {}
+  capsReady.value = false
   try {
     const { data } = await Innoclapps.request(`/aibridge/sor/${props.resourceName}/capabilities`)
     caps.value = data
-  } catch {
-    caps.value = {}
+  } catch (error) {
+    const code = error?.response?.data?.error || (error?.response?.status === 403 ? 'erpsmart_permission_denied' : '')
+    caps.value = {
+      view: false,
+      denial: code || 'erpsmart_permission_denied',
+      message: shellErrorMessage(code, 'دسترسی به رکوردهای این شرکت ممکن نیست.'),
+    }
+  } finally {
+    capsReady.value = true
   }
 }
 
@@ -153,6 +174,7 @@ function onScopeReady(ready) {
   if (!scopeReady.value) {
     tableEmpty.value = true
     caps.value = {}
+    capsReady.value = false
     return
   }
 

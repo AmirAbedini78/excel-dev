@@ -148,9 +148,10 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 
 import ShellCompanyBar from '@/AiBridge/components/ShellCompanyBar.vue'
+import { shellErrorMessage } from '@/AiBridge/composables/shellPermission'
 import { useShellScope } from '@/AiBridge/composables/useShellScope'
 
-const { loadScope, scopeParams } = useShellScope()
+const { loadScope, scopeParams, scopeError } = useShellScope()
 const catalog = ref([])
 const connection = ref(null)
 const messages = ref([])
@@ -281,7 +282,7 @@ async function send() {
           ? 'محدودیت نرخ 429. دور مدل کامل نشد.'
           : error?.code === 'ECONNABORTED'
             ? 'درخواست چت زمان‌بر شد (timeout).'
-            : error?.response?.data?.reply || error?.response?.data?.error || 'درخواست چت ناموفق بود.',
+            : error?.response?.data?.reply || shellErrorMessage(error?.response?.data?.error, 'درخواست چت ناموفق بود.'),
     })
   } finally {
     busy.value = false
@@ -297,6 +298,10 @@ async function onScopeReady(ready) {
   if (ready) {
     await loadScope()
     await loadPlane()
+    return
+  }
+  if (scopeError.value) {
+    messages.value.push({ role: 'assistant', text: scopeError.value })
   }
 }
 

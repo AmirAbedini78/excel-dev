@@ -28,7 +28,8 @@ class SorController extends Controller
 
     public function capabilities(string $resource): JsonResponse
     {
-        $r = $this->resource($resource);
+        $r = Innoclapps::resourceByName($resource);
+        abort_unless($r instanceof SorReadResource, 404);
 
         return response()->json(['ok' => true] + $r->capabilities());
     }

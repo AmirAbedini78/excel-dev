@@ -73,7 +73,10 @@ abstract class SorModel extends Model implements ResourceableContract
     protected static function booted(): void
     {
         static::addGlobalScope('shellCompany', function (Builder $builder) {
-            ShellCompanyScope::constrainRootAccess($builder, static::$rootPermission, static::$ownerColumn);
+            $permission = static::$rootPermission !== ''
+                ? static::$rootPermission
+                : ShellPermission::forModel(static::class);
+            ShellCompanyScope::constrainRootAccess($builder, $permission, static::$ownerColumn);
 
             static::applyCompanyScope($builder);
         });

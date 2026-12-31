@@ -77,4 +77,13 @@
 - آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_engine_mode_test.php` → `WORKER URL EMPTY: not configured / not ready` و `SHELL ENGINE MODE TEST: PASS`؛ `php_shell_chat_contract_test.php` → `SHELL CHAT CONTRACT TEST: PASS` و `NO LIVE MODEL ROUND`؛ `php_host_api_engine_test.php` → `HOST API ENGINE TEST: PASS`. آزمون بدون workspace با ردیف موقت worker فضای ۱ مقدار heartbeat را null نگه داشت و ردیف موقت پاک شد.
 - مرورگر لید روی `http://127.0.0.1:8088`: `/settings/ai` با `dir=rtl` و `lang=fa-IR` حالت ذخیره‌شده `auto` و مؤثر `remote_worker` چون کلید نیست؛ کارگر «تنظیم نشده؛ آماده نیست». ذخیره `host_api` حالت ذخیره‌شده و مؤثر را `host_api` کرد و ریشه همان مقدار را خواند. `/assistant` سربرگ «حالت: host_api» و «کارگر: تنظیم نشده؛ آماده نیست» را نشان داد. حالت به `auto` برگشت. عرض ۳۹۰ روی هر دو صفحه `scrollWidth=390`. غیرمدیر در PHP ۴۰۳ گرفت. MCP خاموش ماند. `llm_round` ادعا نشد.
 - باقیمانده غیرمسدودکننده پذیرش P08: مدیریت توکن worker، lease، و سیاست درگاه مدل اصل. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
+- commit: `4c2e1c0`
+
+## P09 — ماتریس مجوز دو لایه و حالت خالی — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض‌ها اعمال شد. نگاشت صریح P07 ماند. fallback اولین شرکت برنگشت.
+- نیازمندی‌ها: ED-TEN-002 (بسته ماند)، ES-USR-002 (ناقص ماند؛ own/all روی SoR نیست)، ai.use (خواندن دستیار بدون مجوز ۴۰۳)
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_permission_matrix_test.php` → `SHELL PERMISSION MATRIX TEST: PASS`؛ `php_shell_scope_proposal_test.php` → `SHELL SCOPE PROPOSAL TEST: PASS`. چهار حالت پیام جدا: Spatie «مجوز ErpSmart برای مشاهده این بخش را ندارید.»؛ نقش ریشه «نقش کاربر نگاشت‌شده در هسته اجازه مشاهده این رکوردها را ندارد.»؛ بی‌نگاشت «نگاشت فعال کاربر به شرکت اکسل ثبت نشده است.»؛ عضویت لغوشده «عضویت کاربر نگاشت‌شده در فضای کاری لغو شده است.» هیچ‌کدام fixture را ندیدند و طرف‌حساب ننوشتند.
+- مرورگر لید روی `http://127.0.0.1:8088`: admin نگاشت‌شده `/parties` مقدار C-100/S-200 و `/sales-docs` مقدار INV-1 با ۱۴۰۵/۱۰/۰۷ را دید. super-admin موقت بی‌نگاشت روی `/parties`، `/sales-docs` و `/items` پیام بی‌نگاشت داد، دکمه ایجاد نداشت و C-100/INV-1/SKU-1 ندید. POST طرف‌حساب ۴۰۳ شد و ردیف P09LEADWRITE نوشته نشد. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. کاربر موقت پس از راستی‌آزمایی پاک شد. نگاشت زنده admin ماند.
+- باقیمانده غیرمسدودکننده: پیام ۴۰۳ نوشتن Innoclapps عمومی است؛ صفحه خالی پیام حالت را جدا نشان می‌دهد.
 

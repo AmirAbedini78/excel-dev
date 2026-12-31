@@ -51,7 +51,8 @@ class SorWriter
     {
         $actor = ShellCompanyScope::actor();
         if ($actor === null) {
-            abort(403, 'شرکت فعال انتخاب نشده است.');
+            $denial = ShellCompanyScope::bindingDenial() ?? 'scope_required';
+            abort(403, ShellPermission::message($denial));
         }
         try {
             $out = app(RootAppGateway::class)->scoped($actor, static fn (array $scope) => $fn(
