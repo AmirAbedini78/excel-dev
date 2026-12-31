@@ -117,4 +117,14 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/portal-systems` ایجاد P12LEAD-USER با رمز که در فهرست دیده نشد؛ `/portal-systems/8` «نمایش رمز» مقدار را نشان داد. ویرایش نام کاربری با رمز خالی مقدار قبلی را نگه داشت. `/legacy-notes` یادداشت P12LEAD با سررسید ۱۴۰۵/۱۰/۱۰ ساخت و DB مقدار `2026-12-31` ذخیره کرد. `/legacy-phonebook` ردیف P12LEAD phone با شرکت ۱ ساخت. `/legacy-library` دکمه «بارگذاری فایل» داشت. عرض ۳۹۰ روی پرتال و یادداشت `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
 - باقیمانده غیرمسدودکننده: فیلد رمز در فرم `type=text` است؛ دکمه حذف جزئیات برچسب «بایگانی» دارد.
 - fixture موقت P12LEAD پس از راستی‌آزمایی پاک شد. C-100/S-200 ماندند.
+- commit: `64f6d6a`
+
+## P13 — ایجاد شرکت میزکار و گام تأیید خزانه — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q11 اعمال شد. تأیید پیشنهاد از اجرا جدا ماند. گام تأیید خزانه از ثبت دفتر جدا است.
+- نیازمندی‌ها: ED-WB-002 (بسته)، ED-AR-002 (بسته)، ED-TRS-003 (بسته)
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_company_treasury_confirm_test.php` → `SHELL_COMPANY_TREASURY_CONFIRM=PASS; company=114; receipt=57; payment=17; http_receipt=58`؛ رگرسیون `php_shell_posting_proposal_test.php` → `SHELL POSTING PROPOSAL TEST: PASS`؛ `php_shell_allocate_proposal_test.php` → `SHELL ALLOCATE PROPOSAL TEST: PASS`؛ `php_shell_allocate_action_resolve_test.php` → `SHELL ALLOCATE ACTION RESOLVE TEST: PASS`.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/work-companies` دکمه «ایجاد اطلاعات شرکت»، نام خالی «فیلد نام شرکت الزامی است.»، ایجاد P13LEAD-CO با شناسه ملی `1010P13LEAD` روی `/work-companies/118`. شرکت تازه واحد حسابداری seed نکرد و نگاشت admin روی شرکت ۱ ماند. `/ar-receipts` حالت خالی فارسی. پیش‌نویس روی BNK-1 بدون نگاشت GL پیام «برای این حساب خزانه، نگاشت دفتر کل تنظیم نشده است.» داد و ردیف ننوشت. روی شرکت موقت P13LEAD-TRS پیش‌نویس ARR-4C87BA با تاریخ ۱۴۰۵/۱۰/۱۰ ذخیره میلادی `2026-12-31` ساخت. اقدام پیش‌نویس فقط «تأیید رسید دریافت» بود. تأیید سازنده پیام «ایجادکننده نمی‌تواند همان رسید را تأیید کند (Maker/Checker).» داد و وضعیت draft ماند. تأییدکننده وضعیت را approved کرد و صندوق/سند ننوشت. پیشنهاد ۱۳۸۵ تأیید شد و رسید approved ماند؛ اجرا وضعیت posted، سند ۳۱۹ و یک گردش صندوق نوشت. عرض ۳۹۰ روی رسید و فهرست شرکت `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- باقیمانده غیرمسدودکننده: فیلد وضعیت خام هنوز `draft`/`approved`/`posted` نشان می‌دهد؛ «وضعیت تسویه» فارسی است. زمان پیشنهاد میلادی ماند.
+- fixture موقت P13LEAD و کاربر تأییدکننده پاک شد. نگاشت admin به شرکت ۱ برگشت. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 

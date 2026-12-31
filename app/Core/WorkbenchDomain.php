@@ -13,7 +13,7 @@ final class WorkbenchDomain
         $n = ['textarea', 'توضیحات', ['max' => 4000]];
 
         return [
-            'companies' => ['create' => null, 'update' => 'companies.update', 'delete' => null, 'fields' => [
+            'companies' => ['create' => 'companies.create', 'update' => 'companies.update', 'delete' => null, 'fields' => [
                 'name' => $t('نام شرکت', 190, true),
                 'company_type' => $c('نوع شرکت', 100, 'company_type'),
                 'legal_personality' => $c('شخصیت', 80, 'legal_personality'),
@@ -78,6 +78,19 @@ final class WorkbenchDomain
             $payload = $data + ['_extra' => $extra];
 
             return ShellFormSupport::once($wid, $cid, $uid, 'workbench.'.$entity, $key, $payload, function () use ($entity, $data, $extra, $wid, $cid, $uid) {
+                if ($entity === 'companies') {
+                    $name = (string) ($data['name'] ?? '');
+                    $dup = pdo()->prepare('SELECT 1 FROM companies WHERE workspace_id=? AND name=? LIMIT 1');
+                    $dup->execute([$wid, $name]);
+                    if ($dup->fetchColumn()) {
+                        throw new RuntimeException('شرکتی با این نام در این فضای کاری وجود دارد.');
+                    }
+                    $row = ['workspace_id' => $wid, 'active' => 1, 'extra_json' => json_encode($extra, JSON_UNESCAPED_UNICODE)] + $data;
+                    $newId = ShellFormSupport::insert('companies', $row);
+                    self::log($wid, $uid, $entity, $newId, 'save', 'ذخیره شرکت');
+
+                    return $newId;
+                }
                 $row = ['workspace_id' => $wid, 'company_id' => $cid, 'created_by' => $uid, 'extra_json' => json_encode($extra, JSON_UNESCAPED_UNICODE)] + $data;
                 if ($entity === 'daily_plans') {
                     $row['status'] = 'باز';
@@ -316,10 +329,6 @@ final class WorkbenchDomain
     private static function scopeWhere(string $entity, int $wid, int $cid, int $id): array
     {
         if ($entity === 'companies') {
-            if ($id !== $cid) {
-                throw new RuntimeException('record_not_in_scope');
-            }
-
             return ['id=? AND workspace_id=?', [$id, $wid]];
         }
 

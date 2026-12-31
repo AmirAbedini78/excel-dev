@@ -603,9 +603,16 @@ try {
         'party_id' => $customer, 'cash_account_id' => $cash, 'payment_method' => 'bank_transfer',
         'receipt_date' => date('Y-m-d'), 'amount' => 2500, 'description' => $tag,
     ], null, 'sptest-ar-'.strtolower($tag));
+    sp_expect('وضعیت یا نوع این رکورد', static fn () => ShellFormDomain::action('posting.propose', 'shell_post_ar_receipt', 1, $cid, 1, $receipt, []));
+    InProcessKernel::useScope($checker);
+    ShellFormDomain::action('treasury.ar_receipt_confirm', 'erp_ar_receipts', 1, $cid, $ids['checker'], $receipt, []);
+    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'approved' || $cashMoves() !== 0) {
+        sp_fail('AR receipt confirm posted the ledger');
+    }
+    InProcessKernel::useScope($maker);
     $receiptProposal = ShellFormDomain::action('posting.propose', 'shell_post_ar_receipt', 1, $cid, 1, $receipt, [])['id'];
     ShellProposalWorkflow::transition($pdo, $checker, 'approve', $receiptProposal, 1, 'sptest-ar-post-ap');
-    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'draft' || $cashMoves() !== 0) {
+    if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'approved' || $cashMoves() !== 0) {
         sp_fail('approval alone posted the AR receipt');
     }
     ShellProposalWorkflow::transition($pdo, $checker, 'execute', $receiptProposal, 2, 'sptest-ar-post-ex');

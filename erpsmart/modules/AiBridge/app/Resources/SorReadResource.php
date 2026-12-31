@@ -746,7 +746,11 @@ abstract class SorReadResource extends Resource implements Exportable
         } elseif ($table === 'erp_ar_receipts') {
             // ActionRequest nulls $record, and $when() is then true for every state.
             // Keep post, reverse, and allocate registered so POST .../actions/.../run can resolve.
-            if ($when('draft', 'approved')) {
+            if ($when('draft')) {
+                $actions[] = $A::domain('sor-treasury-ar-receipt-confirm', 'تأیید رسید دریافت', 'treasury.ar_receipt_confirm', 'accounting.treasury.manage', 'finance')
+                    ->confirmed('این تأیید فقط وضعیت رسید را عوض می‌کند و دفتر را ثبت نمی‌کند.');
+            }
+            if ($when('approved')) {
                 $actions[] = $propose('shell_post_ar_receipt', [], 'accounting.treasury.manage');
             }
             if ($when('posted')) {
@@ -778,7 +782,11 @@ abstract class SorReadResource extends Resource implements Exportable
                 }
             }
         } elseif ($table === 'erp_ap_payments') {
-            if ($when('draft', 'approved')) {
+            if ($when('draft')) {
+                $actions[] = $A::domain('sor-treasury-ap-payment-confirm', 'تأیید پرداخت تأمین‌کننده', 'treasury.ap_payment_confirm', 'accounting.treasury.manage', 'finance')
+                    ->confirmed('این تأیید فقط وضعیت پرداخت را عوض می‌کند و دفتر را ثبت نمی‌کند.');
+            }
+            if ($when('approved')) {
                 $actions[] = $propose('shell_post_ap_payment', [], 'accounting.treasury.manage');
             }
             if ($when('posted')) {

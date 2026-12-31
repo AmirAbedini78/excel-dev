@@ -100,6 +100,8 @@ final class ShellFormDomain
             'treasury.cash_gl_company' => ['finance', 'accounting.settings.manage'],
             'treasury.ar_map' => ['finance', 'accounting.settings.manage'],
             'treasury.ap_map' => ['finance', 'accounting.settings.manage'],
+            'treasury.ar_receipt_confirm' => ['finance', 'accounting.treasury.manage'],
+            'treasury.ap_payment_confirm' => ['finance', 'accounting.treasury.manage'],
             'crm.complete', 'crm.move' => ['crm', 'crm.manage'],
             'trade.clearance' => ['trade', 'trade.manage'],
             'workflow.step', 'workflow.activate', 'workflow.retire', 'workflow.open' => ['workflows', 'workflow.manage'],
@@ -131,6 +133,10 @@ final class ShellFormDomain
                 ShellFormSupport::ref('acc_accounts', $id, $wid, $cid, true, 'حساب');
                 ApPostingDomain::setCompanyMap($wid, $cid, $uid, $input);
                 break;
+            case 'treasury.ar_receipt_confirm':
+                return ArSettlementDomain::approveReceipt($wid, $cid, $uid, $id);
+            case 'treasury.ap_payment_confirm':
+                return ApSettlementDomain::approvePayment($wid, $cid, $uid, $id);
             case 'trade.clearance':
                 TradeDomain::updateClearance($wid, $cid, $uid, [
                     'trade_case_id' => $id,

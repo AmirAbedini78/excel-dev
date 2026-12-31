@@ -273,8 +273,8 @@ final class ShellPostingDomain
     {
         $id = (int) $row['id'];
         self::assertSettlementReady($wid, $cid, $row, (string) $row['receipt_date'], AccountingPostingDomain::companyMap($wid, $cid));
-        if ($row['status'] === 'draft') {
-            ArSettlementDomain::approveReceipt($wid, $cid, $uid, $id);
+        if ((string) $row['status'] !== 'approved') {
+            throw new RuntimeException('فقط رسید تأییدشده قابل ثبت دفتر است.');
         }
 
         return ArSettlementDomain::postReceipt($wid, $cid, $uid, $id, $key);
@@ -284,8 +284,8 @@ final class ShellPostingDomain
     {
         $id = (int) $row['id'];
         self::assertSettlementReady($wid, $cid, $row, (string) $row['payment_date'], ApPostingDomain::companyMap($wid, $cid));
-        if ($row['status'] === 'draft') {
-            ApSettlementDomain::approvePayment($wid, $cid, $uid, $id);
+        if ((string) $row['status'] !== 'approved') {
+            throw new RuntimeException('فقط پرداخت تأییدشده قابل ثبت دفتر است.');
         }
 
         return ApSettlementDomain::postPayment($wid, $cid, $uid, $id);
@@ -439,7 +439,7 @@ final class ShellPostingDomain
             'shell_validate_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'draft'),
             'shell_approve_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'validated'),
             'shell_post_purchase_invoice' => self::purchaseAt($wid, $cid, $row, 'approved'),
-            'shell_post_ar_receipt', 'shell_post_ap_payment' => in_array($status, ['draft', 'approved'], true),
+            'shell_post_ar_receipt', 'shell_post_ap_payment' => $status === 'approved',
             'shell_reverse_ar_receipt' => $status === 'posted',
             'shell_allocate_ar_receipt' => $status === 'posted' && ArSettlementDomain::unallocatedReceiptAmount($wid, $cid, $id) > 0,
             'shell_allocate_ap_payment' => $status === 'posted' && ApSettlementDomain::unallocatedPaymentAmount($wid, $cid, $id) > 0,

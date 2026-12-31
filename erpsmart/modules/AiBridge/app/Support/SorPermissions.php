@@ -27,6 +27,7 @@ class SorPermissions
             'crm.manage' => 'مدیریت ارتباط با طرف‌حساب',
             'dashboard.view' => 'مشاهده تقویم میزکار',
             'companies.view' => 'مشاهده اطلاعات شرکت',
+            'companies.create' => 'افزودن شرکت',
             'companies.update' => 'ویرایش اطلاعات شرکت',
             'daily.view' => 'مشاهده برنامه روزانه',
             'daily.create' => 'ایجاد برنامه روزانه',

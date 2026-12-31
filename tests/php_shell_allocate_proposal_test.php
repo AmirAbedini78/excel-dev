@@ -158,6 +158,8 @@ try {
         'party_id' => $customer, 'cash_account_id' => $cash, 'payment_method' => 'bank_transfer',
         'receipt_date' => date('Y-m-d'), 'amount' => 2500, 'description' => $tag,
     ], null, 'satest-ar-'.strtolower($tag));
+    InProcessKernel::useScope($checker);
+    ShellFormDomain::action('treasury.ar_receipt_confirm', 'erp_ar_receipts', 1, $cid, $ids['checker'], $receipt, []);
     $run('shell_post_ar_receipt', $receipt, [], 'satest-ar-pst-ap', 'satest-ar-pst-ex');
     if ($pdo->query("SELECT status FROM erp_ar_receipts WHERE id=$receipt")->fetchColumn() !== 'posted') {
         sa_fail('AR receipt was not posted');
@@ -258,6 +260,8 @@ try {
         'party_id' => $supplier, 'cash_account_id' => $cash, 'payment_method' => 'bank_transfer',
         'payment_date' => date('Y-m-d'), 'amount' => 2000, 'description' => $tag,
     ], null, 'satest-ap-pay-'.strtolower($tag));
+    InProcessKernel::useScope($checker);
+    ShellFormDomain::action('treasury.ap_payment_confirm', 'erp_ap_payments', 1, $cid, $ids['checker'], $payment, []);
     $run('shell_post_ap_payment', $payment, [], 'satest-ap-pay-ap', 'satest-ap-pay-ex');
     if ($pdo->query("SELECT status FROM erp_ap_payments WHERE id=$payment")->fetchColumn() !== 'posted') {
         sa_fail('AP payment was not posted');

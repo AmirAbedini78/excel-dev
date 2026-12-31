@@ -10,7 +10,8 @@ class WorkCompany extends SorModel
 
     protected static string $rootPermission = 'companies.view';
 
-    protected static string $companyScope = 'company';
+    // Original workbench company master is workspace-scoped. Mapped actor remains required.
+    protected static string $companyScope = 'workspace';
 
     protected $hidden = ['tax_username', 'insurance_code'];
 }

@@ -46,6 +46,9 @@ if (! in_array('sor-shell-reverse-ar-receipt', $ar, true)) {
 if (! in_array('sor-shell-post-ar-receipt', $ar, true)) {
     ar_fail('ActionRequest actions() omitted sor-shell-post-ar-receipt; got '.implode(',', $ar));
 }
+if (! in_array('sor-treasury-ar-receipt-confirm', $ar, true)) {
+    ar_fail('ActionRequest actions() omitted sor-treasury-ar-receipt-confirm; got '.implode(',', $ar));
+}
 
 $ap = action_uris(new ApPayment(), '/api/ap-payments/actions/sor-shell-allocate-ap-payment/run');
 if (! in_array('sor-shell-allocate-ap-payment', $ap, true)) {
@@ -53,6 +56,9 @@ if (! in_array('sor-shell-allocate-ap-payment', $ap, true)) {
 }
 if (! in_array('sor-shell-post-ap-payment', $ap, true)) {
     ar_fail('ActionRequest actions() omitted sor-shell-post-ap-payment; got '.implode(',', $ap));
+}
+if (! in_array('sor-treasury-ap-payment-confirm', $ap, true)) {
+    ar_fail('ActionRequest actions() omitted sor-treasury-ap-payment-confirm; got '.implode(',', $ap));
 }
 
 echo "SHELL ALLOCATE ACTION RESOLVE TEST: PASS\n";
