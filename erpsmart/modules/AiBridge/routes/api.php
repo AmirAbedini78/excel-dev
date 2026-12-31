@@ -51,8 +51,11 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/operations/trial-balance', [AiBridgeController::class, 'operationsTrialBalance'])->name('aibridge.api.operations_trial_balance');
     Route::get('/operations/read', [AiBridgeController::class, 'operationsRead'])->name('aibridge.api.operations_read');
     Route::get('/surfaces/{kind}', [AiBridgeController::class, 'domainSurface'])
-        ->where('kind', 'p2p|costing|bi|workflows|production|trade|procurement|operations')
+        ->where('kind', 'p2p|costing|bi|workflows|production|trade|procurement|trading_cockpit|manufacturing_cockpit|operations')
         ->name('aibridge.api.domain_surface');
+    Route::get('/sales/docs/{id}/o2c', [AiBridgeController::class, 'salesO2cPanel'])
+        ->whereNumber('id')
+        ->name('aibridge.api.sales_o2c_panel');
     Route::post('/operations/proposals/{id}/confirm', [AiBridgeController::class, 'confirmProposal'])
         ->whereNumber('id')
         ->name('aibridge.api.operations_confirm');

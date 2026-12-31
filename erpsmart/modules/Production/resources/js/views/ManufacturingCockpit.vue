@@ -1,8 +1,8 @@
 <template>
   <DomainSurface
-    title="تولید و ساخت"
-    description="خواندن فرمول، برنامه و دستور ساخت از ProductionDomain و ManufacturingExecutionDomain. صدور مواد، رسید محصول و ثبت موجودی از این صفحه انجام نمی‌شود."
-    kind="production"
+    title="میز تولید MF-1"
+    description="فرمول، برنامه و شواهد مصرف/رسید — فقط‌خواندنی. ارزش‌گذاری و ثبت GL ساخت مسدود است (GL_BLOCKED). حواله مواد و رسید محصول از این صفحه انجام نمی‌شود."
+    kind="manufacturing_cockpit"
   />
 </template>
 

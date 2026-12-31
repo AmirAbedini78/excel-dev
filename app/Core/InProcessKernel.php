@@ -73,6 +73,8 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/PurchaseDocumentDomain.php';
         require_once APP_ROOT.'/app/Core/TradeDomain.php';
         require_once APP_ROOT.'/app/Core/TradingCockpitDomain.php';
+        require_once APP_ROOT.'/app/Core/DashboardTradingCockpit.php';
+        require_once APP_ROOT.'/app/Core/DashboardManufacturingCockpit.php';
         require_once APP_ROOT.'/app/Core/SalesDomain.php';
         require_once APP_ROOT.'/app/Core/OrderToCashDomain.php';
         require_once APP_ROOT.'/app/Core/AccountingPostingDomain.php';

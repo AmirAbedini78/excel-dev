@@ -120,6 +120,8 @@ class RootAppGateway
             'production' => 'production.view',
             'trade' => 'trade.view',
             'procurement' => 'procurement.view',
+            'trading_cockpit' => 'procurement.view',
+            'manufacturing_cockpit' => 'production.view',
             'operations' => 'operations.view',
         ][$kind] ?? throw new RuntimeException('unknown_surface');
 
@@ -179,6 +181,35 @@ class RootAppGateway
                 'ok' => true,
                 'mutation' => false,
                 'kind' => $kind,
+                'result' => $result,
+            ];
+        });
+    }
+
+    /**
+     * Read-only O2C fulfillment and margin for a sales document.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function salesO2cRead(int $salesDocId, array $actor): array
+    {
+        return $this->call($actor, static function (array $scope) use ($salesDocId): array {
+            $permissions = (array) ($scope['permissions'] ?? []);
+            if (! in_array('sales.view', $permissions, true)) {
+                throw new RuntimeException('permission_denied');
+            }
+
+            $result = \Modules\AiBridge\Support\SalesO2cDomainReader::salesDocPanel(
+                (int) $scope['workspace_id'],
+                (int) $scope['company_id'],
+                $salesDocId
+            );
+
+            return [
+                'ok' => true,
+                'mutation' => false,
+                'posting' => 'blocked',
                 'result' => $result,
             ];
         });

@@ -7,6 +7,12 @@
         <ICardBody>
           <h1 class="mb-2 text-xl font-semibold">{{ title }}</h1>
           <p class="mb-4 text-sm text-neutral-600">{{ description }}</p>
+          <p
+            v-if="readOnlyCockpit"
+            class="mb-4 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          >
+            فقط مشاهده — هیچ عملیات ثبت یا جهش از میز دامنه اجرا نمی‌شود.
+          </p>
           <p v-if="error" class="text-sm text-danger-600">{{ error }}</p>
           <p v-else-if="loading">در حال خواندن از هسته اکسل‌دو…</p>
           <p v-else-if="payload?.unavailable" class="text-sm text-danger-600">
@@ -113,6 +119,8 @@ const moduleEnabled = ref(false)
 let requestId = 0
 
 const empty = computed(() => !(payload.value?.sections || []).some(section => section.key !== 'policy' && section.rows.length > 0))
+
+const readOnlyCockpit = computed(() => props.kind.endsWith('_cockpit'))
 
 const errorLabels = {
   permission_denied: 'نقش کاربر نگاشت‌شده در هسته اجازه مشاهده این رکوردها را ندارد.',

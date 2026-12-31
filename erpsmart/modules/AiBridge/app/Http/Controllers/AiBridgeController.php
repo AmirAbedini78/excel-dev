@@ -345,6 +345,21 @@ class AiBridgeController extends Controller
         }
     }
 
+    public function salesO2cPanel(int $id, Request $request, RootAppGateway $root): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $actor = $this->actor($request, 'sales.view');
+
+            return response()->json($root->salesO2cRead($id, $actor));
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
     public function domainSurface(string $kind, Request $request, RootAppGateway $root): JsonResponse
     {
         $allowed = [
@@ -355,6 +370,8 @@ class AiBridgeController extends Controller
             'production' => 'production.view',
             'trade' => 'trade.view',
             'procurement' => 'purchasing.view',
+            'trading_cockpit' => 'purchasing.view',
+            'manufacturing_cockpit' => 'production.view',
             'operations' => 'operations.view',
         ];
         if (! isset($allowed[$kind])) {

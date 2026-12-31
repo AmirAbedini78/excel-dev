@@ -27,6 +27,8 @@ class DomainSurfaceReader
             'production' => self::production($wid, $cid),
             'trade' => self::trade($wid, $cid),
             'procurement' => self::procurement($wid, $cid),
+            'trading_cockpit' => self::tradingCockpit($wid, $cid),
+            'manufacturing_cockpit' => self::manufacturingCockpit($wid, $cid),
             'operations' => self::operations($wid, $cid),
             default => throw new RuntimeException('unknown_surface'),
         };
@@ -227,6 +229,140 @@ class DomainSurfaceReader
                 ]),
             ],
             ['ثبت دفترکل ارزی، گمرکی و مالیات واردات در این نسخه فعال نیست.']
+        );
+    }
+
+    private static function tradingCockpit(int $wid, int $cid): array
+    {
+        $pipe = \DashboardTradingCockpit::pipeline($wid, $cid, self::DETAIL_LIMIT);
+        $counts = (array) ($pipe['counts'] ?? []);
+        $pipelineRows = [];
+        foreach ((array) ($pipe['rows'] ?? []) as $r) {
+            $paymentClaim = '—';
+            if (! empty($r['payment']) && is_array($r['payment'])) {
+                $paymentClaim = (string) ($r['payment']['claim'] ?? $r['payment']['status'] ?? '—');
+            }
+            $pipelineRows[] = [
+                'document_no' => $r['document_no'] ?? '',
+                'document_date' => $r['document_date'] ?? null,
+                'supplier_name' => $r['supplier_name'] ?? '',
+                'po_status' => $r['po_status'] ?? '',
+                'receipt_count' => $r['receipt_count'] ?? 0,
+                'stage_label' => $r['stage_label'] ?? '',
+                'payment_claim' => $paymentClaim,
+            ];
+        }
+
+        $lifecycleRows = [];
+        $notes = (array) ($pipe['warnings'] ?? []);
+        foreach (array_slice((array) ($pipe['rows'] ?? []), 0, self::DETAIL_LIMIT) as $r) {
+            $poId = (int) ($r['po_id'] ?? 0);
+            if ($poId < 1) {
+                continue;
+            }
+            try {
+                $life = \TradingCockpitDomain::poLifecycle($wid, $cid, $poId);
+                foreach ((array) ($life['timeline'] ?? []) as $step) {
+                    $lifecycleRows[] = [
+                        'po_document_no' => $r['document_no'] ?? '',
+                        'step' => $step['step'] ?? '',
+                        'label' => $step['label'] ?? '',
+                        'status' => $step['status'] ?? '',
+                        'qty' => $step['qty'] ?? null,
+                        'amount_irr' => $step['amount_irr'] ?? null,
+                    ];
+                }
+            } catch (Throwable $e) {
+                $notes[] = 'خط لوله سفارش '.($r['document_no'] ?? $poId).' قابل خواندن نبود.';
+            }
+        }
+
+        return self::payload(
+            [
+                'سفارش‌های خرید' => (int) ($counts['po'] ?? 0),
+                'در انتظار رسید' => (int) ($counts['awaiting_receipt'] ?? 0),
+                'در انتظار تطبیق' => (int) ($counts['awaiting_match'] ?? 0),
+                'در انتظار ثبت AP' => (int) ($counts['awaiting_ap_post'] ?? 0),
+                'در انتظار پرداخت/تخصیص' => (int) ($counts['awaiting_payment'] ?? 0),
+                'پرداخت تخصیص‌شده' => (int) ($counts['allocated'] ?? 0),
+            ],
+            [
+                self::section('pipeline', 'خط لوله TR-1 (سفارش تا پرداخت)', $pipelineRows, [
+                    'document_no' => 'سفارش', 'document_date' => 'تاریخ', 'supplier_name' => 'تأمین‌کننده',
+                    'po_status' => 'وضعیت PO', 'receipt_count' => 'رسید', 'stage_label' => 'مرحله',
+                    'payment_claim' => 'وضعیت پرداخت',
+                ]),
+                self::section('po_lifecycle', 'زمان‌بندی poLifecycle', $lifecycleRows, [
+                    'po_document_no' => 'سفارش', 'step' => 'گام', 'label' => 'شرح', 'status' => 'وضعیت',
+                    'qty' => 'مقدار', 'amount_irr' => 'مبلغ (ریال)',
+                ]),
+            ],
+            array_values(array_unique(array_merge([
+                'میز بازرگانی فقط‌خواندنی است؛ ثبت موجودی، دفتر، پرداخت یا تخصیص از این صفحه انجام نمی‌شود.',
+                'برچسب Paid از پرداخت تخصیص‌نیافته ساخته نمی‌شود.',
+            ], $notes)))
+        );
+    }
+
+    private static function manufacturingCockpit(int $wid, int $cid): array
+    {
+        $snap = \DashboardManufacturingCockpit::snapshot($wid, $cid);
+        $counts = (array) ($snap['counts'] ?? []);
+        $valuation = (array) (($snap['evidence']['valuation'] ?? []) ?: []);
+        $policy = (string) ($valuation['policy'] ?? \DashboardManufacturingCockpit::VALUATION_DEFAULT);
+        $glLabel = $policy === 'BLOCKED' ? 'GL_BLOCKED' : $policy;
+
+        $blockRows = [];
+        foreach ((array) ($snap['blocks'] ?? []) as $b) {
+            $blockRows[] = [
+                'key' => $b['key'] ?? '',
+                'title' => $b['title'] ?? '',
+                'detail' => $b['detail'] ?? '',
+                'owner' => $b['owner'] ?? '',
+            ];
+        }
+
+        $moveRows = [];
+        foreach ((array) (($snap['evidence']['rows'] ?? []) ?: []) as $m) {
+            $moveRows[] = [
+                'movement_date' => $m['movement_date'] ?? null,
+                'movement_type' => $m['movement_type'] ?? '',
+                'direction' => $m['direction'] ?? '',
+                'quantity' => $m['quantity'] ?? null,
+                'reference_no' => $m['reference_no'] ?? '',
+                'status' => $m['status'] ?? '',
+            ];
+        }
+
+        return self::payload(
+            [
+                'فرمول‌های ساخت' => (int) ($counts['boms'] ?? 0),
+                'برنامه تولید' => (int) ($counts['plans'] ?? 0),
+                'مصرف مواد' => (int) ($counts['issues'] ?? 0),
+                'رسید محصول' => (int) ($counts['fg_receipts'] ?? 0),
+                'ارزش‌گذاری GL' => $glLabel,
+            ],
+            [
+                self::section('plans', 'برنامه‌های تولید', (array) ($snap['plans'] ?? []), [
+                    'bom_code' => 'فرمول', 'output_name' => 'محصول', 'warehouse_name' => 'انبار',
+                    'planned_qty' => 'مقدار', 'target_date' => 'موعد', 'stage_label' => 'مرحله',
+                ]),
+                self::section('boms', 'فرمول‌های ساخت', (array) ($snap['boms'] ?? []), [
+                    'code' => 'کد', 'revision' => 'نسخه', 'output_name' => 'محصول', 'component_count' => 'اجزا', 'status' => 'وضعیت',
+                ]),
+                self::section('movements', 'شواهد حرکت انبار تولید', $moveRows, [
+                    'movement_date' => 'تاریخ', 'movement_type' => 'نوع', 'direction' => 'جهت',
+                    'quantity' => 'مقدار', 'reference_no' => 'مرجع', 'status' => 'وضعیت',
+                ]),
+                self::section('blocks', 'هشدارها و محدودیت‌ها', $blockRows, [
+                    'title' => 'عنوان', 'detail' => 'جزئیات', 'owner' => 'مسئول',
+                ]),
+            ],
+            [
+                'میز تولید فقط‌خواندنی است؛ حواله مواد، رسید FG و ثبت دفتر از این صفحه انجام نمی‌شود.',
+                'سیاست RC1: ارزش‌گذاری WIP/FG و ثبت GL ساخت مسدود است (GL_BLOCKED / UNVALUED).',
+                (string) ($valuation['note'] ?? ''),
+            ]
         );
     }
 
