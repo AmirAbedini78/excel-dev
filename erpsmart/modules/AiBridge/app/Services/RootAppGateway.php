@@ -271,6 +271,66 @@ class RootAppGateway
         ];
     }
 
+    /**
+     * Admin mapping catalog. Boots the kernel without resolving a company actor.
+     *
+     * @return array<string, mixed>
+     */
+    public function mappingAdmin(): array
+    {
+        $this->bootKernel();
+        try {
+            return [
+                'ok' => true,
+                'bindings' => \ShellActorMap::listAll(pdo()),
+                'catalog' => \ShellActorMap::catalog(pdo()),
+                'mutation' => false,
+            ];
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function mappingCreate(int $erpsmartUserId, int $excelUserId, int $workspaceId, int $companyId): array
+    {
+        $this->bootKernel();
+        try {
+            $binding = \ShellActorMap::create(pdo(), $erpsmartUserId, $excelUserId, $workspaceId, $companyId);
+
+            return [
+                'ok' => true,
+                'binding' => $binding,
+                'mutation' => true,
+                'wrote_tables' => ['shell_actor_bindings'],
+            ];
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function mappingRevoke(int $id): array
+    {
+        $this->bootKernel();
+        try {
+            $binding = \ShellActorMap::revoke(pdo(), $id);
+
+            return [
+                'ok' => true,
+                'binding' => $binding,
+                'mutation' => true,
+                'wrote_tables' => ['shell_actor_bindings'],
+            ];
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
     public function kernel(): void
     {
         $this->bootKernel();

@@ -39,6 +39,7 @@ return [
         'capabilities' => 'قابلیت‌ها',
         'ai_settings' => 'اتصال دستیار',
         'modules' => 'مرکز ماژول‌ها',
+        'shell_mapping' => 'نگاشت هویت',
         'performance' => 'کارایی',
     ],
 ];

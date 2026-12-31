@@ -1,0 +1,96 @@
+# Shell mapping, scope, posting, and form tests for the unified branch.
+# Non-deploying: no SSH, no cPanel, no secrets apply, no deploy jobs.
+# Fail the job if a required test is skipped or exits non-zero.
+name: Shell Scope Gate
+
+on:
+  pull_request:
+  push:
+    branches:
+      - feature/erpsmart-excel2-unify
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  shell-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: fixture_only
+          MYSQL_DATABASE: excel_fixture
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pfixture_only"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+    env:
+      SHELL_FIXTURE_HOST: "127.0.0.1"
+      SHELL_FIXTURE_PORT: "3306"
+      EXCELDEV_ROOT: ${{ github.workspace }}
+      EXCELDEV_DB_HOST: "127.0.0.1"
+      EXCELDEV_DB_PORT: "3306"
+      EXCELDEV_DB_DATABASE: exceldev_sor
+      EXCELDEV_DB_USERNAME: exceldev
+      EXCELDEV_DB_PASSWORD: exceldev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.2"
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, imap, intl, mbstring, pdo_mysql, tokenizer, xml, zip
+          coverage: none
+      - name: Provision disposable MySQL databases
+        env:
+          MYSQL_ROOT_PASSWORD: fixture_only
+        run: php tests/harness/shell_scope_ci_mysql.php
+      - name: Install ErpSmart PHP dependencies
+        working-directory: erpsmart
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Configure Laravel for disposable CI
+        working-directory: erpsmart
+        run: |
+          cat > .env << 'EOF'
+          APP_NAME=ErpSmart
+          APP_ENV=testing
+          APP_KEY=
+          APP_DEBUG=false
+          APP_URL=http://127.0.0.1:8088
+          IDENTIFICATION_KEY=ci-shell-scope-gate
+          LOG_CHANNEL=stack
+          DB_CONNECTION=mysql
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_DATABASE=erpsmart
+          DB_USERNAME=erpsmart
+          DB_PASSWORD=erpsmart
+          DB_PREFIX=tbl_
+          MAIL_MAILER=array
+          CACHE_STORE=array
+          CACHE_DRIVER=array
+          QUEUE_CONNECTION=sync
+          SESSION_DRIVER=file
+          APP_LOCALE=fa_IR
+          FORCE_RTL=true
+          EXCELDEV_ROOT=${{ github.workspace }}
+          EXCELDEV_DB_HOST=127.0.0.1
+          EXCELDEV_DB_PORT=3306
+          EXCELDEV_DB_DATABASE=exceldev_sor
+          EXCELDEV_DB_USERNAME=exceldev
+          EXCELDEV_DB_PASSWORD=exceldev
+          EOF
+          mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache
+          php artisan key:generate --force
+          php artisan migrate --force
+          php artisan db:seed --class="Modules\\Core\\Database\\Seeders\\SettingsSeeder" --force
+          printf 'Installation Date: %s\n' "$(date +%F)" > storage/.installed
+      - name: Boot kernel and seed explicit CI fixtures
+        run: php tests/harness/shell_scope_ci_prepare.php
+      - name: Run mapping, scope, posting, and form tests
+        run: bash tests/harness/shell_scope_ci_run.sh

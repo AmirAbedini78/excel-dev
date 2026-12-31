@@ -4,7 +4,7 @@
 
 تعداد شکاف: **57**
 
-پس از پذیرش P01، ED-IR-002 و ED-WB-004 از این فهرست خارج شدند. پس از پذیرش P03، ED-AR-003 از این فهرست خارج شد. پس از پذیرش P04، ED-TRS-001 و ED-TRS-002 از این فهرست خارج شدند. پس از پذیرش P05، ED-SAL-001 و ED-PUR-001 از این فهرست خارج شدند. ED-ACC-003 ناقص ماند چون ویرایش پیش‌نویس سند هنوز بسته است. ED-O2C-001 ناقص ماند چون حاشیه فروش هنوز P16 است. پس از پذیرش P06، ED-CRM-001 از این فهرست خارج شد.
+پس از پذیرش P01، ED-IR-002 و ED-WB-004 از این فهرست خارج شدند. پس از پذیرش P03، ED-AR-003 از این فهرست خارج شد. پس از پذیرش P04، ED-TRS-001 و ED-TRS-002 از این فهرست خارج شدند. پس از پذیرش P05، ED-SAL-001 و ED-PUR-001 از این فهرست خارج شدند. ED-ACC-003 ناقص ماند چون ویرایش پیش‌نویس سند هنوز بسته است. ED-O2C-001 ناقص ماند چون حاشیه فروش هنوز P16 است. پس از پذیرش P06، ED-CRM-001 از این فهرست خارج شد. پس از پذیرش P07، ED-TEN-001 ناقص ماند و ED-TEN-003 پیاده نشده ماند.
 
 ## ED-PLT-001 — ناقص
 
@@ -142,13 +142,13 @@
 
 **حالت‌های تفصیلی.** شاد: خواندن/نوشتن scoped. لبه: شناسه workspace دیگر رد. مجوز: RBAC مستأجر.
 
-**آنچه کم است.** CI اجباری برای نگاشت و ایزولاسیون دو workspace روی پوسته. چت بدون actor باید همیشه `scope_required` بماند. مسیر fixture نباید به boot درخواست برگردد.
+**آنچه کم است.** fallback اولین workspace در `Tenant::boot` ریشه اگر `index.php` باز شود. ایزولاسیون چند workspace روی خود پوسته هنوز با آزمون staging ضعیف پوشش داده نشده. چت بدون actor باید همیشه `scope_required` بماند. مسیر fixture نباید به boot درخواست برگردد.
 
-**مسدودکننده.** workflowهای GitHub فقط دروازه‌های ریشه را اجرا می‌کنند.
+**مسدودکننده.** رفتار fallback ریشه excel-dev.
 
 **منتظر پاسخ کاربر؟** خیر.
 
-**شواهد.** ShellActorMap; ShellCompanyScope 1=0; php_shell_scope_proposal_test.php not in GHA; AiBridgeChatService scope_required; InProcessKernel::ensureOperationalRows fixture_seed_forbidden
+**شواهد.** ShellActorMap; ShellMappingController; live `/settings/shell-mapping`; php_shell_mapping_admin_test.php PASS; php_shell_scope_proposal_test.php PASS; `.github/workflows/shell-scope-gate.yml`; AiBridgeChatService scope_required; InProcessKernel::ensureOperationalRows fixture_seed_forbidden
 
 ## ED-TEN-003 — پیاده نشده
 
@@ -158,13 +158,13 @@
 
 **حالت‌های تفصیلی.** شاد: دعوت/نقش. لبه: عضویت workspace اصلی قفل. مجوز: members.manage.
 
-**آنچه کم است.** UI مدیریت اعضای workspace ریشه یا نگاشت صریح نقش‌ها.
+**آنچه کم است.** UI مدیریت اعضای workspace ریشه، دعوت، نقش و مجوز. صفحه `/settings/shell-mapping` فقط نگاشت صریح کاربر/فضای کاری/شرکت است و access اصلی را جایگزین نمی‌کند.
 
-**مسدودکننده.** دو صفحه هویت.
+**مسدودکننده.** دو صفحه هویت. پیش‌فرض Q8 نگاشت را نگه داشت و SSO نخواست.
 
-**منتظر پاسخ کاربر؟** بله — منتظر تصمیم کاربر.
+**منتظر پاسخ کاربر؟** بله — اگر مالک صفحه access کامل ریشه در پوسته بخواهد.
 
-**شواهد.** erpsmart/modules/AiBridge/resources/js/app.js access:'/settings/users'
+**شواهد.** erpsmart/modules/AiBridge/resources/js/app.js access:'/settings/users'; live `/settings/shell-mapping`
 
 ## ED-TEN-004 — پیاده نشده
 

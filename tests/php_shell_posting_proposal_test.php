@@ -353,7 +353,11 @@ try {
     if (($amendExec['executed'] ?? false) !== true || ($amendReplay['replay'] ?? false) !== true || ($amended['status'] ?? '') !== 'pending' || (int) ($amended['revision'] ?? 0) !== 2 || ($amended['invoice_date'] ?? '') !== $amendDate) {
         sp_fail('P2P bill amend did not execute once');
     }
-    $ids['p2p'] = (int) $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='p2p'")->fetchColumn();
+    $p2pRow = $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='p2p'")->fetch(PDO::FETCH_ASSOC);
+    if ($p2pRow === false) {
+        sp_fail('p2p workspace_modules row missing');
+    }
+    $ids['p2p'] = (int) $p2pRow['enabled'];
     $pdo->exec("UPDATE workspace_modules SET enabled=1 WHERE workspace_id=1 AND module_key='p2p'");
     sp_flush_modules();
     InProcessKernel::useScope($maker);
@@ -397,7 +401,11 @@ try {
         sp_fail('P2P match moved cash');
     }
 
-    $ids['production'] = (int) $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='production'")->fetchColumn();
+    $productionRow = $pdo->query("SELECT enabled FROM workspace_modules WHERE workspace_id=1 AND module_key='production'")->fetch(PDO::FETCH_ASSOC);
+    if ($productionRow === false) {
+        sp_fail('production workspace_modules row missing');
+    }
+    $ids['production'] = (int) $productionRow['enabled'];
     $pdo->exec("UPDATE workspace_modules SET enabled=1 WHERE workspace_id=1 AND module_key='production'");
     sp_flush_modules();
     $pdo->prepare("INSERT INTO acc_items (workspace_id,company_id,code,name,item_type,purchase_price_1,active,created_at,updated_at) VALUES (1,?,'SKU-A',?,'goods',0,1,NOW(),NOW())")->execute([$cid, $tag.' جزء الف']);

@@ -39,6 +39,7 @@ return [
         'capabilities' => 'Capabilities',
         'ai_settings' => 'Assistant connection',
         'modules' => 'Module center',
+        'shell_mapping' => 'Identity mapping',
         'performance' => 'Performance',
     ],
 ];

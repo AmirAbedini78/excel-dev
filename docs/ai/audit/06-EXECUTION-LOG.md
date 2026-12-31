@@ -53,3 +53,18 @@
 - مجوز `crm.view` در PHP با ۴۰۳ پوشش داده شد. خواندن ۳۶۰ شمار Contacts و Deals را عوض نکرد (`contacts=0`, `deals=0`).
 - فرصت و فعالیت آزمون پس از PASS پاک شد. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 
+## راستی‌آزمایی مجدد لید روی P04–P06
+
+- HEAD و origin هر دو `b4795d2` بودند؛ P04 `aa37eaa`، P05 `9de0d50`، P06 `b4795d2` از قبل push شده بودند.
+- آزمون لید این نوبت: `php_cash_account_form_test.php` → `CASH ACCOUNT FORM TEST: PASS`؛ `php_shell_sales_purchase_draft_test.php` → `SHELL SALES PURCHASE DRAFT TEST: PASS`؛ `php_crm_http_contract_test.php` → `CRM HTTP CONTRACT TEST: PASS`؛ `php_shell_posting_proposal_test.php` → `SHELL POSTING PROPOSAL TEST: PASS`؛ `php_sor_form_writes_test.php` → `SOR FORM WRITES TEST: PASS`.
+- مرورگر لید: `/cash-accounts` دکمه «ایجاد حساب خزانه» و BNK-1؛ `/sales-docs` INV-1 با ۱۴۰۵/۱۰/۰۷ و «ایجاد پیش‌نویس»؛ `/crm-customers` ردیف C-100 مشتری سپهر و برچسب جدا از `/contacts`. `dir=rtl` و `lang=fa-IR`.
+- پذیرش قبلی P04–P06 با این شواهد تأیید شد.
+
+## P07 — نگاشت هویت و دروازه CI پوسته — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q8 اعمال شد. نگاشت صریح ماند. SSO و ادغام جداول کاربر شروع نشد. صفحه access اعضا/نقش ریشه پیاده نشد.
+- نیازمندی‌ها: ED-TEN-001 (ناقص ماند؛ CI پوسته آمد، fallback ریشه `Tenant::boot` ماند)، ED-TEN-002 (بسته ماند؛ ایزولاسیون دو شرکت دوباره آزموده شد)، ED-TEN-003 (پیاده نشده ماند)
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_mapping_admin_test.php` → `SHELL MAPPING ADMIN TEST: PASS`؛ `php_shell_scope_proposal_test.php` → `SHELL SCOPE PROPOSAL TEST: PASS`؛ هارنس محلی `tests/harness/shell_scope_ci_run.sh` → `SHELL SCOPE CI: PASS` پس از LF کردن اسکریپت. workflow `.github/workflows/shell-scope-gate.yml` مستقرکننده نیست.
+- مرورگر لید روی `http://127.0.0.1:8088` به‌عنوان admin: `/settings/shell-mapping` عنوان «نگاشت هویت»، فرم چهار فیلد صریح، شرکت تا انتخاب فضای کاری غیرفعال و بدون پیش‌فرض. ثبت خالی پیام «کاربر ErpSmart، بازیگر ریشه، فضای کاری و شرکت را صریح انتخاب کنید. شرکت پیش‌فرض انتخاب نمی‌شود.» داد. ردیف زنده Admin به موسسه شهر کتاب مرکزی فعال ماند. نگاشت موقت همان admin به فروشگاه شهر کتاب مرکزی ثبت شد. `/parties` شرکت ۱ مقدار C-100/S-200 را نشان داد؛ تعویض به شرکت ۲ فهرست خالی «هنوز رکوردی برای این شرکت ثبت نشده است.» داد و C-100 نشت نکرد. نگاشت موقت لغو و ردیف آزمایشی پاک شد. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- کاربر بی‌نگاشت در آزمون PHP جدول خالی دید، C-100 ندید و نوشتن طرف‌حساب را ننوشت. غیرمدیر ۴۰۳ گرفت. نوشتن فقط `shell_actor_bindings` بود. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
+

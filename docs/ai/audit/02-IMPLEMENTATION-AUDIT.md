@@ -24,7 +24,7 @@
 | پیاده نشده | 6 |
 | عمداً خارج از دامنه | 4 |
 
-شمارش پس از پذیرش P01، P02، P03، P04، P05 و P06 به‌روز شد. ED-IR-002 و ED-WB-004 پیاده‌شده و آزموده شدند. ED-AI-016 از پیاده نشده به ناقص رفت چون صف job وصل شد ولی حلقه مدل زنده اجرا نشد. ED-AR-003 از پیاده نشده به پیاده‌شده و آزموده رفت. ED-TRS-003 و ED-TRD-002 ناقص ماندند. ED-TRS-001 و ED-TRS-002 پیاده‌شده و آزموده شدند. ED-SAL-001 و ED-PUR-001 پیاده‌شده و آزموده شدند. ED-ACC-003 و ED-O2C-001 ناقص ماندند. ED-CRM-001 پیاده‌شده و آزموده شد.
+شمارش پس از پذیرش P01، P02، P03، P04، P05، P06 و P07 به‌روز شد. ED-IR-002 و ED-WB-004 پیاده‌شده و آزموده شدند. ED-AI-016 از پیاده نشده به ناقص رفت چون صف job وصل شد ولی حلقه مدل زنده اجرا نشد. ED-AR-003 از پیاده نشده به پیاده‌شده و آزموده رفت. ED-TRS-003 و ED-TRD-002 ناقص ماندند. ED-TRS-001 و ED-TRS-002 پیاده‌شده و آزموده شدند. ED-SAL-001 و ED-PUR-001 پیاده‌شده و آزموده شدند. ED-ACC-003 و ED-O2C-001 ناقص ماندند. ED-CRM-001 پیاده‌شده و آزموده شد. ED-TEN-002 پیاده‌شده و آزموده ماند. ED-TEN-001 ناقص ماند. ED-TEN-003 پیاده نشده ماند.
 
 جمع: **139**
 
@@ -216,8 +216,8 @@
 - ساختار منبع اصلی رعایت شده؟ workspace ریشه حفظ شده.
 - در محصول یکپارچه پیاده شده؟ روی مسیر پوسته scoped؛ ریشه fallback خودش را دارد.
 - **وضعیت:** ناقص
-- دلیل: جداسازی دامنه در پوسته با نگاشت کار می‌کند؛ آزمون ایزولاسیون staging ضعیف است و CI پوسته را اجباری نکرده. چت اگر actor نداشته باشد برای صندوق/جستجو/ابزار `scope_required` برمی‌گرداند. اگر دقیقاً یک نگاشت قابل‌استفاده باشد `singleMappedActor()` همان را برمی‌دارد؛ این انتخاب اولین شرکت پایگاه نیست. `ensureOperationalRows` هنوز پس از پرچم fixture اولین workspace/شرکت را برمی‌دارد و روی boot درخواست صدا زده نمی‌شود.
-- شواهد: ShellActorMap; ShellCompanyScope 1=0; php_shell_scope_proposal_test.php not in GHA; AiBridgeChatService scope_required; InProcessKernel::ensureOperationalRows fixture_seed_forbidden
+- دلیل: جداسازی دامنه در پوسته با نگاشت کار می‌کند. صفحه `/settings/shell-mapping` نگاشت صریح می‌نویسد و شرکت پیش‌فرض برنمی‌دارد. workflow غیرمستقرکننده `shell-scope-gate.yml` آزمون scope را اجباری می‌کند. `Tenant::boot` ریشه هنوز اگر اپراتور `index.php` را باز کند اولین workspace را برمی‌دارد. چت اگر actor نداشته باشد برای صندوق/جستجو/ابزار `scope_required` برمی‌گرداند. اگر دقیقاً یک نگاشت قابل‌استفاده باشد `singleMappedActor()` همان را برمی‌دارد؛ این انتخاب اولین شرکت پایگاه نیست. `ensureOperationalRows` هنوز پس از پرچم fixture اولین workspace/شرکت را برمی‌دارد و روی boot درخواست صدا زده نمی‌شود.
+- شواهد: ShellActorMap; ShellMappingController; live `/settings/shell-mapping`; php_shell_mapping_admin_test.php PASS; php_shell_scope_proposal_test.php PASS; shell-scope-gate.yml; AiBridgeChatService scope_required; InProcessKernel::ensureOperationalRows fixture_seed_forbidden
 
 ### ED-TEN-002
 
@@ -227,8 +227,8 @@
 - ساختار منبع اصلی رعایت شده؟ دامنه SoR حفظ شده.
 - در محصول یکپارچه پیاده شده؟ بله در کد؛ این نوبت آزمون MySQL دوباره اجرا نشد.
 - **وضعیت:** پیاده‌شده و آزموده
-- دلیل: آزمون‌های php_native_remaining_domains_test و php_shell_scope_proposal_test در مخزن هستند و کد 1=0 را نشان می‌دهد. این نوبت دوباره اجرا نشد.
-- شواهد: ShellCompanyScope; live /parties mapped company; tests listed. مسیر درخواست fallback اولین شرکت ندارد. آزمون staging `company-isolation.spec.ts` شاهد ایزولاسیون نیست.
+- دلیل: آزمون‌های php_native_remaining_domains_test و php_shell_scope_proposal_test در مخزن هستند و کد 1=0 را نشان می‌دهد. این نوبت لید دوباره اجرا کرد. پس از نگاشت صریح شرکت دوم، `/parties` مقدار C-100 شرکت اول را نشان نداد.
+- شواهد: ShellCompanyScope; live /parties mapped company and switch to empty second company; php_shell_scope_proposal_test.php PASS; php_shell_mapping_admin_test.php PASS. مسیر درخواست fallback اولین شرکت ندارد. آزمون staging `company-isolation.spec.ts` شاهد ایزولاسیون نیست.
 
 ## excel-dev / access
 
@@ -240,8 +240,8 @@
 - ساختار منبع اصلی رعایت شده؟ صفحه V4 بازتولید نشده.
 - در محصول یکپارچه پیاده شده؟ خیر به‌عنوان ادمین access اصلی.
 - **وضعیت:** پیاده نشده
-- دلیل: دو صفحه هویت جداست و ادمین نقش ریشه در پوسته نیست.
-- شواهد: erpsmart/modules/AiBridge/resources/js/app.js access:'/settings/users'
+- دلیل: دو صفحه هویت جداست و ادمین نقش ریشه در پوسته نیست. P07 صفحه نگاشت هویت صریح را آورد؛ دعوت، نقش و مجوز workspace هنوز در پوسته نیست.
+- شواهد: erpsmart/modules/AiBridge/resources/js/app.js access:'/settings/users'; live `/settings/shell-mapping` فقط shell_actor_bindings
 
 ## excel-dev / platform
 
@@ -1115,7 +1115,7 @@
 - در محصول یکپارچه پیاده شده؟ برای ریشه در مخزن؛ برای محصول یکپارچه اثبات این نوبت نیست.
 - **وضعیت:** ناقص
 - دلیل: پذیرش RC1 روی UI پوسته و Jalali پوسته پوشش داده نشده.
-- شواهد: rc1-mysql-php-gate.yml unchanged vs origin/main; this audit did not rerun. company-isolation.spec.ts فقط status<500 روی cockpit ریشه است و شاهد ایزولاسیون نیست. آزمون ایران RC1 اگر تصویر Docker نباشد SkipTest می‌دهد و دروازه تجاری روی skip شکست نمی‌خورد. workflowهای یکپارچه با origin/main یکی‌اند و php_shell_scope را اجباری نمی‌کنند.
+- شواهد: rc1-mysql-php-gate.yml unchanged vs origin/main; this audit did not rerun. company-isolation.spec.ts فقط status<500 روی cockpit ریشه است و شاهد ایزولاسیون نیست. آزمون ایران RC1 اگر تصویر Docker نباشد SkipTest می‌دهد و دروازه تجاری روی skip شکست نمی‌خورد. پس از P07، `shell-scope-gate.yml` آزمون `php_shell_scope_proposal_test.php` را اجباری می‌کند و مستقرکننده نیست.
 
 ### ED-REL-001
 

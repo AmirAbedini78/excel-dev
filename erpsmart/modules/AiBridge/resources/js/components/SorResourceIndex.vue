@@ -38,6 +38,13 @@
 
     <IOverlay v-if="!tableLoaded && scopeReady" show />
 
+    <div v-if="scopeChecked && !scopeReady" class="m-auto mt-8 max-w-5xl">
+      <IEmptyState
+        :title="emptyTitle"
+        :description="scopeEmptyDescription"
+      />
+    </div>
+
     <div v-if="scopeReady && shouldShowEmptyState" class="m-auto mt-8 max-w-5xl">
       <IEmptyState
         :title="emptyTitle"
@@ -75,6 +82,8 @@ import { useRouter } from 'vue-router'
 
 import { useTable } from '@/Core/composables/useTable'
 
+import { useShellScope } from '../composables/useShellScope'
+
 import ShellCompanyBar from './ShellCompanyBar.vue'
 import SorFormSlideover from './SorFormSlideover.vue'
 
@@ -91,11 +100,16 @@ const { reloadTable } = useTable(props.resourceName)
 const tableEmpty = ref(false)
 const tableLoaded = ref(false)
 const scopeReady = ref(false)
+const scopeChecked = ref(false)
 const tableKey = ref(0)
 const caps = ref({})
 const creating = ref(false)
+const { scopeError } = useShellScope()
 
 const shouldShowEmptyState = computed(() => tableEmpty.value && tableLoaded.value)
+const scopeEmptyDescription = computed(() =>
+  scopeError.value || 'برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.'
+)
 const createLabel = computed(() => {
   if (caps.value.entity === 'master_proposal') return 'پیشنهاد اطلاعات پایه'
   if (['sales', 'purchase', 'voucher', 'ar_receipt', 'ap_payment'].includes(caps.value.entity)) return 'ایجاد پیش‌نویس'
@@ -131,6 +145,7 @@ function onCreated(record) {
 }
 
 function onScopeReady(ready) {
+  scopeChecked.value = true
   scopeReady.value = Boolean(ready)
   tableLoaded.value = false
   tableEmpty.value = false

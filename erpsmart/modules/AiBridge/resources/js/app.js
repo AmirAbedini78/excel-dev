@@ -1,5 +1,6 @@
 import AiCopilotDrawer from './components/AiCopilotDrawer.vue'
 import DomainSurface from './components/DomainSurface.vue'
+import ShellMappingPage from './views/ShellMappingPage.vue'
 import { routeView } from './routeView'
 
 const excelTargets = {
@@ -78,6 +79,13 @@ if (window.Innoclapps) {
         description: 'نمای خرید، دریافت کالا و تطبیق فاکتورهای تأمین‌کننده.',
       }),
       meta: { title: 'میز خرید و بازرگانی' },
+    })
+
+    router.addRoute({
+      path: '/settings/shell-mapping',
+      name: 'shell-mapping',
+      component: ShellMappingPage,
+      meta: { title: 'نگاشت هویت' },
     })
 
     router.addRoute({

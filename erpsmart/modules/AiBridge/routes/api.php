@@ -2,6 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\AiBridge\Http\Controllers\AiBridgeController;
+use Modules\AiBridge\Http\Controllers\ShellMappingController;
 use Modules\AiBridge\Http\Controllers\SorController;
 
 /*
@@ -12,6 +13,11 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/status', [AiBridgeController::class, 'status'])->name('aibridge.api.status');
     Route::get('/scope', [AiBridgeController::class, 'scope'])->name('aibridge.api.scope');
     Route::put('/scope', [AiBridgeController::class, 'selectScope'])->name('aibridge.api.scope.select');
+    Route::get('/mapping', [ShellMappingController::class, 'index'])->name('aibridge.api.mapping');
+    Route::post('/mapping', [ShellMappingController::class, 'store'])->name('aibridge.api.mapping.store');
+    Route::post('/mapping/{id}/revoke', [ShellMappingController::class, 'revoke'])
+        ->whereNumber('id')
+        ->name('aibridge.api.mapping.revoke');
     Route::get('/connection', [AiBridgeController::class, 'connection'])->name('aibridge.api.connection');
     Route::put('/connection', [AiBridgeController::class, 'updateConnection'])->name('aibridge.api.connection.update');
     Route::post('/chat', [AiBridgeController::class, 'chat'])->name('aibridge.api.chat');

@@ -19,7 +19,7 @@
       </select>
     </label>
     <p v-if="scopeError" class="text-sm text-danger-600">{{ scopeError }}</p>
-    <p v-else-if="!selected && !loading" class="text-sm">
+    <p v-if="!selected && !loading" class="text-sm">
       برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.
     </p>
   </div>
