@@ -192,4 +192,15 @@
 - fixture موقت P17RAG پاک شد. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 - commit: `06cc6b6`. HEAD و origin پس از push هر دو `06cc6b6` بودند.
 - راستی‌آزمایی دوباره لید پس از `06cc6b6`: درخت commitشده `mcp_api.php` هنوز بدون بافر BOM بود و حالت خالی `/ai-rag-sources` دکمه ایجاد نشان می‌داد در حالی که capabilities.create برابر false بود. پس از بافر خروجی در `mcp_api.php` و بستن دکمه/دیالوگ ایجاد وقتی create نیست، لید دوباره آزمود. GET و POST روی `http://127.0.0.1:8088/mcp_api.php` هر دو HTTP 503 و بدون Warning بودند. `php_shell_rag_acl_test.php`، `php_shell_observability_test.php`، `php_mcp_deploy_path_test.php`، `php_mcp_security_test.php` و `php_enterprise_rag_acl_test.php` PASS شدند. `/ai-rag-sources` پیام خالی فارسی را بدون دکمه ایجاد نشان داد. `/parties` همچنان «ایجاد طرف‌حساب» و C-100/S-200 را داشت. عرض ۳۹۰ روی منابع بازیابی `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. fixtureهای P17RAG صفر ماندند.
+- commit پیگیری P17: `58814ad`. HEAD و origin پس از آن هر دو `58814ad` بودند.
+
+## P22 — SaaS و runbook هویت — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q9 اعمال شد. وصل خودکار مستأجر به workspace ممنوع ماند. SaaS فعال نشد. شرکت پیش‌فرض انتخاب نشد.
+- نیازمندی‌ها: ES-SAAS-001 (ناقص ماند؛ ماتریس هویت آمد، فعال‌سازی و ثبت مستأجر اصل ناتمام ماند)، ED-TEN-004 (پیاده نشده ماند؛ runbook ایجاد و ورود workspace را فقط سطح ریشه اعلام کرد)
+- نوبت اول لید رد شد چون runbook می‌گفت مستأجر می‌تواند در CRM کار کند، در حالی که `/saas/tenants` به ۴۰۳ می‌رفت. پس از ثبت درگاه `saas_module_active` لید دوباره آزمود و پذیرفت.
+- آزمون لید: `php -l` روی `tests/php_shell_identity_saas_test.php` بدون خطا؛ `php_shell_mapping_admin_test.php` → `SHELL MAPPING ADMIN TEST: PASS`؛ `php_shell_scope_proposal_test.php` → `SHELL SCOPE PROPOSAL TEST: PASS`؛ `php_shell_identity_saas_test.php` → `SHELL IDENTITY SAAS TEST: PASS`. کاربر موقت آزمون پاک شد. نگاشت زنده admin روی شرکت ۱ ماند.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/settings/shell-mapping` چهار فیلد صریح و بدون شرکت پیش‌فرض؛ ردیف Admin به موسسه شهر کتاب مرکزی فعال. `/parties` مقدار C-100 و S-200. `/contacts` خالی و بدون C-100. `/settings/Saas` فرم کد فعال‌سازی را نشان داد و فعال نشد. `/saas/tenants` به `/403` با پیام `Module is inactive. Please activate it via settings/saas.` رفت. عرض ۳۹۰ روی نگاشت، طرف‌حساب، مخاطب، تنظیمات SaaS و ۴۰۳ مقدار `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- باقیمانده: فعال‌سازی SaaS و کنسول platform پوسته انجام نشد. فایل‌های ارز P20 در درخت کاری شروع شده بود و چون P20 منتظر Q6 است commit نشد.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 
