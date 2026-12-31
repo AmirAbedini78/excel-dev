@@ -194,6 +194,8 @@ try {
         'shell_reverse_ap_invoice' => ['ApPostingDomain', 'reversePostedInvoice'],
         'shell_inventory_receipt' => ['InventoryDomain', 'createReceipt'],
         'shell_create_check' => ['AiToolRegistry', 'executeProposal'],
+        'shell_transition_check' => ['TreasuryDomain', 'transitionCheck'],
+        'shell_reverse_inventory_movement' => ['InventoryDomain', 'reverseMovement'],
         'shell_p2p_approve_order' => ['PurchaseMatchingDomain', 'approveOrder'],
         'shell_p2p_submit_bill' => ['PurchaseMatchingDomain', 'submit'],
         'shell_p2p_approve_bill' => ['PurchaseMatchingDomain', 'approve'],

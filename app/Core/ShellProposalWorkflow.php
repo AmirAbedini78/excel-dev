@@ -24,6 +24,8 @@ final class ShellProposalWorkflow
         'shell_reverse_ap_invoice',
         'shell_inventory_receipt',
         'shell_create_check',
+        'shell_transition_check',
+        'shell_reverse_inventory_movement',
         'shell_p2p_approve_order',
         'shell_p2p_submit_bill',
         'shell_p2p_approve_bill',

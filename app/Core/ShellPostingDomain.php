@@ -26,6 +26,8 @@ final class ShellPostingDomain
         'shell_reverse_ap_invoice' => ['acc_purchase_docs', 'برگشت فاکتور خرید ثبت‌شده', ['accounting.vouchers.manage'], 'finance', 'gl', false],
         'shell_inventory_receipt' => ['acc_purchase_docs', 'رسید انبار خرید', ['inventory.manage'], 'inventory', 'stock', true],
         'shell_create_check' => ['acc_cash_accounts', 'ثبت چک', ['accounting.treasury.manage'], 'finance', 'check', true],
+        'shell_transition_check' => ['acc_checks', 'تغییر وضعیت چک', ['accounting.treasury.manage'], 'finance', 'check', true],
+        'shell_reverse_inventory_movement' => ['acc_stock_movements', 'برگشت حرکت موجودی', ['inventory.manage'], 'inventory', 'stock', true],
         'shell_p2p_approve_order' => ['acc_purchase_docs', 'تأیید سفارش خرید', ['accounting.purchase.manage'], 'finance', 'p2p_order', false],
         'shell_p2p_submit_bill' => ['acc_purchase_docs', 'ارسال صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_bill', false],
         'shell_p2p_approve_bill' => ['erp_p2p_vendor_bills', 'تأیید صورتحساب تأمین‌کننده', ['accounting.purchase.manage'], 'finance', 'p2p_match', false],
@@ -106,6 +108,9 @@ final class ShellPostingDomain
                     continue;
                 }
                 if ($tool === 'shell_create_check' && ($prev['data']['check_no'] ?? '') !== $data['check_no']) {
+                    continue;
+                }
+                if ($tool === 'shell_transition_check' && ($prev['data']['target_status'] ?? '') !== ($data['target_status'] ?? '')) {
                     continue;
                 }
                 if ($tool === 'shell_p2p_submit_bill' && ($prev['data']['invoice_no'] ?? '') !== $data['invoice_no']) {
@@ -196,6 +201,8 @@ final class ShellPostingDomain
                     'tool_name' => 'create_check',
                     'arguments_json' => json_encode(['cash_account_id' => $id] + $data, JSON_UNESCAPED_UNICODE),
                 ], $uid),
+                'shell_transition_check' => TreasuryDomain::transitionCheck($wid, $cid, $uid, $id, (string) $data['target_status'], (string) ($data['notes'] ?? '')),
+                'shell_reverse_inventory_movement' => InventoryDomain::reverseMovement($wid, $cid, $uid, ['movement_id' => $id, 'idempotency_key' => $key, 'notes' => (string) ($data['notes'] ?? '')]),
                 'shell_p2p_approve_order' => self::approveP2pOrder($wid, $cid, $uid, $id),
                 'shell_p2p_submit_bill' => PurchaseMatchingDomain::submit($wid, $cid, $uid, $id, (string) $data['invoice_no'], (string) $data['invoice_date'], (array) $data['lines']),
                 'shell_p2p_approve_bill' => PurchaseMatchingDomain::approve($wid, $cid, $uid, $id) + ['bill_id' => $id],
@@ -219,6 +226,8 @@ final class ShellPostingDomain
             'shell_deliver_sales_stock' => ['sales-deliveries', (int) ($out['id'] ?? 0)],
             'shell_inventory_receipt' => ['inventory-receipts', (int) ($out['id'] ?? 0)],
             'shell_create_check' => ['acc-checks', (int) ($out['id'] ?? 0)],
+            'shell_transition_check' => ['acc-checks', $id],
+            'shell_reverse_inventory_movement' => ['stock-movements', self::reverseInventoryResultMovementId($wid, $cid, $row, $out)],
             'shell_post_sales_invoice', 'shell_post_purchase_invoice', 'shell_post_ar_receipt', 'shell_post_ap_payment' => ['vouchers', (int) ($out['voucher_id'] ?? 0)],
             'shell_reverse_ar_receipt', 'shell_allocate_ar_receipt' => ['ar-receipts', $id],
             'shell_allocate_ap_payment' => ['ap-payments', $id],
@@ -388,6 +397,15 @@ final class ShellPostingDomain
                 return $status === 'final' ? ['id' => $id, 'status' => 'final', 'voucher_id' => $id, 'existing' => true] : null;
             case 'shell_close_fiscal_year':
                 return $status === 'closed' ? ['id' => $id, 'status' => 'closed', 'existing' => true] : null;
+            case 'shell_transition_check':
+                $target = (string) ($data['target_status'] ?? '');
+
+                return $target !== '' && $status === $target
+                    ? ['id' => $id, 'status' => $target, 'existing' => true] : null;
+            case 'shell_reverse_inventory_movement':
+                $rev = self::stockMovementReversed($wid, $cid, $row);
+
+                return $rev !== false ? ['movement_id' => $id, 'existing' => true] + $rev : null;
         }
 
         return null;
@@ -446,6 +464,8 @@ final class ShellPostingDomain
             'shell_reverse_ap_invoice' => in_array($type, ['purchase_invoice_goods', 'purchase_invoice_service'], true) && ApPostingDomain::workflowStatus($wid, $cid, $id)['status'] === 'posted',
             'shell_inventory_receipt' => in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true) && !in_array($status, ['void', 'cancelled'], true),
             'shell_create_check' => (int) $row['active'] === 1,
+            'shell_transition_check' => TreasuryDomain::allowedTargetStatuses((string) ($row['direction'] ?? ''), (string) ($row['status'] ?? 'open')) !== [],
+            'shell_reverse_inventory_movement' => self::stockMovementReversible($wid, $cid, $row),
             'shell_p2p_approve_order' => $type === 'purchase_order_goods' && $status === 'draft',
             'shell_p2p_submit_bill' => $type === 'purchase_order_goods' && in_array($status, ['approved', 'final'], true) && self::p2pInvoiceable($wid, $cid, $id),
             'shell_p2p_approve_bill' => $status === 'pending',
@@ -587,6 +607,21 @@ final class ShellPostingDomain
             case 'shell_allocate_ar_receipt':
             case 'shell_allocate_ap_payment':
                 return self::allocateData($tool, $wid, $cid, $row, $in);
+            case 'shell_transition_check':
+                $direction = (string) ($row['direction'] ?? '');
+                $allowed = TreasuryDomain::allowedTargetStatuses($direction, (string) ($row['status'] ?? 'open'));
+                if (!$allowed) {
+                    throw new RuntimeException('این چک برای تغییر وضعیت آماده نیست.');
+                }
+                $options = array_intersect_key(TreasuryDomain::CHECK_STATUS_LABELS, array_flip($allowed));
+                $target = $S::choice($in['target_status'] ?? '', array_keys($options), '', 'وضعیت هدف');
+
+                return [
+                    'target_status' => $target,
+                    'notes' => $notes() ?: 'تغییر وضعیت پس از تأیید و اجرای پیشنهاد',
+                ];
+            case 'shell_reverse_inventory_movement':
+                return ['notes' => $notes(1000)];
             case 'shell_create_check':
                 $data = [
                     'direction' => $S::choice($in['direction'] ?? '', ['receivable', 'payable'], 'receivable', 'نوع چک'),
@@ -794,6 +829,8 @@ final class ShellPostingDomain
             'erp_production_boms' => ['code', 'revision', 'output_item_id', 'output_qty', 'notes', 'created_by'],
             'acc_vouchers' => ['voucher_no', 'voucher_date', 'voucher_type', 'description', 'total_debit', 'total_credit', 'created_by'],
             'acc_fiscal_years' => ['title', 'start_date', 'end_date'],
+            'acc_checks' => ['direction', 'check_no', 'amount', 'due_date', 'party_id', 'cash_account_id', 'status', 'notes'],
+            'acc_stock_movements' => ['movement_date', 'movement_type', 'direction', 'warehouse_id', 'item_id', 'quantity', 'unit_cost', 'source_type', 'source_id', 'source_line_id', 'reference_no', 'status'],
             default => ['id', 'name'],
         };
         $payload = [];
@@ -847,5 +884,98 @@ final class ShellPostingDomain
     public static function unlock(PDO $db, string $name): void
     {
         $db->prepare('SELECT RELEASE_LOCK(?)')->execute([$name]);
+    }
+
+    private static function stockMovementReversible(int $wid, int $cid, array $row): bool
+    {
+        if ((string) ($row['status'] ?? '') !== 'posted') {
+            return false;
+        }
+        if ((string) ($row['source_type'] ?? '') !== WarehouseStockApi::EVENT_SOURCE_TYPE) {
+            return false;
+        }
+        $eventId = (int) ($row['source_id'] ?? 0);
+        if ($eventId < 1) {
+            return false;
+        }
+        $st = pdo()->prepare("SELECT status,event_type FROM erp_wms_stock_events WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1");
+        $st->execute([$eventId, $wid, $cid]);
+        $event = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$event || (string) ($event['status'] ?? '') !== 'posted') {
+            return false;
+        }
+
+        return (string) ($event['event_type'] ?? '') !== 'movement_reversal';
+    }
+
+    /** @return array<string, mixed>|false */
+    private static function stockMovementReversed(int $wid, int $cid, array $row)
+    {
+        if ((string) ($row['source_type'] ?? '') !== WarehouseStockApi::EVENT_SOURCE_TYPE) {
+            return false;
+        }
+        $eventId = (int) ($row['source_id'] ?? 0);
+        if ($eventId < 1) {
+            return false;
+        }
+        $st = pdo()->prepare('SELECT status,reversed_by_event_id FROM erp_wms_stock_events WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1');
+        $st->execute([$eventId, $wid, $cid]);
+        $event = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$event || (string) ($event['status'] ?? '') !== 'reversed') {
+            return false;
+        }
+
+        $revEventId = (int) ($event['reversed_by_event_id'] ?? 0);
+        $movementId = self::reverseInventoryResultMovementId($wid, $cid, $row, [
+            'id' => $revEventId,
+            'movement_ids' => [],
+        ]);
+
+        return [
+            'reversal_of_event_id' => $eventId,
+            'id' => $revEventId,
+            'status' => 'reversed',
+            'movement_ids' => $movementId > 0 ? [$movementId] : [],
+        ];
+    }
+
+    /** Link execute results to a posted acc_stock_movements row from the reversal event, not the WMS event id. */
+    private static function reverseInventoryResultMovementId(int $wid, int $cid, array $originalRow, array $out): int
+    {
+        $ids = $out['movement_ids'] ?? null;
+        if (is_array($ids)) {
+            foreach ($ids as $mid) {
+                if ((int) $mid > 0) {
+                    return (int) $mid;
+                }
+            }
+        }
+        $revEventId = (int) ($out['id'] ?? 0);
+        if ($revEventId < 1) {
+            return 0;
+        }
+        $origDir = (string) ($originalRow['direction'] ?? '');
+        $revDir = $origDir === 'in' ? 'out' : ($origDir === 'out' ? 'in' : '');
+        $itemId = (int) ($originalRow['item_id'] ?? 0);
+        $lineNo = (int) ($originalRow['source_line_id'] ?? 0);
+        $sql = "SELECT id FROM acc_stock_movements WHERE workspace_id=? AND company_id=? AND source_type=? AND source_id=? AND status='posted'";
+        $params = [$wid, $cid, WarehouseStockApi::EVENT_SOURCE_TYPE, $revEventId];
+        if ($revDir !== '') {
+            $sql .= ' AND direction=?';
+            $params[] = $revDir;
+        }
+        if ($itemId > 0) {
+            $sql .= ' AND item_id=?';
+            $params[] = $itemId;
+        }
+        if ($lineNo > 0) {
+            $sql .= ' AND source_line_id=?';
+            $params[] = $lineNo;
+        }
+        $sql .= ' ORDER BY id LIMIT 1';
+        $st = pdo()->prepare($sql);
+        $st->execute($params);
+
+        return (int) $st->fetchColumn();
     }
 }

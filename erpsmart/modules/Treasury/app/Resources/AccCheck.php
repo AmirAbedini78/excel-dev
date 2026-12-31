@@ -2,6 +2,7 @@
 
 namespace Modules\Treasury\Resources;
 
+use Modules\AiBridge\Fields\SorSelect;
 use Modules\AiBridge\Resources\SorReadResource;
 use Modules\Core\Contracts\Resources\AcceptsCustomFields;
 use Modules\Core\Contracts\Resources\Tableable;
@@ -53,7 +54,13 @@ class AccCheck extends SorReadResource implements AcceptsCustomFields, Tableable
             Text::make('direction', __('treasury::treasury.fields.direction')),
             Numeric::make('amount', __('treasury::treasury.fields.amount')),
             Date::make('due_date', __('treasury::treasury.fields.due_date')),
-            Text::make('status', __('treasury::treasury.fields.status')),
+            SorSelect::make('status', __('treasury::treasury.fields.status'))->choices([
+                'open' => 'باز',
+                'received' => 'وصول',
+                'paid' => 'پرداخت',
+                'bounced' => 'برگشتی',
+                'canceled' => 'باطل',
+            ]),
             CreatedAt::make()->hidden(),
             UpdatedAt::make()->hidden(),
         ];

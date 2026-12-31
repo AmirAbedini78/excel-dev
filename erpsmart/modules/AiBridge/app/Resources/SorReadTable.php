@@ -26,6 +26,7 @@ class SorReadTable extends Table
             }
         }
         $this->hydrateSettlement($rows);
+        $this->hydrateJalaliDates($rows);
 
         return parent::transformResult($result);
     }
@@ -80,6 +81,23 @@ class SorReadTable extends Table
             $view = \ShellPostingDomain::invoiceSettlementView($kind, $wid, $cid, $id);
             $model->setAttribute('open_amount', $view['open_amount']);
             $model->setAttribute('settlement_label', $view['settlement_label']);
+        }
+    }
+
+    private function hydrateJalaliDates(Collection $rows): void
+    {
+        if ($rows->isEmpty()) {
+            return;
+        }
+        $table = (string) $rows->first()->getTable();
+        if ($table !== 'acc_checks' || ! SorForms::boot() || ! class_exists('Jalali')) {
+            return;
+        }
+        foreach ($rows as $model) {
+            $raw = (string) $model->getAttribute('due_date');
+            if ($raw !== '') {
+                $model->setAttribute('due_date', \Jalali::fromGregorian($raw));
+            }
         }
     }
 

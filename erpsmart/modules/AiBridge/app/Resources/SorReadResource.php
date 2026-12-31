@@ -814,6 +814,33 @@ abstract class SorReadResource extends Resource implements Exportable
                     ]);
                 }
             }
+        } elseif ($table === 'acc_checks') {
+            // ActionRequest nulls $record; keep registered so POST .../actions/.../run can resolve.
+            $terminal = $record && $status !== 'open' && $status !== null && $status !== '';
+            if (! $terminal) {
+                $direction = (string) ($record?->getAttribute('direction') ?? '');
+                $opts = [];
+                if (class_exists('TreasuryDomain')) {
+                    if ($direction !== '') {
+                        $allowed = \TreasuryDomain::allowedTargetStatuses($direction, 'open');
+                        $opts = array_intersect_key(\TreasuryDomain::CHECK_STATUS_LABELS, array_flip($allowed));
+                    } elseif (! $record) {
+                        $opts = array_diff_key(\TreasuryDomain::CHECK_STATUS_LABELS, ['open' => '']);
+                    }
+                }
+                if (! $record || $opts !== []) {
+                    $choices = $opts !== [] ? $opts : ['received' => 'وصول', 'paid' => 'پرداخت', 'bounced' => 'برگشتی', 'canceled' => 'باطل'];
+                    $actions[] = $propose('shell_transition_check', [
+                        'target_status' => ['choice', 'وضعیت هدف', ['required' => true, 'options' => $choices]],
+                        'notes' => ['text', 'توضیحات', ['max' => 500]],
+                    ]);
+                }
+            }
+        } elseif ($table === 'acc_stock_movements') {
+            // ActionRequest nulls $record; eligible() still hides the action on detail when not reversible.
+            $actions[] = $propose('shell_reverse_inventory_movement', [
+                'notes' => ['text', 'شرح برگشت', ['max' => 1000]],
+            ], 'inventory.view');
         } elseif ($table === 'acc_cash_accounts' && (! $record || $record->getAttribute('active'))) {
             $actions[] = $propose('shell_create_check', [
                 'direction' => ['choice', 'نوع چک', ['required' => true, 'options' => ['receivable' => 'دریافتنی', 'payable' => 'پرداختنی']]],
