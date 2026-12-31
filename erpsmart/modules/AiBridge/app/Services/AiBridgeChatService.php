@@ -85,6 +85,8 @@ class AiBridgeChatService
             'root_in_process' => $this->root->available(),
             'transport' => $this->root->available() ? 'in-process' : 'unmounted',
             'mcp_default' => (string) config('aibridge.mcp_default', 'off'),
+            'mcp_enabled' => $this->mcpEnabled(),
+            'mcp_http_path' => '/mcp_api.php',
             'mutations' => 'forbidden_on_bridge',
             'contract' => CapabilityCatalog::CONTRACT_VERSION,
             'engine' => $this->engineDisplay(),
@@ -147,12 +149,6 @@ class AiBridgeChatService
         if (preg_match('/ثبت قطعی|ثبت سند|اجرا کن|execute|post voucher|پرداخت نقد|تغییر موجودی/u', $message)) {
             return ['kind' => 'mutation', 'tool' => null];
         }
-        if (preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
-            return ['kind' => 'greeting', 'tool' => null];
-        }
-        if (preg_match('/وضعیت|اتصال|status/u', $message)) {
-            return ['kind' => 'status', 'tool' => null];
-        }
 
         $matched = $this->matchToolName($message, $tools);
         if ($matched !== null) {
@@ -194,6 +190,15 @@ class AiBridgeChatService
         if (preg_match('/^(?:ابزارها|فهرست(?:\s*ابزارها)?|tools|کاتالوگ)(?:\s|$)/u', $message)
             || preg_match('/فهرست ابزار|کاتالوگ ابزار|لیست ابزار/u', $message)) {
             return ['kind' => 'catalog', 'tool' => null];
+        }
+        if ($this->isDocumentIntent($message)) {
+            return ['kind' => 'rag', 'tool' => null];
+        }
+        if (preg_match('/^(سلام|راهنما|help)\b/u', $message)) {
+            return ['kind' => 'greeting', 'tool' => null];
+        }
+        if (preg_match('/وضعیت|اتصال|status/u', $message)) {
+            return ['kind' => 'status', 'tool' => null];
         }
 
         return ['kind' => 'engine', 'tool' => null];
@@ -409,10 +414,14 @@ class AiBridgeChatService
                 $queued['error_text'] = (string) ($job['error_text'] ?? '');
                 $queued['job'] = $job;
                 if (in_array($status, ['succeeded', 'failed'], true)) {
-                    $st = null;
                     $queued['result_json'] = json_encode([
                         'mode' => (string) ($job['mode'] ?? ''),
                         'model' => (string) ($job['model'] ?? ''),
+                        'tools_used' => (array) ($job['tools_used'] ?? []),
+                        'risk' => (string) ($job['risk'] ?? ''),
+                        'proposal_status' => (string) ($job['proposal_status'] ?? ''),
+                        'latency_ms' => $job['latency_ms'] ?? null,
+                        'live' => (array) ($job['live'] ?? []),
                     ], JSON_UNESCAPED_UNICODE);
 
                     return $queued;
@@ -543,6 +552,11 @@ class AiBridgeChatService
         }
         if ($intent['kind'] === 'catalog') {
             return [$prefix.$this->describeTools($tools)."\n".$label, $queued, true];
+        }
+        if ($intent['kind'] === 'rag') {
+            [$reply, $toolResult] = $this->ragReply($message);
+
+            return [$prefix.$reply."\n".$label, $toolResult, true];
         }
         if ($intent['kind'] === 'proposals') {
             [$reply, $toolResult] = $this->proposals();
@@ -941,7 +955,9 @@ class AiBridgeChatService
      */
     private function payload(string $reply, array $tools, array $connection, mixed $toolResult, bool $llmRound, array $extra = []): array
     {
-        return array_merge([
+        $obs = $this->observability($connection, $toolResult, $extra, $llmRound);
+
+        return $this->sanitizeBrowserPayload(array_merge([
             'ok' => true,
             'reply' => $reply,
             'tools' => $tools,
@@ -949,7 +965,251 @@ class AiBridgeChatService
             'tool_result' => $toolResult,
             'mutation' => false,
             'llm_round' => $llmRound,
-        ], $extra);
+            'mode' => $obs['mode'],
+            'model' => $obs['model'],
+            'tools_used' => $obs['tools_used'],
+            'trace' => $obs['trace'],
+            'risk' => $obs['risk'],
+            'proposal_status' => $obs['proposal_status'],
+            'latency_ms' => $obs['latency_ms'],
+            'observability' => $obs,
+        ], $extra));
+    }
+
+    /**
+     * Browser payload: tool names only. Arguments never leave the server.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public function sanitizeBrowserPayload(array $payload): array
+    {
+        $payload['llm_round'] = (bool) ($payload['llm_round'] ?? false);
+        if (isset($payload['tools_used'])) {
+            $payload['tools_used'] = $this->safeToolNames($payload['tools_used']);
+        }
+        if (isset($payload['observability']) && is_array($payload['observability'])) {
+            $payload['observability']['tools_used'] = $this->safeToolNames($payload['observability']['tools_used'] ?? []);
+            unset($payload['observability']['arguments'], $payload['observability']['tool_arguments']);
+        }
+        if (array_key_exists('tool_result', $payload)) {
+            $payload['tool_result'] = $this->stripToolArguments($payload['tool_result']);
+        }
+        unset($payload['arguments'], $payload['tool_arguments'], $payload['tool_args']);
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $connection
+     * @param  array<string, mixed>  $extra
+     * @return array<string, mixed>
+     */
+    private function observability(array $connection, mixed $toolResult, array $extra, bool $llmRound): array
+    {
+        $job = is_array($extra['job'] ?? null) ? $extra['job'] : [];
+        if ($job === [] && is_array($toolResult) && isset($toolResult['job']) && is_array($toolResult['job'])) {
+            $job = $toolResult['job'];
+        }
+        $mode = (string) ($job['mode'] ?? '');
+        $model = (string) ($job['model'] ?? '');
+        if ($mode === '') {
+            $mode = $llmRound
+                ? (string) ($connection['resolved_mode'] ?? $connection['engine_mode'] ?? 'auto')
+                : 'fallback';
+        }
+        if ($model === '') {
+            $model = $llmRound ? (string) (($connection['engine']['model'] ?? '') ?: '') : 'none';
+        }
+        $toolsUsed = $this->safeToolNames($job['tools_used'] ?? []);
+        if ($toolsUsed === [] && is_array($toolResult)) {
+            $maybe = [];
+            if (! empty($toolResult['tool']) && is_string($toolResult['tool'])) {
+                $maybe[] = $toolResult['tool'];
+            }
+            if (! empty($toolResult['routed']) && is_array($toolResult['routed'])) {
+                $maybe = array_merge($maybe, $toolResult['routed']);
+            }
+            $toolsUsed = $this->safeToolNames($maybe);
+        }
+        $trace = [];
+        foreach ((array) (($job['live']['trace'] ?? []) ?: []) as $event) {
+            $event = (array) $event;
+            $trace[] = [
+                'stage' => (string) ($event['stage'] ?? ''),
+                'message' => (string) ($event['message'] ?? ''),
+            ];
+        }
+        $proposalStatus = (string) ($job['proposal_status'] ?? '');
+        if ($proposalStatus === '' && ! empty($extra['proposal_created'])) {
+            $proposalStatus = 'proposed';
+        }
+        if ($proposalStatus === '' && ! empty($extra['proposal_required'])) {
+            $proposalStatus = 'proposal_required';
+        }
+        if ($proposalStatus === '') {
+            $proposalStatus = 'none';
+        }
+        $risk = (string) ($job['risk'] ?? '');
+        if ($risk === '') {
+            $risk = ! empty($extra['proposal_created']) || ! empty($extra['proposal_required']) ? 'high' : 'low';
+        }
+        $latency = $job['latency_ms'] ?? null;
+        if ($latency === null && is_array($toolResult) && isset($toolResult['latency_ms'])) {
+            $latency = $toolResult['latency_ms'];
+        }
+
+        return [
+            'mode' => $mode,
+            'model' => $model !== '' ? $model : 'none',
+            'tools_used' => $toolsUsed,
+            'trace' => $trace,
+            'risk' => $risk,
+            'proposal_status' => $proposalStatus,
+            'latency_ms' => is_numeric($latency) ? (int) $latency : null,
+            'llm_round' => $llmRound,
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function ragReply(string $message): array
+    {
+        if ($this->actor === null || ! $this->root->available()) {
+            return ['برای بازیابی اسناد، workspace_id و company_id نگاشت‌شده لازم است.', [
+                'ok' => false,
+                'error' => 'scope_required',
+                'llm_round' => false,
+                'evidence_kind' => 'DOCUMENT_EVIDENCE',
+                'citations' => [],
+            ]];
+        }
+        try {
+            $this->root->kernel();
+            if (class_exists('AiRagRetriever') && \AiRagRetriever::isLiveFactQuestion($message)) {
+                return [\AiRagRetriever::LIVE_FACT_REFUSAL, [
+                    'ok' => false,
+                    'error' => 'rag_refuses_live_erp_fact',
+                    'llm_round' => false,
+                    'rag_used_for_live_fact' => false,
+                    'citations' => [],
+                    'evidence_kind' => 'DOCUMENT_EVIDENCE',
+                ]];
+            }
+            $result = $this->root->scoped($this->actor, static function () use ($message): array {
+                return \Modules\AiBridge\Support\AssistantPlaneReader::ragRetrieve($message);
+            });
+        } catch (Throwable $e) {
+            return ['بازیابی اسناد ناموفق بود: '.$e->getMessage(), [
+                'ok' => false,
+                'error' => $e->getMessage(),
+                'llm_round' => false,
+                'citations' => [],
+            ]];
+        }
+
+        $citations = is_array($result['citations'] ?? null) ? $result['citations'] : [];
+        $lines = ['شواهد سند (DOCUMENT_EVIDENCE) — جدا از واقعیت زنده ERP:'];
+        if ($citations === []) {
+            $lines[] = (string) ($result['empty_message'] ?? 'منبع بازیابی برای این شرکت ثبت نشده است.');
+        } else {
+            foreach ($citations as $hit) {
+                $hit = (array) $hit;
+                $label = (string) (($hit['citation']['label'] ?? '') ?: ('[doc:'.($hit['document_id'] ?? '').']'));
+                $title = (string) ($hit['title'] ?? '');
+                $excerpt = (string) ($hit['excerpt'] ?? '');
+                $lines[] = $label.' '.$title;
+                if ($excerpt !== '') {
+                    $lines[] = $excerpt;
+                }
+            }
+        }
+        $lines[] = 'این استناد مانده جاری، جمع فروش، مبلغ فاکتور، تراز یا وضعیت سند نیست.';
+
+        $result['llm_round'] = false;
+        $result['tools_used'] = [];
+        $result['rag'] = true;
+
+        return [implode("\n", $lines), $result];
+    }
+
+    private function isDocumentIntent(string $message): bool
+    {
+        if (preg_match('/مانده|تراز|موجودی|فروش|فاکتور|صورتحساب|وضعیت سند|وضعیت فاکتور/u', $message)) {
+            return false;
+        }
+
+        return (bool) preg_match(
+            '/مالیات|ارزش افزوده|قرارداد|آیین.?نامه|دستورالعمل|سند دانش|منبع بازیابی|\brag\b|manual|policy|tax|contract|راهنمای/iu',
+            $message
+        );
+    }
+
+    private function mcpEnabled(): bool
+    {
+        if (! $this->root->available()) {
+            return false;
+        }
+        try {
+            $this->root->kernel();
+
+            return class_exists('McpFacade') && \McpFacade::isEnabled();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function safeToolNames(mixed $value): array
+    {
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (class_exists('AiRepository')) {
+                    return \AiRepository::safeToolNames($value);
+                }
+            } catch (Throwable) {
+            }
+        }
+        if (! is_array($value)) {
+            return [];
+        }
+        $safe = [];
+        foreach ($value as $name) {
+            if (! is_string($name)) {
+                continue;
+            }
+            $name = trim($name);
+            if (! preg_match('/^[a-z][a-z0-9_]{0,79}$/D', $name)) {
+                continue;
+            }
+            $safe[$name] = true;
+            if (count($safe) >= 32) {
+                break;
+            }
+        }
+
+        return array_keys($safe);
+    }
+
+    private function stripToolArguments(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        $out = [];
+        foreach ($value as $key => $item) {
+            $name = is_string($key) ? strtolower($key) : $key;
+            if (in_array($name, ['arguments', 'args', 'tool_arguments', 'tool_args', 'parameters'], true)) {
+                continue;
+            }
+            $out[$key] = $this->stripToolArguments($item);
+        }
+
+        return $out;
     }
 
     /**

@@ -21,14 +21,31 @@ class AssistantPlaneReader
             'ok' => true,
             'mutation' => false,
             'llm_round' => false,
-            'mcp_default' => 'off',
             'conversations' => self::conversations(),
             'jobs' => self::jobs(),
             'suggestions' => self::suggestions(),
             'feedback' => self::feedback(),
             'rag_sources' => self::ragSources(),
+            'rag_retrieve_allowed' => self::ragRetrieveAllowed(),
+            'rag_empty_message' => self::ragEmptyMessage(),
+            'mcp_default' => 'off',
+            'mcp_enabled' => self::mcpEnabled(),
+            'mcp_http_path' => '/mcp_api.php',
             'engine' => self::engine(),
         ];
+    }
+
+    /**
+     * ACL retrieve for tax/contract/manual evidence. Never answers live ERP facts.
+     *
+     * @return array<string, mixed>
+     */
+    public static function ragRetrieve(string $query): array
+    {
+        self::requireAiUse();
+        $scope = \InProcessKernel::boundScope();
+
+        return \AiRagRetriever::retrieve(pdo(), $query, $scope);
     }
 
     /**
@@ -132,6 +149,9 @@ class AssistantPlaneReader
                 'mode' => (string) ($live['mode'] ?? ''),
                 'model' => (string) ($live['model'] ?? ''),
                 'tools_used' => (array) ($live['tools_used'] ?? []),
+                'risk' => (string) ($live['risk'] ?? ''),
+                'proposal_status' => (string) ($live['proposal_status'] ?? ''),
+                'latency_ms' => $live['latency_ms'] ?? null,
                 'result_text' => self::redact((string) ($live['result_text'] ?? '')),
                 'error_text' => self::redact((string) ($live['error_text'] ?? '')),
                 'terminal' => (bool) ($live['terminal'] ?? false),
@@ -224,7 +244,31 @@ class AssistantPlaneReader
                 default => $status,
             };
         }
-        $live['trace'] = array_slice($trace, -30);
+        $live['trace'] = array_slice(self::sanitizeTrace($trace), -30);
+        $proposals = \AiRepository::proposalsForJob((int) $row['id']);
+        $hard = (array) ($meta['commercial_hardening'] ?? []);
+        $risk = (string) ($hard['risk_class'] ?? '');
+        $proposalStatus = '';
+        foreach ($proposals as $proposal) {
+            $proposal = (array) $proposal;
+            if ($risk === '') {
+                $risk = (string) ($proposal['risk_level'] ?? '');
+            }
+            $proposalStatus = (string) ($proposal['status'] ?? $proposalStatus);
+        }
+        if ($proposalStatus === '' && ! empty($meta['awaiting_human_approval'])) {
+            $proposalStatus = 'awaiting_human_approval';
+        }
+        $latency = null;
+        if (isset($hard['end_to_end_seconds']) && is_numeric($hard['end_to_end_seconds'])) {
+            $latency = (int) round(((float) $hard['end_to_end_seconds']) * 1000);
+        } elseif (! empty($row['created_at']) && ! empty($row['completed_at'])) {
+            $start = strtotime((string) $row['created_at']);
+            $end = strtotime((string) $row['completed_at']);
+            if ($start && $end && $end >= $start) {
+                $latency = (int) (($end - $start) * 1000);
+            }
+        }
 
         return [
             'id' => (int) $row['id'],
@@ -241,8 +285,11 @@ class AssistantPlaneReader
             'mode' => (string) ($meta['mode'] ?? ''),
             'model' => (string) ($meta['model'] ?? ''),
             'tools_used' => \AiRepository::safeToolNames($meta['tools_used'] ?? []),
+            'risk' => $risk,
+            'proposal_status' => $proposalStatus,
+            'latency_ms' => $latency,
             'awaiting_human_approval' => (bool) ($meta['awaiting_human_approval'] ?? false),
-            'proposals' => \AiRepository::proposalsForJob((int) $row['id']),
+            'proposals' => $proposals,
             'terminal' => in_array($status, ['succeeded', 'failed'], true),
         ];
     }
@@ -289,6 +336,8 @@ class AssistantPlaneReader
                 'stage' => (string) (($live['stage'] ?? '') ?: ($job['status'] ?? '')),
                 'message' => self::redact((string) ($live['message'] ?? '')),
                 'model' => is_array($meta) ? (string) ($meta['model'] ?? '') : '',
+                'mode' => is_array($meta) ? (string) ($meta['mode'] ?? '') : '',
+                'tools_used' => is_array($meta) ? \AiRepository::safeToolNames($meta['tools_used'] ?? []) : [],
                 'created_at' => (string) ($job['created_at'] ?? ''),
             ];
         }
@@ -362,20 +411,62 @@ class AssistantPlaneReader
     private static function ragSources(): array
     {
         try {
-            \Tenant::requirePermission('ai.rag.retrieve');
+            $scope = \InProcessKernel::boundScope();
         } catch (\Throwable) {
             return [];
         }
-        $st = pdo()->prepare(
-            'SELECT id, title, source_type, source_key, status, company_id
-             FROM ai_rag_sources
-             WHERE workspace_id=?
-             ORDER BY id DESC
-             LIMIT 30'
-        );
-        $st->execute([(int) \Tenant::id()]);
 
-        return $st->fetchAll() ?: [];
+        return \AiRagRetriever::sourcesForScope(pdo(), $scope);
+    }
+
+    private static function ragRetrieveAllowed(): bool
+    {
+        try {
+            $scope = \InProcessKernel::boundScope();
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return in_array('ai.rag.retrieve', (array) ($scope['permissions'] ?? []), true);
+    }
+
+    private static function ragEmptyMessage(): string
+    {
+        if (! self::ragRetrieveAllowed()) {
+            return \AiRagRetriever::EMPTY_NO_PERMISSION;
+        }
+        if (self::ragSources() === []) {
+            return \AiRagRetriever::EMPTY_NO_SOURCES;
+        }
+
+        return '';
+    }
+
+    private static function mcpEnabled(): bool
+    {
+        try {
+            return class_exists('McpFacade') && \McpFacade::isEnabled();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * @param  list<mixed>  $trace
+     * @return list<array{stage:string,message:string}>
+     */
+    private static function sanitizeTrace(array $trace): array
+    {
+        $out = [];
+        foreach ($trace as $event) {
+            $event = (array) $event;
+            $out[] = [
+                'stage' => (string) ($event['stage'] ?? ''),
+                'message' => self::redact((string) ($event['message'] ?? '')),
+            ];
+        }
+
+        return $out;
     }
 
     private static function redact(string $text): string

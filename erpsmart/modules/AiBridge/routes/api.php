@@ -29,6 +29,8 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/assistant/jobs/{id}', [AiBridgeController::class, 'assistantJob'])
         ->whereNumber('id')
         ->name('aibridge.api.assistant_job');
+    Route::post('/assistant/rag/retrieve', [AiBridgeController::class, 'assistantRagRetrieve'])
+        ->name('aibridge.api.assistant_rag_retrieve');
     Route::get('/master-data/search', [AiBridgeController::class, 'masterDataSearch'])->name('aibridge.api.master_data_search');
     Route::get('/proposals/inbox', [AiBridgeController::class, 'proposalsInbox'])->name('aibridge.api.proposals_inbox');
     Route::get('/operations/proposals/{id}', [AiBridgeController::class, 'proposalDetail'])

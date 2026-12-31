@@ -156,4 +156,14 @@ $spoofCall = McpFacade::handle([
 ], $spoofAuth, $on, $descriptors, static fn() => ['ok' => true], null);
 mcp_assert(($spoofCall['error']['data']['error_code'] ?? '') === 'wrong_company', 'header-spoof tools/call rejected');
 
+// 7) Deploy path: Laravel public document root still exposes a default-off MCP entry.
+$rootDir = dirname(__DIR__);
+$shim = $rootDir . '/erpsmart/public/mcp_api.php';
+mcp_assert(is_file($rootDir . '/mcp_api.php'), 'root mcp_api.php remains');
+mcp_assert(is_file($shim), 'public MCP shim present for Laravel document root');
+$shimSrc = (string) file_get_contents($shim);
+mcp_assert(str_contains($shimSrc, 'mcp_api.php'), 'shim delegates to original mcp_api.php');
+mcp_assert(!preg_match('/mcp_enabled\s*=\s*[\'"]1[\'"]/', $shimSrc), 'shim does not turn MCP on');
+mcp_assert(McpFacade::isEnabled($off) === false, 'deploy path default remains off');
+
 echo "MCP_SECURITY_PASS\n";

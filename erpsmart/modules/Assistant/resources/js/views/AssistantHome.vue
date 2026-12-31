@@ -6,7 +6,7 @@
       <ICard class="lg:col-span-3">
         <ICardBody>
           <h2 class="mb-3 text-lg font-semibold">کاتالوگ ابزار</h2>
-          <p class="mb-3 text-sm">ابزارهای خواندنی هسته. MCP پیش‌فرض خاموش است.</p>
+          <p class="mb-3 text-sm">ابزارهای خواندنی هسته. MCP پیش‌فرض خاموش است و فقط mcp_enabled=1 آن را روشن می‌کند.</p>
           <div class="flex flex-col gap-2">
             <IButton
               v-for="tool in catalog"
@@ -39,19 +39,47 @@
             گفتگو در صف ai_jobs ثبت می‌شود و موتور ریشه با حالت host_api / remote_worker / auto آن را برمی‌دارد.
             llm_round فقط وقتی درست است که دور مدل واقعی اجرا شده باشد. اگر کلید یا worker نباشد، پیام صادق می‌آید و پاسخ grounded با برچسب fallback است.
             ابزار نوشتنی فقط پیشنهاد می‌سازد. تأیید در /ai-proposals اجرا نیست.
+            MCP:
+            {{ connection?.mcp_enabled ? 'روشن' : 'خاموش' }}
+            — مسیر {{ connection?.mcp_http_path || '/mcp_api.php' }} در حالت خاموش 503 برمی‌گرداند.
           </p>
           <p v-if="!messages.length" class="mb-3 text-sm text-neutral-500">گفتگوی بازی در این صفحه نیست. پیام بفرستید تا کار در صف ساخته شود.</p>
           <div ref="logEl" class="mb-4 max-h-96 space-y-3 overflow-auto">
             <article
               v-for="(line, index) in messages"
               :key="index"
-              class="rounded-md bg-neutral-100 p-3 dark:bg-neutral-800"
+              class="min-w-0 rounded-md bg-neutral-100 p-3 dark:bg-neutral-800"
             >
               <p class="text-xs text-neutral-500">{{ line.role === 'user' ? 'شما' : 'دستیار' }}</p>
-              <p class="whitespace-pre-wrap">{{ line.text }}</p>
+              <p class="whitespace-pre-wrap break-words">{{ line.text }}</p>
+              <div v-if="line.citations?.length" class="mt-2 space-y-1 text-sm">
+                <p class="font-medium">استناد سند (DOCUMENT_EVIDENCE)</p>
+                <p v-for="(hit, hitIndex) in line.citations" :key="hitIndex" class="break-words">
+                  {{ hit.citation?.label || hit.document_id }} — {{ hit.title }}
+                  <span v-if="hit.excerpt">: {{ hit.excerpt }}</span>
+                </p>
+              </div>
+              <p v-if="line.liveFact" class="mt-2 text-sm">
+                واقعیت زنده ERP (LIVE_ERP_FACT) جدا از استناد سند است.
+              </p>
+              <dl v-if="line.observability" class="mt-2 grid gap-1 text-xs text-neutral-600 dark:text-neutral-300 sm:grid-cols-2">
+                <div>حالت: {{ line.observability.mode || '—' }}</div>
+                <div>مدل: {{ line.observability.model || '—' }}</div>
+                <div>ابزارها: {{ (line.observability.tools_used || []).join('، ') || '—' }}</div>
+                <div>ریسک: {{ line.observability.risk || '—' }}</div>
+                <div>وضعیت پیشنهاد: {{ line.observability.proposal_status || '—' }}</div>
+                <div>تأخیر: {{ line.observability.latency_ms != null ? line.observability.latency_ms + 'ms' : '—' }}</div>
+                <div class="sm:col-span-2">llm_round: {{ line.observability.llm_round ? 'بله' : 'خیر' }}</div>
+                <div v-if="line.observability.trace?.length" class="sm:col-span-2">
+                  ردپا:
+                  <span v-for="(event, traceIndex) in line.observability.trace" :key="traceIndex">
+                    {{ event.stage }} {{ event.message }}
+                  </span>
+                </div>
+              </dl>
             </article>
           </div>
-          <form class="flex gap-2" @submit.prevent="send">
+          <form class="flex flex-wrap gap-2" @submit.prevent="send">
             <input
               v-model="draft"
               class="min-w-0 flex-1 rounded-md border border-neutral-300 px-3 py-2 dark:border-neutral-600 dark:bg-neutral-900"
@@ -130,14 +158,39 @@
       <ICard class="lg:col-span-2">
         <ICardBody>
           <h2 class="mb-3 text-lg font-semibold">منابع بازیابی</h2>
-          <p class="mb-2 text-sm text-neutral-500">فقط فراداده منبع است و پاسخ مدل محسوب نمی‌شود.</p>
-          <p v-if="!plane.rag_sources.length" class="text-sm text-neutral-500">منبع بازیابی ثبت نشده است.</p>
+          <p class="mb-2 text-sm text-neutral-500">
+            RAG فقط شواهد سند مالیات، قرارداد و راهنما است. مانده جاری از این فهرست خوانده نمی‌شود.
+            استناد DOCUMENT_EVIDENCE از واقعیت زنده ERP جداست.
+          </p>
+          <p v-if="!plane.rag_sources.length" class="text-sm text-neutral-500">
+            {{ plane.rag_empty_message || 'منبع بازیابی برای این شرکت ثبت نشده است.' }}
+          </p>
           <ul v-else class="space-y-2 text-sm">
             <li v-for="row in plane.rag_sources" :key="row.id">
               <RouterLink :to="'/ai-rag-sources/' + row.id" class="text-primary-600">{{ row.title }}</RouterLink>
               — {{ row.source_type }} / {{ row.status }}
             </li>
           </ul>
+          <form class="mt-4 flex flex-wrap gap-2" @submit.prevent="retrieveDocs">
+            <input
+              v-model="ragQuery"
+              class="min-w-0 flex-1 rounded-md border border-neutral-300 px-3 py-2 dark:border-neutral-600 dark:bg-neutral-900"
+              dir="auto"
+              type="text"
+              placeholder="بازیابی سند: مالیات، قرارداد، راهنما"
+              :disabled="ragBusy || !plane.rag_retrieve_allowed"
+            />
+            <IButton type="submit" :disabled="ragBusy || !ragQuery.trim() || !plane.rag_retrieve_allowed" text="بازیابی سند" />
+          </form>
+          <p v-if="ragError" class="mt-2 text-sm text-danger-600">{{ ragError }}</p>
+          <div v-if="ragResult" class="mt-3 space-y-1 text-sm">
+            <p class="font-medium">نتیجه استناد سند</p>
+            <p v-if="ragResult.empty">{{ ragResult.empty_message }}</p>
+            <p v-for="(hit, index) in ragResult.citations || []" :key="index" class="break-words">
+              {{ hit.citation?.label || hit.document_id }} — {{ hit.title }}
+              <span v-if="hit.excerpt">: {{ hit.excerpt }}</span>
+            </p>
+          </div>
         </ICardBody>
       </ICard>
     </div>
@@ -160,6 +213,10 @@ const busy = ref(false)
 const logEl = ref(null)
 const scoped = ref(false)
 const conversationId = ref(null)
+const ragQuery = ref('')
+const ragBusy = ref(false)
+const ragError = ref('')
+const ragResult = ref(null)
 const workerStatus = computed(() => {
   if (!connection.value) {
     return 'در حال خواندن…'
@@ -180,6 +237,8 @@ const plane = ref({
   suggestions: [],
   feedback: [],
   rag_sources: [],
+  rag_retrieve_allowed: false,
+  rag_empty_message: '',
 })
 
 function chatPayload(message) {
@@ -239,6 +298,8 @@ async function loadPlane() {
       suggestions: data.suggestions || [],
       feedback: data.feedback || [],
       rag_sources: data.rag_sources || [],
+      rag_retrieve_allowed: Boolean(data.rag_retrieve_allowed),
+      rag_empty_message: data.rag_empty_message || '',
     }
   } catch {
     plane.value = {
@@ -247,7 +308,29 @@ async function loadPlane() {
       suggestions: [],
       feedback: [],
       rag_sources: [],
+      rag_retrieve_allowed: false,
+      rag_empty_message: 'خواندن منابع بازیابی ناموفق بود.',
     }
+  }
+}
+
+async function retrieveDocs() {
+  const query = ragQuery.value.trim()
+  if (!query || ragBusy.value) {
+    return
+  }
+  ragBusy.value = true
+  ragError.value = ''
+  try {
+    const payload = scoped.value ? { query, ...scopeParams() } : { query }
+    const { data } = await Innoclapps.request().post('/aibridge/assistant/rag/retrieve', payload)
+    ragResult.value = data
+  } catch (error) {
+    ragResult.value = null
+    ragError.value = error?.response?.data?.empty_message
+      || shellErrorMessage(error?.response?.data?.error, 'بازیابی سند ناموفق بود.')
+  } finally {
+    ragBusy.value = false
   }
 }
 
@@ -269,7 +352,22 @@ async function send() {
     if (data.conversation_id) {
       conversationId.value = data.conversation_id
     }
-    messages.value.push({ role: 'assistant', text: assistantText(data) })
+    messages.value.push({
+      role: 'assistant',
+      text: assistantText(data),
+      citations: data.tool_result?.citations || data.citations || [],
+      liveFact: Boolean(data.tool_result?.tool) && !data.tool_result?.rag,
+      observability: data.observability || {
+        mode: data.mode,
+        model: data.model,
+        tools_used: data.tools_used || [],
+        risk: data.risk,
+        proposal_status: data.proposal_status,
+        latency_ms: data.latency_ms,
+        trace: data.trace || [],
+        llm_round: Boolean(data.llm_round),
+      },
+    })
     if (Array.isArray(data.tools) && data.tools.length) {
       catalog.value = data.tools
     }

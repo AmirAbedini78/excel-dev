@@ -99,6 +99,8 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/AiToolRegistry.php';
         require_once APP_ROOT.'/app/Core/AiCapabilityRegistry.php';
         require_once APP_ROOT.'/app/Core/AiRagAcl.php';
+        require_once APP_ROOT.'/app/Core/AiRagRetriever.php';
+        require_once APP_ROOT.'/app/Core/McpFacade.php';
         require_once APP_ROOT.'/app/Core/AiPageContext.php';
         require_once APP_ROOT.'/app/Core/AiEntityRegistry.php';
         require_once APP_ROOT.'/app/Core/AiUniversalOperations.php';
@@ -314,6 +316,18 @@ final class InProcessKernel
             'excel_user_id' => (int) self::$scope['excel_user_id'],
             'erpsmart_user_id' => (int) self::$scope['erpsmart_user_id'],
         ];
+    }
+
+    /**
+     * Full bound shell scope, including role_key and permissions. Fail-closed without company.
+     *
+     * @return array<string, mixed>
+     */
+    public static function boundScope(): array
+    {
+        self::context();
+
+        return self::$scope ?? [];
     }
 
     /**

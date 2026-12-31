@@ -22,6 +22,26 @@
             <dt class="text-sm text-neutral-500">مدل</dt>
             <dd dir="auto">{{ job.model || '—' }}</dd>
           </div>
+          <div>
+            <dt class="text-sm text-neutral-500">حالت</dt>
+            <dd>{{ job.mode || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-neutral-500">ابزارها</dt>
+            <dd>{{ (job.tools_used || []).join('، ') || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-neutral-500">ریسک</dt>
+            <dd>{{ job.risk || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-neutral-500">وضعیت پیشنهاد</dt>
+            <dd>{{ job.proposal_status || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-neutral-500">تأخیر</dt>
+            <dd>{{ job.latency_ms != null ? job.latency_ms + 'ms' : '—' }}</dd>
+          </div>
         </dl>
         <p class="mt-3 text-sm text-neutral-500">
           تأیید پیشنهاد اجرا نیست. این صفحه پیشرفت را فقط می‌خواند.

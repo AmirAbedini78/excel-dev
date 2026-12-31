@@ -55,6 +55,18 @@ class AiBridgeController extends Controller
         return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::job($id));
     }
 
+    public function assistantRagRetrieve(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'query' => 'required|string|max:500',
+            'workspace_id' => 'nullable|integer|min:1',
+            'company_id' => 'nullable|integer|min:1',
+        ]);
+        $query = (string) $validated['query'];
+
+        return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::ragRetrieve($query));
+    }
+
     /**
      * @param  callable(): array<string, mixed>  $reader
      */
@@ -236,6 +248,7 @@ class AiBridgeController extends Controller
             $conversationId = isset($validated['conversation_id']) ? (int) $validated['conversation_id'] : null;
             $payload = $chat->reply($validated['message'], $conversationId ?: null);
             $payload['llm_round'] = (bool) ($payload['llm_round'] ?? false);
+            $payload = $chat->sanitizeBrowserPayload($payload);
 
             return response()->json($payload);
         } catch (Throwable $e) {

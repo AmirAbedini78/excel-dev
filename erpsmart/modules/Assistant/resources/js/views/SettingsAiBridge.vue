@@ -36,7 +36,11 @@
             آدرس SoR:
             {{ connection.sor_configured ? 'تنظیم‌شده' : 'تنظیم‌نشده' }}
           </li>
-          <li>MCP: {{ connection.mcp_default }}</li>
+          <li>
+            MCP: {{ connection.mcp_enabled ? 'روشن' : 'خاموش' }}
+            (پیش‌فرض {{ connection.mcp_default }}؛ فقط مقدار دقیق 1 روشن می‌کند)
+          </li>
+          <li>مسیر MCP: {{ connection.mcp_http_path || '/mcp_api.php' }} — خاموش یعنی HTTP 503</li>
           <li v-if="connection.engine">
             ارائه‌دهنده فعلی: {{ connection.engine.provider || '—' }}
             — مدل: {{ connection.engine.model || '—' }}

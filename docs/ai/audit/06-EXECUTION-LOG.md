@@ -179,4 +179,15 @@
 - آزمون لید: `php -l` روی `scripts/lib/erpsmart_controlled_sync.php` و `tests/php_unified_deploy_package_hygiene_test.php` بدون خطا؛ `python scripts/agentic_controlled_cpanel_sync.py --selftest` → `selftest_ok: true`؛ `python -m unittest tests.test_unified_deploy_dry_run tests.test_staging_package_guards -v` → ۱۱ آزمون OK؛ `php tests/php_unified_deploy_package_hygiene_test.php` → ۱۵ PASS، `copy_count=6000`، `nested_vendor_count=0`. طرح پایتون و PHP هر دو ۶۰۰۰ کپی داشتند. نشت Saas vendor، nested vendor، لاگ و اسکریپت `_` صفر بود. `index.php`، `api.php`، `accounting_api.php`، `mcp_api.php`، `erpsmart/public/build/manifest.json` و `erpsmart/bootstrap/app.php` در طرح بودند. ۲۰ فایل `erpsmart/public/vendor/` عمداً ماند. `app/config.php` و `erpsmart/.env` کپی نشدند. dest آزمایشی mutate نشد. مسیر تولید رد شد. manifest مقدار `mode=dry_run`، `package_scope=unified_excel_dev_v1`، `canonical_dest_hint=/home3/zzflgmfd/excel2.bcsrp/` و `staging_deploy_verified=false` داشت. `.cpanel.yml` همچنان `/bin/false` است.
 - مرورگر: برای dry-run لازم نبود.
 - باقیمانده: apply روی میزبان منتظر Q14 و دسترسی است. Composer روی میزبان باید vendor ریشه و ماژول را نصب کند.
+- commit: `b07102d`
+
+## P17 — RAG، MCP ریشه، مشاهده‌پذیری — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض‌ها اعمال شد. MCP پیش‌فرض خاموش ماند. دور مدل زنده ادعا نشد.
+- نیازمندی‌ها: ED-AI-017 (بسته)، ED-AI-018 (بسته)، ED-AI-013 (ناقص ماند؛ مشاهده‌پذیری fallback آمد، ردپای دور مدل زنده نه)، ED-AI-012 (ناقص ماند)، ED-AI-020 (ناقص ماند)
+- نوبت اول لید رد شد چون `php_shell_rag_acl_test.php` برای جستجوی نامرتبط استناد خالی نمی‌داد. توکن `rag` داخل برچسب fixture `P17RAG` تطبیق زیررشته‌ای می‌خورد. پس از تطبیق واژه کامل، لید دوباره آزمود و پذیرفت.
+- آزمون لید: `php -l` روی `AiRagRetriever.php` بدون خطا؛ `php_shell_rag_acl_test.php` → `SHELL RAG ACL TEST: PASS` و `SHELL RAG FIXTURE CLEANUP: PASS`؛ `php_mcp_deploy_path_test.php` → `MCP DEPLOY PATH TEST: PASS` با GET 503 و POST 503؛ `php_mcp_security_test.php` → `MCP_SECURITY_PASS`؛ `php_shell_observability_test.php` → `SHELL OBSERVABILITY TEST: PASS` و `NO LIVE MODEL ROUND`؛ `php_enterprise_rag_acl_test.php` → OK. شرکت دیگر، سند بدون ACL نقش، بی‌مجوز و بدون شرکت نشت نکردند. پرسش مانده RAG را رد کرد.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/ai-rag-sources` پیام «منبع بازیابی برای این شرکت ثبت نشده است.» داد. `/assistant` بازیابی «راهنمای مالیات ارزش افزوده» همان پیام خالی را نشان داد. ارسال همان پرسش استناد `DOCUMENT_EVIDENCE` جدا از واقعیت زنده داد و `llm_round: خیر`. «مانده مشتری C-100» دفتر طرف‌حساب و برچسب `LIVE_ERP_FACT` داد و ابزار `party_ledger` را نشان داد. `/mcp_api.php` JSON با `enabled:false` و HTTP 503. عرض ۳۹۰ روی دستیار و منابع بازیابی `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- باقیمانده غیرمسدودکننده: کارها به‌خاطر worker تنظیم‌نشده در صف `queued` ماندند. تأخیر پاسخ دفتر گاهی `—` بود. یافته/پیش‌بینی جلالی و مسیر معنایی lookup/remember پیاده نشد.
+- fixture موقت P17RAG پاک شد. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 

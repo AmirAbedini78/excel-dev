@@ -2,7 +2,7 @@
   <SorResourceIndex
     resource-name="ai-rag-sources"
     empty-title="منابع بازیابی"
-    empty-description="برای این شرکت رکوردی در هسته اکسل‌دو نیست. ایجاد و ویرایش از این صفحه انجام نمی‌شود."
+    empty-description="منبع بازیابی برای این شرکت ثبت نشده است. ایجاد و ویرایش از این صفحه انجام نمی‌شود. RAG مانده جاری را پاسخ نمی‌دهد."
   />
 </template>
 
