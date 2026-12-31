@@ -42,12 +42,28 @@ final class ShellProposalWorkflow
         'shell_approve_bom',
         'shell_post_voucher',
         'shell_close_fiscal_year',
+        'create_sales_invoice_draft',
+        'create_voucher_draft',
+    ];
+
+    /** @var array<string, list<string>> */
+    private const DRAFT_EXECUTE_PERMISSIONS = [
+        'create_sales_invoice_draft' => ['accounting.sales.manage'],
+        'create_purchase_invoice_draft' => ['accounting.purchase.manage'],
+        'create_voucher_draft' => ['accounting.vouchers.manage'],
     ];
 
     /** Permissions required to execute a tool. */
     public static function executePermissions(string $tool): array
     {
-        return self::isPosting($tool) ? ShellPostingDomain::permissions($tool) : ['accounting.master.manage'];
+        if (self::isPosting($tool)) {
+            return ShellPostingDomain::permissions($tool);
+        }
+        if (isset(self::DRAFT_EXECUTE_PERMISSIONS[$tool])) {
+            return self::DRAFT_EXECUTE_PERMISSIONS[$tool];
+        }
+
+        return ['accounting.master.manage'];
     }
 
     private static function isPosting(string $tool): bool

@@ -201,9 +201,16 @@ if ((int) $pdo->query("SELECT COUNT(*) FROM shell_proposal_transitions WHERE pro
 }
 shell_expect('version_conflict', static fn () => ShellProposalWorkflow::transition($pdo, $scopeA, 'approve', $masterId, 1, 'approve-other-1234'));
 
-shell_expect('shell_domain_not_in_slice', static fn () => ShellProposalWorkflow::transition($pdo, $scopeA, 'execute', $voucherId, 4, 'voucher-exec-1234'));
+try {
+    ShellProposalWorkflow::transition($pdo, $scopeA, 'execute', $voucherId, 4, 'voucher-exec-1234');
+    shell_fail('voucher execute with empty args should not succeed');
+} catch (Throwable $e) {
+    if (! str_contains($e->getMessage(), 'آرتیکل') && $e->getMessage() !== 'permission_denied') {
+        shell_fail('voucher execute with invalid args: '.$e->getMessage());
+    }
+}
 if ((string) $pdo->query("SELECT status FROM ai_action_proposals WHERE id=$voucherId")->fetchColumn() !== 'approved') {
-    shell_fail('blocked voucher execute changed status');
+    shell_fail('failed voucher execute changed status');
 }
 
 $executed = ShellProposalWorkflow::transition($pdo, $scopeA, 'execute', $masterId, 2, 'execute-once-1234');

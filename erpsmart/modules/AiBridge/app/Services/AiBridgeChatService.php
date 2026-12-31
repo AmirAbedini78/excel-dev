@@ -209,6 +209,55 @@ class AiBridgeChatService
         $tools = $this->tools();
         $intent = $this->matchIntent($message, $tools);
 
+        if ($this->actor !== null && $this->root->available() && \ShellChatDraftProposal::isCandidate($message)) {
+            $queuedForDraft = $this->enqueueIfPossible($message, $conversationId);
+            $jobId = (int) ($queuedForDraft['job_id'] ?? 0);
+            try {
+                $draft = $this->root->scoped($this->actor, static function (array $scope) use ($message, $jobId): array {
+                    return \ShellChatDraftProposal::attempt(
+                        (int) $scope['workspace_id'],
+                        (int) $scope['company_id'],
+                        (int) $scope['excel_user_id'],
+                        $jobId,
+                        $message
+                    );
+                });
+            } catch (\Throwable $e) {
+                $draft = ['status' => 'blocked', 'error' => $e->getMessage(), 'reply' => 'پیشنهاد پیش‌نویس ناموفق بود: '.$e->getMessage()];
+            }
+            if (($draft['status'] ?? '') === 'proposed') {
+                $engineNote = $this->describeJob($queuedForDraft, $connection);
+
+                return $this->payload(
+                    trim(($engineNote !== '' ? $engineNote."\n" : '').($draft['reply'] ?? '')),
+                    $tools,
+                    $connection,
+                    ['ok' => true, 'proposal_created' => true, 'proposal_id' => $draft['proposal_id'] ?? null, 'tool' => $draft['tool'] ?? null, 'llm_round' => false],
+                    false,
+                    [
+                        'proposal_created' => true,
+                        'proposal_id' => $draft['proposal_id'] ?? null,
+                        'job_id' => $jobId > 0 ? $jobId : ($queuedForDraft['job_id'] ?? null),
+                        'conversation_id' => $queuedForDraft['conversation_id'] ?? null,
+                        'job' => $queuedForDraft['job'] ?? null,
+                        'fallback' => true,
+                        'engine_path' => 'ai_jobs',
+                        'engine_note' => $engineNote,
+                    ]
+                );
+            }
+            if (in_array($draft['status'] ?? '', ['ambiguous', 'blocked'], true)) {
+                return $this->payload(
+                    (string) ($draft['reply'] ?? 'برای ساخت پیشنهاد، اطلاعات grounded کافی نبود.'),
+                    $tools,
+                    $connection,
+                    ['ok' => false, 'error' => 'proposal_required', 'reason' => $draft['reason'] ?? $draft['error'] ?? 'ambiguous', 'llm_round' => false],
+                    false,
+                    ['proposal_required' => true, 'proposal_created' => false]
+                );
+            }
+        }
+
         if ($intent['kind'] === 'mutation') {
             return $this->payload(
                 'این دستور داده کسب‌وکار را عوض می‌کند. دستیار فقط پیشنهاد می‌سازد؛ تأیید پیشنهاد در /ai-proposals اجرا نیست و ثبت از این صفحه انجام نمی‌شود.',

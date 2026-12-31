@@ -242,6 +242,24 @@ final class AiToolRegistry
         return $ctx;
     }
 
+    /**
+     * Read tools for in-process grounding (shell chat proposals). No proposal side effects.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>|list<array<string, mixed>>
+     */
+    public static function readScoped(int $wid,int $cid,string $tool,array $args): array
+    {
+        self::assertCompany($wid,$cid);
+        return match($tool){
+            'search_parties'=>self::searchParties($wid,$cid,(string)($args['query']??'')),
+            'search_items'=>self::searchItems($wid,$cid,(string)($args['query']??'')),
+            'trial_balance'=>self::trialBalance($wid,$cid),
+            'party_ledger'=>self::partyLedger($wid,$cid,(int)($args['party_id']??0)),
+            default=>throw new RuntimeException('read_not_allowed'),
+        };
+    }
+
     public static function executeForWorker(array $job,string $tool,array $args,string $idempotencyKey=''): array
     {
         $wid=(int)$job['workspace_id'];$cid=$job['company_id']?(int)$job['company_id']:null;

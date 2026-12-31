@@ -152,6 +152,7 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/ShellActorMap.php';
         require_once APP_ROOT.'/app/Core/ShellPostingDomain.php';
         require_once APP_ROOT.'/app/Core/ShellProposalWorkflow.php';
+        require_once APP_ROOT.'/app/Core/ShellChatDraftProposal.php';
         require_once APP_ROOT.'/app/Core/ShellFormSupport.php';
         require_once APP_ROOT.'/app/Core/ShellDraftDomain.php';
         require_once APP_ROOT.'/app/Core/WorkbenchDomain.php';

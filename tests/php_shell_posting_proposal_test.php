@@ -16,6 +16,14 @@ if ((string) $pdo->query('SELECT DATABASE()')->fetchColumn() !== 'exceldev_sor')
 
 function sp_fail(string $msg): void
 {
+    $cleanup = $GLOBALS['sp_test_cleanup'] ?? null;
+    if ($cleanup instanceof Closure) {
+        try {
+            $cleanup();
+        } catch (Throwable) {
+        }
+        InProcessKernel::clearScope();
+    }
     fwrite(STDERR, "FAIL: $msg\n");
     exit(1);
 }
@@ -78,6 +86,7 @@ $cleanup = static function () use ($pdo, &$ids, $tag): void {
         $pdo->exec('UPDATE workspace_modules SET enabled='.(int) $ids['p2p'].' WHERE workspace_id=1 AND module_key=\'p2p\'');
     }
 };
+$GLOBALS['sp_test_cleanup'] = $cleanup;
 
 try {
     $pdo->prepare("INSERT INTO companies (name, workspace_id, active, company_type, created_at, updated_at) VALUES (?,1,1,'بازرگانی',NOW(),NOW())")->execute([$tag]);
@@ -213,8 +222,9 @@ try {
         'shell_post_voucher' => ['VoucherDomain', 'postDraft'],
         'shell_close_fiscal_year' => ['FiscalYearDomain', 'close'],
     ];
+    $shellDraftExecuteTools = ['create_sales_invoice_draft', 'create_voucher_draft'];
     foreach (ShellProposalWorkflow::SHELL_EXECUTE_TOOLS as $tool) {
-        if ($tool === 'propose_master_data_operation') {
+        if ($tool === 'propose_master_data_operation' || in_array($tool, $shellDraftExecuteTools, true)) {
             continue;
         }
         if (!isset($executors[$tool]) || !ShellPostingDomain::has($tool) || !method_exists($executors[$tool][0], $executors[$tool][1])) {
@@ -222,6 +232,20 @@ try {
         }
         if (ShellPostingDomain::permissions($tool) === []) {
             sp_fail("posting tool $tool has no domain permission");
+        }
+    }
+    foreach ($shellDraftExecuteTools as $draftTool) {
+        if (!in_array($draftTool, ShellProposalWorkflow::SHELL_EXECUTE_TOOLS, true)) {
+            sp_fail("draft execute tool $draftTool is missing from SHELL_EXECUTE_TOOLS");
+        }
+        if (array_key_exists($draftTool, ShellPostingDomain::OPERATIONS)) {
+            sp_fail("draft execute tool $draftTool must not be in ShellPostingDomain::OPERATIONS");
+        }
+        if (ShellPostingDomain::has($draftTool)) {
+            sp_fail("draft execute tool $draftTool must not be a ShellPostingDomain operation");
+        }
+        if (ShellProposalWorkflow::executePermissions($draftTool) === []) {
+            sp_fail("draft execute tool $draftTool has no execute permissions");
         }
     }
     foreach (array_keys(ShellPostingDomain::OPERATIONS) as $tool) {
@@ -232,6 +256,32 @@ try {
 
     $pdo->prepare("INSERT INTO acc_parties (workspace_id,company_id,code,name,party_type,active,credit_limit,created_at,updated_at) VALUES (1,?,'C-T',?,'customer',1,0,NOW(),NOW())")->execute([$cid, $tag.' مشتری']);
     $customer = (int) $pdo->lastInsertId();
+    $salesDocsForDraft = static fn (): int => $count("SELECT COUNT(*) FROM acc_sales_docs WHERE company_id=$cid");
+    $salesBeforeDraft = $salesDocsForDraft();
+    $moveBeforeDraft = $movements();
+    $rcptBeforeDraft = $receipts();
+    InProcessKernel::useScope($maker);
+    $draftSalesArgs = [
+        'party_id' => $customer,
+        'document_date' => date('Y-m-d'),
+        'lines' => [['item_id' => $item, 'quantity' => 1, 'unit_price' => 500, 'discount_amount' => 0, 'tax_percent' => 0]],
+    ];
+    $draftSalesProposal = AiToolRegistry::storeProposal(1, $cid, 0, 'create_sales_invoice_draft', $draftSalesArgs, '', 'sptest-draft-sale-'.strtolower($tag));
+    if ($salesDocsForDraft() !== $salesBeforeDraft || $movements() !== $moveBeforeDraft || $receipts() !== $rcptBeforeDraft) {
+        sp_fail('draft sales proposal row wrote stock or sales');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $draftSalesProposal, 1, 'sptest-draft-sale-ap');
+    if ($salesDocsForDraft() !== $salesBeforeDraft || $movements() !== $moveBeforeDraft || $receipts() !== $rcptBeforeDraft) {
+        sp_fail('draft sales approval wrote stock, GL, or cash');
+    }
+    $draftSalesExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $draftSalesProposal, 2, 'sptest-draft-sale-ex');
+    if (($draftSalesExec['executed'] ?? false) !== true || $salesDocsForDraft() !== $salesBeforeDraft + 1
+        || $movements() !== $moveBeforeDraft || $receipts() !== $rcptBeforeDraft) {
+        sp_fail('draft sales execute must create a single sales draft only');
+    }
+    if ($pdo->query("SELECT workflow_status FROM acc_sales_docs WHERE company_id=$cid ORDER BY id DESC LIMIT 1")->fetchColumn() !== 'draft') {
+        sp_fail('draft sales execute must not confirm or post the invoice');
+    }
     $pdo->prepare("INSERT INTO acc_cash_accounts (workspace_id,company_id,account_kind,code,name,opening_balance,active,created_at,updated_at) VALUES (1,?,'cash','CASH-T',?,0,1,NOW(),NOW())")->execute([$cid, $tag.' صندوق']);
     $cash = (int) $pdo->lastInsertId();
     $checks = static fn (): int => $count("SELECT COUNT(*) FROM acc_checks WHERE company_id=$cid");
@@ -599,6 +649,34 @@ try {
     AccountingPostingDomain::setCompanyMap(1, $cid, 1, ['receivable_account_id' => $acc('1101'), 'revenue_account_id' => $acc('4101')]);
     ApPostingDomain::setCompanyMap(1, $cid, 1, ['payable_account_id' => $acc('2101'), 'purchase_account_id' => $acc('5101')]);
     ArSettlementDomain::setCashAccountGl(1, $cid, 1, $cash, $acc('1102'));
+
+    $draftVouchersBefore = $count("SELECT COUNT(*) FROM acc_vouchers WHERE company_id=$cid");
+    InProcessKernel::useScope($maker);
+    $draftVoucherArgs = [
+        'voucher_date' => date('Y-m-d'),
+        'description' => $tag.' ai draft',
+        'lines' => [
+            ['account_id' => $acc('1101'), 'debit' => 50, 'credit' => 0],
+            ['account_id' => $acc('4101'), 'debit' => 0, 'credit' => 50],
+        ],
+    ];
+    $draftVoucherProposal = AiToolRegistry::storeProposal(1, $cid, 0, 'create_voucher_draft', $draftVoucherArgs, '', 'sptest-draft-vch-'.strtolower($tag));
+    if ($count("SELECT COUNT(*) FROM acc_vouchers WHERE company_id=$cid") !== $draftVouchersBefore || $cashMoves() !== 0) {
+        sp_fail('draft voucher proposal row wrote GL or cash');
+    }
+    ShellProposalWorkflow::transition($pdo, $checker, 'approve', $draftVoucherProposal, 1, 'sptest-draft-vch-ap');
+    if ($count("SELECT COUNT(*) FROM acc_vouchers WHERE company_id=$cid") !== $draftVouchersBefore || $cashMoves() !== 0) {
+        sp_fail('draft voucher approval wrote GL or cash');
+    }
+    $draftVoucherExec = ShellProposalWorkflow::transition($pdo, $checker, 'execute', $draftVoucherProposal, 2, 'sptest-draft-vch-ex');
+    if (($draftVoucherExec['executed'] ?? false) !== true || $count("SELECT COUNT(*) FROM acc_vouchers WHERE company_id=$cid") !== $draftVouchersBefore + 1 || $cashMoves() !== 0) {
+        sp_fail('draft voucher execute must create one draft voucher only');
+    }
+    $draftVoucherId = (int) ($draftVoucherExec['domain_result']['id'] ?? 0);
+    if ($pdo->query("SELECT status FROM acc_vouchers WHERE id=$draftVoucherId")->fetchColumn() !== 'draft') {
+        sp_fail('draft voucher execute must not post the voucher');
+    }
+    VoucherDomain::deleteDraft(1, $cid, 1, $draftVoucherId);
 
     InProcessKernel::useScope($maker);
     $receipt = ShellFormDomain::save('draft', 'ar_receipt', 1, $cid, 1, [

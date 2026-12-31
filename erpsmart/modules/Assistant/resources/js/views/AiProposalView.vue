@@ -73,6 +73,7 @@ const MESSAGES = {
 const busy = ref(false)
 const notice = ref('')
 const error = ref('')
+const idempotencyKeys = ref({})
 
 const MASTER_ROUTES = {
   customer: 'parties',
@@ -135,10 +136,21 @@ const EXECUTABLE = [
   'shell_approve_bom',
   'shell_post_voucher',
   'shell_close_fiscal_year',
+  'create_sales_invoice_draft',
+  'create_voucher_draft',
 ]
 
 function executable(resource) {
   return EXECUTABLE.includes(resource.tool_name)
+}
+
+function stableIdempotencyKey(resource, action) {
+  const version = Number(resource.row_version || 1)
+  const cacheKey = `${action}-${resource.id}-${version}`
+  if (!idempotencyKeys.value[cacheKey]) {
+    idempotencyKeys.value[cacheKey] = `shell-${cacheKey}`
+  }
+  return idempotencyKeys.value[cacheKey]
 }
 
 function resultLink(resource) {
@@ -163,7 +175,7 @@ async function transition(resource, action, reload) {
       {
         ...scope,
         expected_version: version,
-        idempotency_key: `${action}-${resource.id}-${version}-${Date.now()}`,
+        idempotency_key: stableIdempotencyKey(resource, action),
       }
     )
     if (!data.ok) {
