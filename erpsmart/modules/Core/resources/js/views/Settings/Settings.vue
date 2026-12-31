@@ -9,6 +9,7 @@
         <div ref="settingsViewRef" class="sm:hidden"></div>
 
         <div class="lg:col-span-9">
+          <PlatformRootSettingsNotice class="mb-6" dir="rtl" />
           <RouterView />
         </div>
       </div>
@@ -22,6 +23,7 @@ import { onBeforeRouteUpdate, useRouter } from 'vue-router'
 
 import { useGate } from '@/Core/composables/useGate'
 
+import PlatformRootSettingsNotice from './PlatformRootSettingsNotice.vue'
 import SettingsMenu from './SettingsMenu.vue'
 
 const router = useRouter()

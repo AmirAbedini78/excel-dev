@@ -1,4 +1,11 @@
 <template>
+  <PlatformRootSettingsNotice
+    variant="google"
+    heading="یکپارچه‌سازی Google پوسته ≠ ورود Google ریشه excel-dev"
+    class="mb-6"
+    dir="rtl"
+  />
+
   <ICardHeader>
     <ICardHeading class="flex items-center gap-x-2">
       <Icon
@@ -83,6 +90,8 @@
 import { computed } from 'vue'
 
 import { useApp } from '@/Core/composables/useApp'
+
+import PlatformRootSettingsNotice from '../PlatformRootSettingsNotice.vue'
 
 import { useSettings } from '../../../composables/useSettings'
 

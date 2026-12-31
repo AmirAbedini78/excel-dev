@@ -217,3 +217,12 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. سطرهای یتیم فروش پاک شد.
 - commit: `ce0cc69`. HEAD و origin پس از push هر دو `ce0cc69` بودند.
 
+## P21 — تنظیمات پلتفرم ریشه و OAuth — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q16 اعمال شد. ورود Google ریشه و SMTP/قاصدک به پوسته منتقل نشد. راز در git یا UI گذاشته نشد.
+- نیازمندی‌ها: ED-PLT-004 (ناقص ماند؛ runbook آمد، OAuth ریشه روی پوسته نیست)، ED-PLT-007 (از پیاده نشده به ناقص رفت؛ اعلام سطح ریشه آمد، فرم ریشه منتقل نشد)
+- آزمون لید: `php -l` روی `tests/php_platform_settings_runbook_test.php` بدون خطا؛ `php_platform_settings_runbook_test.php` → `PLATFORM SETTINGS RUNBOOK TEST: PASS`. `index.php` هنوز `google_start` و دروازه platform admin تنظیمات را دارد.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/settings/general` اعلان «ریشه تنها سطح ورود Google excel-dev و SMTP/قاصدک تا درخواست مالک» و مسیر `docs/ai/audit/08-PLATFORM-SETTINGS-RUNBOOK.md` را نشان داد. `/settings/integrations/google` اعلان جدا گفت این فرم یکپارچه‌سازی CRM/Gmail است نه ورود ریشه؛ فیلد رمز کلاینت خالی بود. `/login` دکمه Google ریشه نداشت. `GET /index.php?page=settings` روی ۸۰۸۸ به `/index.php/login` لاراول رفت. عرض ۳۹۰ روی تنظیمات عمومی و Google مقدار `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. ارز عمومی IRR ماند.
+- باقیمانده: انتقال تنظیمات ریشه به پوسته فقط با درخواست مالک. runbook از ۸۰۸۸ به‌صورت فایل سرو نمی‌شود و UI مسیر مخزن را نشان می‌دهد.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 دست نخورده ماندند.
+
