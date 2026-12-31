@@ -180,6 +180,7 @@
 - مرورگر: برای dry-run لازم نبود.
 - باقیمانده: apply روی میزبان منتظر Q14 و دسترسی است. Composer روی میزبان باید vendor ریشه و ماژول را نصب کند.
 - commit: `b07102d`
+- راستی‌آزمایی دوباره لید جاری روی HEAD پس از P17/P22: `python scripts/agentic_controlled_cpanel_sync.py --selftest` → `selftest_ok: true`؛ ۱۱ آزمون unittest OK؛ `php_unified_deploy_package_hygiene_test.php` → ۱۵ PASS، `copy_count=6005`، `nested_vendor_count=0`. dry-run CLI به مقصد موقت mutate نکرد. نشت Saas vendor، nested vendor، فایل `.log` و اسکریپت `_` صفر بود. `index.php`، `api.php`، `accounting_api.php`، `mcp_api.php`، `erpsmart/public/build/manifest.json` و `erpsmart/bootstrap/app.php` در طرح بودند. `app/config.php` و `erpsmart/.env` با skip_preserve ماندند. manifest مقدار `mode=dry_run`، `package_scope=unified_excel_dev_v1`، `canonical_dest_hint=/home3/zzflgmfd/excel2.bcsrp/` و `staging_deploy_verified=false` داشت. `.cpanel.yml` همچنان `/bin/false` است. apply تولید رد شد. `tests/_p19lead_*` در درخت نبود. apply میزبان همچنان منتظر Q14 است.
 
 ## P17 — RAG، MCP ریشه، مشاهده‌پذیری — پذیرفته
 
@@ -203,4 +204,15 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/settings/shell-mapping` چهار فیلد صریح و بدون شرکت پیش‌فرض؛ ردیف Admin به موسسه شهر کتاب مرکزی فعال. `/parties` مقدار C-100 و S-200. `/contacts` خالی و بدون C-100. `/settings/Saas` فرم کد فعال‌سازی را نشان داد و فعال نشد. `/saas/tenants` به `/403` با پیام `Module is inactive. Please activate it via settings/saas.` رفت. عرض ۳۹۰ روی نگاشت، طرف‌حساب، مخاطب، تنظیمات SaaS و ۴۰۳ مقدار `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
 - باقیمانده: فعال‌سازی SaaS و کنسول platform پوسته انجام نشد. فایل‌های ارز P20 در درخت کاری شروع شده بود و چون P20 منتظر Q6 است commit نشد.
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
+- commit: `e80e416`. HEAD و origin پس از push هر دو `e80e416` بودند.
+
+## P20 — ارز CRM و نمایش تومان — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q6 اعمال شد. دفتر IRR ماند. تومان فقط نمایش و ورود طبق پروفایل شرکت است. تبدیل خاموش در `ShellFormDomain` نیست.
+- نیازمندی‌ها: ED-IR-003 (بسته)، ES-BIL-001 (پیاده‌شده بدون آزمون ماند؛ پیش‌فرض ارز معامله IRR شد)
+- نوبت‌های قبلی لید به‌خاطر USD زنده، مبلغ بدون برچسب، تبدیل دوگانه سقف اعتبار، و فهرست TOMAN که هنوز ریال نشان می‌داد رد شد. پس از تبدیل یک‌باره در persist و خواندن `moneyDisplay` از `useShellScope` در NumericField، لید دوباره آزمود و پذیرفت.
+- آزمون لید: `php -l` روی `SorIranMoney.php`، `SorReadResource.php` و `php_p20_money_test.php` بدون خطا؛ `php_p20_money_test.php` → `OK: P20 money — live IRR, single toman write, HTTP verified, ledger IRR`؛ `php_iran_localization_rc1_test.php` → `IRAN_LOCALIZATION_PHP=PASS`. HTTP جدا: فی ۱۰۰۰ و سقف اعتبار ۱۰۰۰ زیر TOMAN هر دو ۱۰۰۰۰.۰۰ ریال ذخیره شدند و برچسب `۱۰۰۰.۰۰ تومان` دادند.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/deals` خالی فارسی؛ `/deals/create` مبلغ IRR؛ معامله موقت P20LEAD-DEAL با مبلغ `1000.000` ساخته و حذف دائمی شد. با پروفایل IRR، `/sales-docs` مقدار INV-1 را `۰.00 ریال` و تاریخ `۱۴۰۵/۱۰/۰۷` نشان داد. با پروفایل TOMAN، فهرست فروش `۰.00 تومان`، طرف‌حساب C-100/S-200 `۰.00 تومان`، جزئیات INV-1 `۰.۰۰ تومان`، فرم پیش‌نویس فی/تخفیف با پسوند تومان، و فرم طرف‌حساب سقف اعتبار با پسوند تومان بود. ایجاد پیش‌نویس با فی ۱۰۰۰ تومان، ذخیره `10000.00` ریال و نمایش `۱۰۰۰.۰۰ تومان` داد و پیش‌نویس پاک شد. فرم خالی طرف‌حساب دکمه ایجاد را غیرفعال کرد. عرض ۳۹۰ روی فروش، طرف‌حساب و ایجاد معامله `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. پروفایل شرکت ۱ بعداً به IRR برگشت و INV-1 دوباره ریال نشان داد.
+- باقیمانده غیرمسدودکننده: تاریخ ایجاد معامله در صفحه CRM هنوز میلادی است. ES-BIL-001 آزمون کاتالوگ Billable جدا ندارد.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. سطرهای یتیم فروش پاک شد.
 

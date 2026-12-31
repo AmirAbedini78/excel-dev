@@ -6,6 +6,7 @@ import { bindingDenialCode, shellErrorMessage } from './shellPermission'
 const bindings = ref([])
 const workspaceId = ref('')
 const companyId = ref('')
+const moneyDisplay = ref(null)
 const scopeError = ref('')
 const persisted = ref('')
 let loaded = false
@@ -18,6 +19,7 @@ export function useShellScope() {
     const { data } = await Innoclapps.request('/aibridge/scope')
     bindings.value = Array.isArray(data.bindings) ? data.bindings : []
     persisted.value = data.workspace_id && data.company_id ? `${data.workspace_id}:${data.company_id}` : ''
+    moneyDisplay.value = data.money || null
     loaded = true
   }
 
@@ -62,5 +64,21 @@ export function useShellScope() {
     companyId.value = company || ''
   }
 
-  return { bindings, workspaceId, companyId, scopeError, persisted, loadScope, scopeParams, choose, usable }
+  function setMoneyContext(money) {
+    moneyDisplay.value = money || null
+  }
+
+  return {
+    bindings,
+    workspaceId,
+    companyId,
+    moneyDisplay,
+    scopeError,
+    persisted,
+    loadScope,
+    scopeParams,
+    choose,
+    usable,
+    setMoneyContext,
+  }
 }

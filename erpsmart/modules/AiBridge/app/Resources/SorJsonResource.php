@@ -3,6 +3,7 @@
 namespace Modules\AiBridge\Resources;
 
 use Modules\AiBridge\Fields\SorSelect;
+use Modules\AiBridge\Support\SorIranMoney;
 use Modules\AiBridge\Support\SorRelations;
 use Modules\Core\Facades\Innoclapps;
 use Modules\Core\Resource\JsonResource;
@@ -47,6 +48,9 @@ class SorJsonResource extends JsonResource
                     $links[$name] = SorRelations::route($field->relationTable, (int) $value);
                 }
             } elseif ($field->isCustomField() && $field->isOptionable() && ! $field->isMultiOptionable()) {
+                $labels[$name] = $field->resolveForDisplay($this->resource);
+            } elseif ($field instanceof \Modules\Core\Fields\Numeric
+                && (($field->meta()['iranLedgerMoney'] ?? false) || SorIranMoney::isMoneyAttribute($name))) {
                 $labels[$name] = $field->resolveForDisplay($this->resource);
             }
         }

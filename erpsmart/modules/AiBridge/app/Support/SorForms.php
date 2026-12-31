@@ -158,6 +158,9 @@ class SorForms
         if (! empty($opts['help'])) {
             $field->help($opts['help']);
         }
+        if ($field instanceof Numeric && (! empty($opts['iran_ledger_money']) || SorIranMoney::isMoneyAttribute($name))) {
+            $field = SorIranMoney::applyLedgerMoneyDisplay($field);
+        }
 
         return $field->disableInlineEdit();
     }
@@ -220,6 +223,9 @@ class SorForms
                     $opts['table'] = $suiteRefs[$meta['ref']];
                 }
             }
+            if ($meta['type'] === 'money') {
+                $opts['iran_ledger_money'] = true;
+            }
             $out[$name] = [$kind, $meta['label'], $opts];
         }
 
@@ -246,8 +252,8 @@ class SorForms
             'sales', 'purchase' => array_filter([
                 'item_id' => ['ref', 'کالا', ['table' => 'acc_items', 'required' => true]],
                 'quantity' => ['number', 'مقدار', ['required' => true, 'default' => 1]],
-                'unit_price' => ['number', 'فی', ['default' => 0]],
-                'discount_amount' => ['number', 'تخفیف', ['default' => 0]],
+                'unit_price' => ['number', 'فی', ['default' => 0, 'iran_ledger_money' => true]],
+                'discount_amount' => ['number', 'تخفیف', ['default' => 0, 'iran_ledger_money' => true]],
                 'tax_percent' => $kind === 'sales' ? ['number', 'درصد مالیات', ['default' => 0]] : null,
             ]),
             'voucher' => [
@@ -255,8 +261,8 @@ class SorForms
                 'party_id' => ['ref', 'طرف حساب', ['table' => 'acc_parties']],
                 'cost_center_id' => ['ref', 'مرکز هزینه', ['table' => 'acc_cost_centers']],
                 'project_id' => ['ref', 'پروژه', ['table' => 'acc_projects']],
-                'debit' => ['number', 'بدهکار', ['default' => 0]],
-                'credit' => ['number', 'بستانکار', ['default' => 0]],
+                'debit' => ['number', 'بدهکار', ['default' => 0, 'iran_ledger_money' => true]],
+                'credit' => ['number', 'بستانکار', ['default' => 0, 'iran_ledger_money' => true]],
                 'description' => ['text', 'شرح ردیف', []],
             ],
             'bom' => [
@@ -286,7 +292,7 @@ class SorForms
         $cash = ['ref', 'صندوق/بانک', ['table' => 'acc_cash_accounts', 'required' => true]];
         $bom = ['ref', 'BOM تأییدشده', ['table' => 'erp_production_boms', 'filter' => "status='approved'", 'required' => true]];
         $wh = fn (string $label) => ['ref', $label, ['table' => 'acc_warehouses', 'required' => true]];
-        $amount = ['number', 'مبلغ', ['required' => true]];
+        $amount = ['number', 'مبلغ', ['required' => true, 'iran_ledger_money' => true]];
 
         return match ($kind) {
             'sales' => [

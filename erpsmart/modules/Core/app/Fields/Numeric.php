@@ -272,6 +272,8 @@ class Numeric extends Field implements Customfieldable
                     ['iso_code' => $isoCode]
                 );
             }) : null,
+            'iranLedgerMoney' => (bool) ($this->meta()['iranLedgerMoney'] ?? false),
+            'iranLedgerMoneyExplicitIrr' => (bool) ($this->meta()['iranLedgerMoneyExplicitIrr'] ?? false),
             'prependText' => $this->prependText,
             'appendText' => $this->appendText,
         ]);

@@ -44,8 +44,19 @@
           <tbody>
             <tr v-for="(line, index) in lines" :key="index">
               <td v-for="col in lineFields" :key="col.attribute" class="px-1 py-1">
+                <div v-if="col.iranLedgerMoney" class="flex items-center gap-1">
+                  <input
+                    v-model="line[col.attribute]"
+                    :aria-label="col.label"
+                    type="number"
+                    step="any"
+                    :min="0"
+                    class="w-full min-w-24 rounded-md border border-neutral-300 bg-white px-2 py-1.5 dark:border-neutral-600 dark:bg-neutral-900"
+                  />
+                  <span class="shrink-0 text-xs text-neutral-500">{{ lineMoneyUnit }}</span>
+                </div>
                 <select
-                  v-if="col.kind === 'ref'"
+                  v-else-if="col.kind === 'ref'"
                   v-model="line[col.attribute]"
                   :aria-label="col.label"
                   class="w-full min-w-40 rounded-md border border-neutral-300 bg-white px-2 py-1.5 dark:border-neutral-600 dark:bg-neutral-900"
@@ -78,7 +89,10 @@
 <script setup>
 import { computed, ref } from 'vue'
 
+import { iranMoneyUnitLabel } from '@/Core/utils/iranLedgerMoney'
+
 import { useForm } from '@/Core/composables/useForm'
+import { useShellScope } from '../composables/useShellScope'
 import { useResourceable } from '@/Core/composables/useResourceable'
 import { useResourceFields } from '@/Core/composables/useResourceFields'
 
@@ -102,6 +116,9 @@ const lineFields = ref([])
 const lines = ref([])
 const minimum = ref(1)
 const idempotencyKey = `sor-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+
+const { moneyDisplay } = useShellScope()
+const lineMoneyUnit = computed(() => iranMoneyUnitLabel(moneyDisplay.value?.display_currency || 'IRR'))
 
 const hasLines = computed(() => !props.recordId && Boolean(props.capabilities.has_lines))
 const entity = computed(() => props.capabilities.entity)

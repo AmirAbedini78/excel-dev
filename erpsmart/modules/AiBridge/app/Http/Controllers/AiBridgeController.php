@@ -129,12 +129,20 @@ class AiBridgeController extends Controller
             $userId = (int) ($request->user()?->id ?? 0);
 
             $current = \Modules\AiBridge\Support\ShellCompanyScope::current();
+            $money = null;
+            if (! empty($current['workspace_id']) && ! empty($current['company_id']) && class_exists('IranLocalizationMoney')) {
+                $money = \IranLocalizationMoney::companyDisplayContext(
+                    (int) $current['workspace_id'],
+                    (int) $current['company_id']
+                );
+            }
 
             return response()->json([
                 'ok' => true,
                 'bindings' => $root->bindings($userId),
                 'workspace_id' => $current['workspace_id'] ?? null,
                 'company_id' => $current['company_id'] ?? null,
+                'money' => $money,
                 'mutation' => false,
             ]);
         } catch (Throwable $e) {
@@ -159,10 +167,19 @@ class AiBridgeController extends Controller
                 (int) $validated['company_id']
             );
 
+            $money = null;
+            if (class_exists('IranLocalizationMoney')) {
+                $money = \IranLocalizationMoney::companyDisplayContext(
+                    (int) $validated['workspace_id'],
+                    (int) $validated['company_id']
+                );
+            }
+
             return response()->json([
                 'ok' => true,
                 'workspace_id' => (int) $validated['workspace_id'],
                 'company_id' => (int) $validated['company_id'],
+                'money' => $money,
                 'mutation' => false,
             ]);
         } catch (Throwable $e) {

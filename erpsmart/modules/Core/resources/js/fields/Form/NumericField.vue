@@ -39,21 +39,22 @@
               (field.currency && field.currency.symbol_first),
             'pr-14 sm:pr-14':
               field.appendText ||
-              (field.currency && !field.currency.symbol_first),
+              (field.currency && !field.currency.symbol_first) ||
+              field.iranLedgerMoney,
           }"
         />
 
         <div
           v-if="
-            field.appendText || (field.currency && !field.currency.symbol_first)
+            field.appendText ||
+              (field.currency && !field.currency.symbol_first) ||
+              field.iranLedgerMoney
           "
           class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3"
         >
           <span
             class="text-base text-neutral-500 dark:text-neutral-300 sm:text-sm"
-            v-text="
-              !field.currency ? field.appendText : field.currency.iso_code
-            "
+            v-text="suffixLabel"
           />
         </div>
       </div>
@@ -62,7 +63,14 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import isNil from 'lodash/isNil'
+
+import { useIranLedgerDisplayCurrency } from '../../composables/useIranLedgerDisplayCurrency'
+import {
+  iranMoneyUnitLabel,
+  storedIrrToDisplayAmount,
+} from '../../utils/iranLedgerMoney'
 
 import FormFieldGroup from '../FormFieldGroup.vue'
 
@@ -77,9 +85,41 @@ const props = defineProps({
 const emit = defineEmits(['setInitialValue'])
 
 const model = defineModel()
+const ledgerDisplayCurrency = useIranLedgerDisplayCurrency()
+
+const suffixLabel = computed(() => {
+  const { field } = props
+  if (field.iranLedgerMoney) {
+    return iranMoneyUnitLabel(ledgerDisplayCurrency.value, field.attribute)
+  }
+  if (!field.currency) {
+    return field.appendText
+  }
+  return field.currency.iso_code
+})
+
+function initialFormValue() {
+  const raw = props.field.value
+  if (isNil(raw) || raw === '') {
+    return ''
+  }
+  if (!props.field.iranLedgerMoney) {
+    return raw
+  }
+  const cur = ledgerDisplayCurrency.value
+  if (cur === 'IRR' || props.field.iranLedgerMoneyExplicitIrr) {
+    return raw
+  }
+  const display = storedIrrToDisplayAmount(raw, cur, props.field.attribute)
+  return display !== '' ? display : raw
+}
 
 function setInitialValue() {
-  emit('setInitialValue', !isNil(props.field.value) ? props.field.value : '')
+  const v = initialFormValue()
+  emit('setInitialValue', v)
+  if (props.field.iranLedgerMoney && v !== '' && model.value !== v) {
+    model.value = v
+  }
 }
 
 setInitialValue()

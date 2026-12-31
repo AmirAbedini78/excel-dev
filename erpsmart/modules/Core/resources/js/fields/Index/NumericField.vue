@@ -20,6 +20,8 @@ import { computed } from 'vue'
 import isNil from 'lodash/isNil'
 
 import { useAccounting } from '../../composables/useAccounting'
+import { useIranLedgerDisplayCurrency } from '../../composables/useIranLedgerDisplayCurrency'
+import { formatIranLedgerMoney } from '../../utils/iranLedgerMoney'
 
 const props = defineProps([
   'column',
@@ -30,12 +32,18 @@ const props = defineProps([
 ])
 
 const { formatMoney, formatNumber } = useAccounting()
+const ledgerDisplayCurrency = useIranLedgerDisplayCurrency()
 
 const formattedValue = computed(() => {
   let value = props.field.value
 
   if (isNil(value)) {
     value = ''
+  }
+
+  if (props.field.iranLedgerMoney) {
+    const cur = ledgerDisplayCurrency.value
+    return formatIranLedgerMoney(value, cur, props.field.attribute)
   }
 
   if (props.field.currency) {

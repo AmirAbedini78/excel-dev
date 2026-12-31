@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\AiBridge\Resources\SorReadResource;
 use Modules\AiBridge\Support\ShellCompanyScope;
+use Modules\AiBridge\Support\SorIranMoney;
 use Modules\AiBridge\Support\SorForms;
 use Modules\AiBridge\Support\SorModules;
 use Modules\AiBridge\Support\SorRelations;
@@ -105,6 +106,7 @@ class SorController extends Controller
                 'label' => $label,
                 'required' => ! empty($opts['required']),
                 'default' => $opts['default'] ?? null,
+                'iranLedgerMoney' => ! empty($opts['iran_ledger_money']) || SorIranMoney::isMoneyAttribute($name),
                 'options' => $kind === 'ref' ? SorRelations::options($opts['table'], $opts['filter'] ?? null) : [],
             ];
         }

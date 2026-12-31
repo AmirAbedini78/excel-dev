@@ -89,7 +89,7 @@ return [
     | The application currency, is used on a specific features e.q. form groups
     |
     */
-    'currency' => 'USD',
+    'currency' => 'IRR',
 
     /*
     |--------------------------------------------------------------------------

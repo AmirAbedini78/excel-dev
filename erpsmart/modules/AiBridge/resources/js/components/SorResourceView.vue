@@ -143,6 +143,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import ActionSelector from '@/Core/components/Actions/ActionSelector.vue'
 import { displayDate, looksLikeDateField } from '@/Core/utils/jalali'
+import { formatIranLedgerMoney, isLedgerMoneyKey } from '@/Core/utils/iranLedgerMoney'
 
 import { shellErrorMessage } from '../composables/shellPermission'
 import { useShellScope } from '../composables/useShellScope'
@@ -164,10 +165,14 @@ const props = defineProps({
 const route = useRoute()
 const router = useRouter()
 const recordId = computed(() => route.params.id)
+const { moneyDisplay } = useShellScope()
 
 function formatCell(key, value) {
   if (value === null || value === undefined || value === '') return '—'
   if (looksLikeDateField(key, value)) return displayDate(value) || value
+  if (isLedgerMoneyKey(key) && typeof value !== 'object') {
+    return formatIranLedgerMoney(value, moneyDisplay.value?.display_currency || 'IRR', key)
+  }
   return value
 }
 
@@ -229,6 +234,10 @@ const detailRows = computed(() => {
     if (typeof v === 'boolean') return v ? 'بله' : 'خیر'
     if (Array.isArray(v)) return v.map(item => item?.name || item?.label || item).join('، ') || '—'
     if (looksLikeDateField(key, v)) return displayDate(v) || v
+    if (Object.hasOwn(labels, key)) return v
+    if (isLedgerMoneyKey(key) && typeof v !== 'object') {
+      return formatIranLedgerMoney(v, moneyDisplay.value?.display_currency || 'IRR', key)
+    }
     return v
   }
   const list = props.fields.map(field => ({ key: field.key, label: field.label }))

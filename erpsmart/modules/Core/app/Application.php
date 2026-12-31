@@ -436,7 +436,7 @@ class Application
             return $currency;
         }
 
-        return new Currency($currency ?: config('core.currency') ?: 'USD');
+        return new Currency($currency ?: config('core.currency') ?: 'IRR');
     }
 
     /**

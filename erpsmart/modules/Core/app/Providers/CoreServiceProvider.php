@@ -309,7 +309,7 @@ class CoreServiceProvider extends ServiceProvider
         DefaultSettings::addRequired('date_format', 'F j, Y');
         DefaultSettings::addRequired('time_format', 'H:i');
         DefaultSettings::add('block_bad_visitors', false);
-        DefaultSettings::addRequired('currency', 'USD');
+        DefaultSettings::addRequired('currency', 'IRR');
         DefaultSettings::addRequired(
             'allowed_extensions',
             'jpg, jpeg, png, gif, svg, pdf, aac, ogg, oga, mp3, wav, mp4, m4v,mov, ogv, webm, zip, rar, doc, docx, txt, text, xml, json, xls, xlsx, odt, csv, ppt, pptx, ppsx, ics, eml'

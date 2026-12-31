@@ -11,6 +11,7 @@ use Modules\AiBridge\Actions\SorAction;
 use Modules\AiBridge\Cards\SorRecentCard;
 use Modules\AiBridge\Fields\SorSelect;
 use Modules\AiBridge\Support\ShellCompanyScope;
+use Modules\AiBridge\Support\SorIranMoney;
 use Modules\AiBridge\Support\SorForms;
 use Modules\AiBridge\Support\SorModel;
 use Modules\AiBridge\Support\SorModules;
@@ -327,6 +328,12 @@ abstract class SorReadResource extends Resource implements Exportable
             }
         }
 
+        foreach ($out as $i => $field) {
+            if ($field instanceof Numeric && SorIranMoney::isMoneyAttribute($field->attribute)) {
+                $out[$i] = SorIranMoney::applyLedgerMoneyDisplay($field);
+            }
+        }
+
         foreach ($out as $field) {
             $name = $field->attribute;
             $writable = isset($spec[$name]) || str_starts_with($name, 'legacy_');
@@ -541,9 +548,16 @@ abstract class SorReadResource extends Resource implements Exportable
         $key = (string) $request->input('idempotency_key', '');
         $revision = (int) ($request->input('revision') ?: $model->getAttribute('revision'));
 
-        $out = SorWriter::run(fn (int $wid, int $cid, int $uid) => [
-            'id' => \ShellFormDomain::save($form[0], $form[1], $wid, $cid, $uid, $input, $id, $key, $custom, $registered, $extra, $revision),
-        ]);
+        $out = SorWriter::run(function (int $wid, int $cid, int $uid) use ($form, $input, $spec, $id, $key, $custom, $registered, $extra, $revision) {
+            $input = SorIranMoney::normalizeDocumentInput($input, $spec, $wid, $cid);
+            if (isset($input['lines']) && is_array($input['lines'])) {
+                $input['lines'] = SorIranMoney::normalizeLinesInput($input['lines'], $form[1], $wid, $cid);
+            }
+
+            return [
+                'id' => \ShellFormDomain::save($form[0], $form[1], $wid, $cid, $uid, $input, $id, $key, $custom, $registered, $extra, $revision),
+            ];
+        });
 
         return (int) $out['id'];
     }
