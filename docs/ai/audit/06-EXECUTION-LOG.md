@@ -86,4 +86,14 @@
 - آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_permission_matrix_test.php` → `SHELL PERMISSION MATRIX TEST: PASS`؛ `php_shell_scope_proposal_test.php` → `SHELL SCOPE PROPOSAL TEST: PASS`. چهار حالت پیام جدا: Spatie «مجوز ErpSmart برای مشاهده این بخش را ندارید.»؛ نقش ریشه «نقش کاربر نگاشت‌شده در هسته اجازه مشاهده این رکوردها را ندارد.»؛ بی‌نگاشت «نگاشت فعال کاربر به شرکت اکسل ثبت نشده است.»؛ عضویت لغوشده «عضویت کاربر نگاشت‌شده در فضای کاری لغو شده است.» هیچ‌کدام fixture را ندیدند و طرف‌حساب ننوشتند.
 - مرورگر لید روی `http://127.0.0.1:8088`: admin نگاشت‌شده `/parties` مقدار C-100/S-200 و `/sales-docs` مقدار INV-1 با ۱۴۰۵/۱۰/۰۷ را دید. super-admin موقت بی‌نگاشت روی `/parties`، `/sales-docs` و `/items` پیام بی‌نگاشت داد، دکمه ایجاد نداشت و C-100/INV-1/SKU-1 ندید. POST طرف‌حساب ۴۰۳ شد و ردیف P09LEADWRITE نوشته نشد. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. کاربر موقت پس از راستی‌آزمایی پاک شد. نگاشت زنده admin ماند.
 - باقیمانده غیرمسدودکننده: پیام ۴۰۳ نوشتن Innoclapps عمومی است؛ صفحه خالی پیام حالت را جدا نشان می‌دهد.
+- commit: `a921629`
+
+## P10 — تنظیمات حسابداری و گزارش خرید طرف — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض‌ها اعمال شد. نرخ قانونی یا مالیاتی ساخته نشد.
+- نیازمندی‌ها: ED-ACC-008 (بسته)، ED-ACC-005 (گزارش خرید طرف آمد؛ تراز بدون ستون تاریخ؛ ردیف ناقص ماند)
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_accounting_settings_report_test.php` → `P10 accounting settings and purchase-by-party PASS` و `voucher_balance_control original=error restored` و `error rejects unbalanced save/post; none and warn allow as VoucherDomain does`.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/accounting-settings` با `dir=rtl` و `lang=fa-IR` کنترل بالانس را از error به warn ذخیره کرد و مقدار DB شرکت ۱ `warn` شد. سپس به `error` برگشت. تاریخ آخرین ذخیره ۱۴۰۵/۱۰/۱۰. `/trial-balance-lines` ردیف‌های 1101 صندوق و 4101 فروش را نشان داد. `/purchase-by-party` پیام خالی «برای این شرکت سند خریدی ثبت نشده است.» داد. عرض ۳۹۰ هر سه صفحه `scrollWidth=390`.
+- بدون شرکت ۴۲۲ فارسی؛ نشت شرکت دیگر، بی‌نگاشت و بدون مجوز Spatie در آزمون ۴۰۳/۴۲۲ ماند. `warn` پیام جدا نمی‌دهد چون VoucherDomain اصل فقط `error` را می‌بندد. ردیف Spatie `accounting.settings.manage` در `tbl_permissions` این محیط نیست؛ super-admin صفحه را دید و کاربر بدون مجوز ۴۰۳ گرفت.
+- fixture موقت P10 پاک شد. voucher_balance_control شرکت ۱ روی `error` ماند. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 

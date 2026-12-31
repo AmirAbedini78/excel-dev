@@ -50,6 +50,8 @@ require_once APP_ROOT . '/app/Core/TreasuryCashDomain.php';
 require_once APP_ROOT . '/app/Core/ApPostingDomain.php';
 require_once APP_ROOT . '/app/Core/ApSettlementDomain.php';
 require_once APP_ROOT . '/app/Core/VoucherDomain.php';
+require_once APP_ROOT . '/app/Core/AccountingSettingsDomain.php';
+require_once APP_ROOT . '/app/Core/AccountingReportsDomain.php';
 require_once APP_ROOT . '/app/Core/CompanyProfileDomain.php';
 require_once APP_ROOT . '/app/Core/FiscalYearDomain.php';
 require_once APP_ROOT . '/app/Core/IndustrialAccountingDomain.php';

@@ -22,6 +22,8 @@ import TaxSubmissionIndex from './views/TaxSubmissionIndex.vue'
 import TaxSubmissionView from './views/TaxSubmissionView.vue'
 import CostingReports from './views/CostingReports.vue'
 import BiReports from './views/BiReports.vue'
+import AccountingSettings from './views/AccountingSettings.vue'
+import PurchaseByParty from './views/PurchaseByParty.vue'
 
 export default [
   { path: '/trial-balance-lines', name: 'accounting-trialbalanceline-index', component: TrialBalanceLineIndex, meta: { title: 'تراز آزمایشی' } },
@@ -48,4 +50,6 @@ export default [
   { path: '/tax-submissions/:id', name: 'accounting-tax-submission-view', component: TaxSubmissionView, meta: { title: 'ارسال مالیاتی' } },
   { path: '/costing-reports', name: 'accounting-costing-reports', component: CostingReports, meta: { title: 'گزارش بهای تمام‌شده' } },
   { path: '/bi-reports', name: 'accounting-bi-reports', component: BiReports, meta: { title: 'گزارش هوش تجاری' } },
+  { path: '/purchase-by-party', name: 'accounting-purchase-by-party', component: PurchaseByParty, meta: { title: 'خرید به تفکیک طرف حساب' } },
+  { path: '/accounting-settings', name: 'accounting-settings', component: AccountingSettings, meta: { title: 'تنظیمات حسابداری' } },
 ]

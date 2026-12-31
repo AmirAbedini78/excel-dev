@@ -24,8 +24,11 @@ class SorNavigation
         ]],
         'master' => ['Collection', ['parties', 'items', 'item-groups', 'acc-units', 'cost-centers', 'acc-projects', 'acc-warehouses', 'chart-accounts', 'fiscal-years', 'company-profiles',
             ['/workbench/profile', 'profile', 'accounting.view']]],
-        'accounting' => ['Scale', ['vouchers', 'trial-balance-lines', 'period-closes', 'tax-submissions', 'fixed-assets', 'employees', 'payroll-runs',
-            ['/costing-reports', 'costing', 'accounting.reports.view'], ['/bi-reports', 'bi', 'accounting.reports.view']]],
+        'accounting' => ['Scale', ['vouchers', 'trial-balance-lines',
+            ['/purchase-by-party', 'purchase_by_party', 'accounting.reports.view'],
+            'period-closes', 'tax-submissions', 'fixed-assets', 'employees', 'payroll-runs',
+            ['/costing-reports', 'costing', 'accounting.reports.view'], ['/bi-reports', 'bi', 'accounting.reports.view'],
+            ['/accounting-settings', 'accounting_settings', 'accounting.settings.manage']]],
         'inventory' => ['ArchiveBox', ['inventory-positions', 'inventory-docs', 'inventory-receipts', 'inventory-reservations', 'stock-movements']],
         'sales' => ['CurrencyDollar', [
             'sales-docs', 'sales-deliveries',

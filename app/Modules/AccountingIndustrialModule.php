@@ -621,18 +621,7 @@ final class AccountingIndustrialModule
 
         echo '<article class="card"><h2>خرید به تفکیک طرف حساب</h2>';
 
-        $st=pdo()->prepare(
-            "SELECT p.name,COUNT(d.id) doc_count,COALESCE(SUM(d.net_total),0) total
-             FROM acc_purchase_docs d
-             LEFT JOIN acc_parties p ON p.id=d.party_id
-             WHERE d.workspace_id=? AND d.company_id=?
-             GROUP BY d.party_id,p.name
-             ORDER BY total DESC
-             LIMIT 50"
-        );
-        $st->execute([$wid,$cid]);
-
-        foreach($st->fetchAll() as $r){
+        foreach(AccountingReportsDomain::purchaseByParty($wid,$cid) as $r){
             echo '<div class="acc-list-row">'.
                 '<span>'.h($r['name']?:'بدون طرف حساب').'</span>'.
                 '<small>'.number_format((float)$r['total']).' • '.(int)$r['doc_count'].' سند</small>'.
@@ -1111,7 +1100,7 @@ final class AccountingIndustrialModule
 
     private static function saveSettings(): void
     {
-        Tenant::requirePermission('accounting.settings.manage');$values=$_POST['settings']??[];if(!is_array($values))$values=[];$st=pdo()->prepare("UPDATE acc_module_settings SET value_text=?,updated_at=NOW() WHERE workspace_id=? AND company_id=? AND setting_key=?");foreach($values as $k=>$v)$st->execute([is_scalar($v)?(string)$v:json_encode($v,JSON_UNESCAPED_UNICODE),Tenant::id(),AccountingRepository::companyId(),(string)$k]);self::audit('acc.settings.update','acc_module_settings',AccountingRepository::companyId(),'ویرایش تنظیمات');self::back('settings','settings_section='.urlencode((string)($_POST['settings_section']??'accounting')));
+        Tenant::requirePermission('accounting.settings.manage');$values=$_POST['settings']??[];if(!is_array($values))$values=[];AccountingSettingsDomain::save(Tenant::id(),AccountingRepository::companyId(),(int)Auth::user()['id'],$values);self::back('settings','settings_section='.urlencode((string)($_POST['settings_section']??'accounting')));
     }
 
     private static function closeFiscal(): void

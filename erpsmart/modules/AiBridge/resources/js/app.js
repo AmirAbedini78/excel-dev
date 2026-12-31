@@ -6,6 +6,8 @@ import { routeView } from './routeView'
 const excelTargets = {
   master: '/parties',
   accounting: '/trial-balance-lines',
+  accounting_settings: '/accounting-settings',
+  purchase_by_party: '/purchase-by-party',
   inventory: '/inventory-positions',
   sales: '/sales-docs',
   treasury: '/cash-accounts',

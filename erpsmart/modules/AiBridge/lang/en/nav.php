@@ -24,6 +24,8 @@ return [
         'profile' => 'Business profile',
         'costing' => 'Costing report',
         'bi' => 'BI report',
+        'purchase_by_party' => 'Purchases by party',
+        'accounting_settings' => 'Accounting settings',
         'procurement' => 'Procurement and trading',
         'p2p' => 'Three-way match',
         'crm_customers' => 'Customer 360',

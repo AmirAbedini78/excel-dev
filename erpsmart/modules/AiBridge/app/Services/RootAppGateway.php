@@ -185,6 +185,109 @@ class RootAppGateway
     }
 
     /**
+     * Read acc_module_settings for the mapped company. Does not seed missing rows.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function accountingSettings(array $actor): array
+    {
+        return $this->call($actor, static function (array $scope): array {
+            $permissions = (array) ($scope['permissions'] ?? []);
+            if (! in_array('accounting.settings.manage', $permissions, true)) {
+                throw new RuntimeException('permission_denied');
+            }
+            $wid = (int) $scope['workspace_id'];
+            $cid = (int) $scope['company_id'];
+            $rows = \AccountingSettingsDomain::list($wid, $cid);
+            $sections = [];
+            foreach (\AccountingSettingsDomain::SECTIONS as $key => $label) {
+                $sections[] = ['key' => $key, 'label' => $label];
+            }
+
+            return [
+                'ok' => true,
+                'mutation' => false,
+                'company_id' => $cid,
+                'workspace_id' => $wid,
+                'sections' => $sections,
+                'settings' => $rows,
+                'empty' => $rows === [],
+                'empty_message' => 'برای این شرکت تنظیمات ماژول حسابداری ثبت نشده است.',
+                'can_save' => true,
+                'voucher_balance_control' => \AccountingSettingsDomain::value($wid, $cid, 'voucher_balance_control', 'error'),
+            ];
+        });
+    }
+
+    /**
+     * Write acc_module_settings through AccountingSettingsDomain. Not Builder CRUD.
+     *
+     * @param  array<string, mixed>  $values
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function saveAccountingSettings(array $values, array $actor): array
+    {
+        return $this->call($actor, static function (array $scope) use ($values): array {
+            $permissions = (array) ($scope['permissions'] ?? []);
+            if (! in_array('accounting.settings.manage', $permissions, true)) {
+                throw new RuntimeException('permission_denied');
+            }
+            $saved = \AccountingSettingsDomain::save(
+                (int) $scope['workspace_id'],
+                (int) $scope['company_id'],
+                (int) ($scope['excel_user_id'] ?? 0),
+                $values
+            );
+
+            return [
+                'ok' => true,
+                'mutation' => true,
+                'wrote_tables' => ['acc_module_settings'],
+                'updated' => (int) ($saved['updated'] ?? 0),
+                'settings' => $saved['settings'] ?? [],
+                'voucher_balance_control' => \AccountingSettingsDomain::value(
+                    (int) $scope['workspace_id'],
+                    (int) $scope['company_id'],
+                    'voucher_balance_control',
+                    'error'
+                ),
+            ];
+        });
+    }
+
+    /**
+     * Purchase-by-party report for the mapped company only.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function purchaseByParty(array $actor): array
+    {
+        return $this->call($actor, static function (array $scope): array {
+            $permissions = (array) ($scope['permissions'] ?? []);
+            if (! in_array('accounting.reports.view', $permissions, true)) {
+                throw new RuntimeException('permission_denied');
+            }
+            $rows = \AccountingReportsDomain::purchaseByParty(
+                (int) $scope['workspace_id'],
+                (int) $scope['company_id']
+            );
+
+            return [
+                'ok' => true,
+                'mutation' => false,
+                'company_id' => (int) $scope['company_id'],
+                'workspace_id' => (int) $scope['workspace_id'],
+                'rows' => $rows,
+                'empty' => $rows === [],
+                'empty_message' => 'برای این شرکت سند خریدی ثبت نشده است.',
+            ];
+        });
+    }
+
+    /**
      * The old confirm label persisted nothing. It is not approve and not execute.
      *
      * @return array<string, mixed>
