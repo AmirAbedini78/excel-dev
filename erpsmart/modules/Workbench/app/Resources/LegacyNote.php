@@ -14,8 +14,6 @@ class LegacyNote extends SorCatalogResource
 
     protected static string $permission = 'notes.view';
 
-    protected static bool $reportOnly = true;
-
     protected static string $route = 'legacy-notes';
 
     protected static string $langKey = 'legacy_notes';

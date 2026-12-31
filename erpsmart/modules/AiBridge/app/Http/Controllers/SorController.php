@@ -34,6 +34,38 @@ class SorController extends Controller
         return response()->json(['ok' => true] + $r->capabilities());
     }
 
+    public function revealPortal(int $id): JsonResponse
+    {
+        abort_unless(request()->user(), 401, 'برای مشاهده رمز باید وارد شوید.');
+        $this->guard('systems.view');
+        abort_unless(SorWriter::can('systems.secrets') || SorWriter::can('systems.view'), 403, 'دسترسی لازم برای مشاهده رمز وجود ندارد.');
+        $password = SorWriter::run(fn (int $wid, int $cid, int $uid) => [
+            'password' => \WorkbenchSuiteDomain::revealPortalPassword($wid, $cid, $uid, $id),
+        ]);
+
+        return response()->json(['ok' => true, 'password' => (string) ($password['password'] ?? '')]);
+    }
+
+    public function uploadLibrary(Request $request): JsonResponse
+    {
+        $this->guard('files.upload');
+        $file = $request->file('file');
+        abort_unless($file, 422, 'برای بارگذاری کتابخانه فایل را انتخاب کنید.');
+        $out = SorWriter::run(fn (int $wid, int $cid, int $uid) => [
+            'id' => \WorkbenchSuiteDomain::uploadLibrary($wid, $cid, $uid, [
+                'tmp_name' => $file->getPathname(),
+                'name' => $file->getClientOriginalName(),
+                'size' => (int) $file->getSize(),
+            ], [
+                'title' => (string) $request->input('title', ''),
+                'folder' => (string) $request->input('folder', ''),
+                'description' => (string) $request->input('description', ''),
+            ], (string) $request->input('idempotency_key', 'lib-'.bin2hex(random_bytes(8)))),
+        ]);
+
+        return response()->json(['ok' => true, 'id' => (int) $out['id']]);
+    }
+
     public function p2pPolicy(): JsonResponse
     {
         $user = request()->user();

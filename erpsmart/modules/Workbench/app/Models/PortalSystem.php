@@ -10,5 +10,5 @@ class PortalSystem extends SorModel
 
     protected static string $rootPermission = 'systems.view';
 
-    protected $hidden = ['password_enc'];
+    protected $hidden = ['password_enc', 'password'];
 }

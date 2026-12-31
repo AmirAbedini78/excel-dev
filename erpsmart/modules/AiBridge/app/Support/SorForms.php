@@ -52,6 +52,10 @@ class SorForms
         'daily_plans' => ['workbench', 'daily_plans'],
         'monthly_plans' => ['workbench', 'monthly_plans'],
         'custom_fields' => ['legacy_field', 'custom_fields'],
+        'portal_credentials' => ['legacy', 'portal_credentials'],
+        'notes' => ['legacy', 'notes'],
+        'phonebook_entries' => ['legacy', 'phonebook_entries'],
+        'library_files' => ['legacy', 'library_files'],
     ];
 
     public static function boot(): bool
@@ -112,6 +116,7 @@ class SorForms
             'treasury' => $entity === 'cash_accounts' ? \TreasuryCashDomain::formSpec() : [],
             'draft' => self::draftSpec($entity),
             'workbench' => self::workbenchSpec($entity),
+            'legacy' => \WorkbenchSuiteDomain::spec($entity)['fields'],
             'legacy_field' => \WorkbenchDomain::legacyFieldSpec(),
             'suite' => self::domainSpec(\ErpSuiteDomain::spec($entity)['fields'], false),
             'enterprise' => [
@@ -120,7 +125,7 @@ class SorForms
             ] + self::domainSpec(\EnterpriseDomain::spec($entity)['fields'], true),
             default => [],
         };
-        if (in_array($family, ['master', 'legacy_field', 'treasury'], true)) {
+        if (in_array($family, ['master', 'legacy_field', 'treasury', 'legacy'], true)) {
             foreach ($spec as $name => $def) {
                 if ($def[0] === 'choice') {
                     $spec[$name][2]['preselect'] = true;

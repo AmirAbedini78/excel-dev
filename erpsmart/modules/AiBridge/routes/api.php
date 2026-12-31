@@ -59,6 +59,10 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/p2p/policy', [SorController::class, 'p2pPolicy'])->name('aibridge.api.p2p_policy');
     Route::post('/p2p/policy', [SorController::class, 'saveP2pPolicy'])->name('aibridge.api.p2p_policy.save');
     Route::get('/sor/{resource}/capabilities', [SorController::class, 'capabilities'])->name('aibridge.api.sor_capabilities');
+    Route::post('/portal-systems/{id}/reveal', [SorController::class, 'revealPortal'])
+        ->whereNumber('id')
+        ->name('aibridge.api.portal_reveal');
+    Route::post('/library/upload', [SorController::class, 'uploadLibrary'])->name('aibridge.api.library_upload');
     Route::get('/sor/{resource}/lines', [SorController::class, 'lines'])->name('aibridge.api.sor_lines');
     Route::get('/workbench/{page}', [SorController::class, 'page'])
         ->where('page', 'calendar|kanban|choices|shares|performance|modules|profile|enterprise')

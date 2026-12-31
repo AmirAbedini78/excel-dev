@@ -330,11 +330,17 @@ abstract class SorReadResource extends Resource implements Exportable
             if (! $writable || ! $canCreate) {
                 $field->excludeFromCreate();
             }
-            if (! $writable || ! $canUpdate || (($form[0] ?? '') === 'legacy_field' && in_array($name, ['field_key', 'entity_key'], true))) {
+            if (! $writable || ! $canUpdate || (($form[0] ?? '') === 'legacy_field' && in_array($name, ['field_key', 'entity_key'], true))
+                || (static::tableName() === 'portal_credentials' && $name === 'portal_key')) {
                 $field->excludeFromUpdate();
             }
             if ($writable && ! empty($spec[$name][2]['required'])) {
                 $field->creationRules(['required']);
+            }
+            if (static::tableName() === 'portal_credentials' && in_array($name, ['password', 'password_enc'], true)) {
+                $field->resolveUsing(fn () => '');
+                $field->hideFromIndex()->excludeFromExport()->excludeFromSettings()->searchable(false);
+                $field->excludeFromIndexQuery = true;
             }
         }
 

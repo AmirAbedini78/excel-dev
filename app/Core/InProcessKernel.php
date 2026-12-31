@@ -152,6 +152,7 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/ShellFormSupport.php';
         require_once APP_ROOT.'/app/Core/ShellDraftDomain.php';
         require_once APP_ROOT.'/app/Core/WorkbenchDomain.php';
+        require_once APP_ROOT.'/app/Core/WorkbenchSuiteDomain.php';
         require_once APP_ROOT.'/app/Core/ShellFormDomain.php';
         $ready = pdo()->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('shell_actor_bindings','shell_proposal_transitions','shell_form_writes')")->fetchColumn();
         if ((int) $ready < 3) {

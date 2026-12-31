@@ -23,7 +23,7 @@ final class ShellFormDomain
         return match ($family) {
             'master', 'profile', 'treasury' => 'finance',
             'draft' => self::DRAFT_MODULES[$entity] ?? throw new RuntimeException('shell_draft_not_allowed'),
-            'workbench', 'legacy_field' => 'core_workbench',
+            'workbench', 'legacy_field', 'legacy' => 'core_workbench',
             'suite' => ErpSuiteDomain::spec($entity)['module'],
             'enterprise' => 'enterprise_'.EnterpriseDomain::groupFor($entity),
             default => throw new RuntimeException('unknown_family'),
@@ -40,6 +40,7 @@ final class ShellFormDomain
                 ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null)
                 : null,
             'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
+            'legacy' => WorkbenchSuiteDomain::spec($entity)[$verb] ?? null,
             'legacy_field' => 'custom_fields.manage',
             'suite' => ErpSuiteDomain::spec($entity)['module'].'.manage',
             'enterprise' => in_array($entity, self::UNAVAILABLE_ENTERPRISE, true) ? null : EnterpriseDomain::permission(EnterpriseDomain::groupFor($entity), 'manage'),
@@ -61,6 +62,7 @@ final class ShellFormDomain
             'treasury' => self::saveTreasury($entity, $wid, $cid, $uid, $input, $id, $key),
             'draft' => ShellDraftDomain::create($entity, $wid, $cid, $uid, $input, $key),
             'workbench' => WorkbenchDomain::save($entity, $wid, $cid, $uid, $input, $id, $key, $extra),
+            'legacy' => WorkbenchSuiteDomain::save($entity, $wid, $cid, $uid, $input, $id, $key),
             'legacy_field' => WorkbenchDomain::saveLegacyField($wid, $cid, $uid, $input, $id, $key),
             'suite' => self::saveSuite($entity, $wid, $cid, $uid, $input, $id, $key),
             'enterprise' => self::saveEnterprise($entity, $wid, $cid, $uid, $input, $id, $key, $revision),
@@ -75,6 +77,7 @@ final class ShellFormDomain
             'master' => MasterDataDomain::archiveForm($entity, $wid, $cid, $uid, $id),
             'draft' => ShellDraftDomain::delete($entity, $wid, $cid, $uid, $id),
             'workbench' => WorkbenchDomain::delete($entity, $wid, $cid, $uid, $id),
+            'legacy' => WorkbenchSuiteDomain::delete($entity, $wid, $cid, $uid, $id),
             'legacy_field' => WorkbenchDomain::archiveLegacyField($wid, $cid, $uid, $id),
             'suite' => ErpSuiteDomain::archive($entity, $wid, $cid, $id),
             'enterprise' => EnterpriseDomain::archive($entity, $wid, $cid, $uid, $id, $revision),

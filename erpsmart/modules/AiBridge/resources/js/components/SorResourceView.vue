@@ -11,6 +11,13 @@
         />
         <slot name="actions" :resource="safeResource" :reload="fetchRecord" />
         <template v-if="componentReady">
+          <IButton
+            v-if="resourceName === 'portal-systems'"
+            basic
+            icon="Eye"
+            text="نمایش رمز"
+            @click="revealPassword"
+          />
           <IButton v-if="caps.update" basic icon="PencilAlt" text="ویرایش" @click="editing = true" />
           <IButton
             v-if="caps.delete"
@@ -50,6 +57,8 @@
               </dd>
             </div>
           </dl>
+          <p v-if="revealedPassword" class="mt-4 text-sm">رمز: {{ revealedPassword }}</p>
+          <p v-if="revealError" class="mt-2 text-sm text-danger-600">{{ revealError }}</p>
         </ICardBody>
       </ICard>
 
@@ -181,6 +190,8 @@ const scopeEmptyDescription = computed(() =>
 )
 const editing = ref(false)
 const addingTo = ref(null)
+const revealedPassword = ref('')
+const revealError = ref('')
 
 const componentReady = computed(() => Boolean(resource.value && resource.value.id))
 const safeResource = computed(() => resource.value || {})
@@ -228,7 +239,9 @@ const detailRows = computed(() => {
       list.push({ key: field.attribute, label: field.label })
     }
   })
-  return list.map(field => ({ ...field, value: value(field.key), link: links[field.key] }))
+  return list
+    .filter(field => !['password', 'password_enc'].includes(field.key))
+    .map(field => ({ ...field, value: value(field.key), link: links[field.key] }))
 })
 
 function goBack() {
@@ -293,10 +306,26 @@ async function fetchRelated(id) {
   )
 }
 
+async function revealPassword() {
+  revealError.value = ''
+  revealedPassword.value = ''
+  try {
+    const { data } = await Innoclapps.request().post(`/aibridge/portal-systems/${safeResource.value.id}/reveal`)
+    revealedPassword.value = data?.password || ''
+    if (!revealedPassword.value) {
+      revealError.value = 'رمزی برای این سامانه ذخیره نشده است.'
+    }
+  } catch (error) {
+    revealError.value = error?.response?.data?.message || 'نمایش رمز انجام نشد.'
+  }
+}
+
 async function fetchRecord() {
   loadError.value = ''
   resource.value = {}
   relatedState.value = []
+  revealedPassword.value = ''
+  revealError.value = ''
 
   const id = String(recordId.value || '')
   if (!/^\d+$/.test(id)) {

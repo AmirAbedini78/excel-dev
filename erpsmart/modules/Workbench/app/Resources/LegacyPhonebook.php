@@ -14,8 +14,6 @@ class LegacyPhonebook extends SorCatalogResource
 
     protected static string $permission = 'phonebook.view';
 
-    protected static bool $reportOnly = true;
-
     protected static string $route = 'legacy-phonebook';
 
     protected static string $langKey = 'legacy_phonebook';

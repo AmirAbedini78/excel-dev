@@ -18,7 +18,7 @@
           />
         </IDropdownMinimal>
         <IButton
-          v-if="scopeReady && caps.create"
+          v-if="scopeReady && caps.create && resourceName !== 'legacy-library'"
           variant="primary"
           icon="PlusSolid"
           :text="createLabel"
@@ -56,10 +56,20 @@
       <IEmptyState
         :title="emptyTitle"
         :description="caps.create ? 'هنوز رکوردی برای این شرکت ثبت نشده است.' : emptyDescription"
-        :button-text="caps.create ? createLabel : undefined"
-        @click="creating = true"
+        :button-text="caps.create && resourceName !== 'legacy-library' ? createLabel : undefined"
+        @click="resourceName !== 'legacy-library' && (creating = true)"
       />
     </div>
+
+    <form
+      v-if="scopeReady && !permissionDenied && resourceName === 'legacy-library' && caps.create"
+      class="mb-4 flex flex-wrap items-center gap-3"
+      @submit.prevent="uploadLibrary"
+    >
+      <input ref="libraryFile" type="file" required class="text-sm" />
+      <IButton type="submit" variant="primary" :disabled="uploading" :text="uploading ? 'در حال بارگذاری…' : 'بارگذاری فایل'" />
+      <p v-if="uploadError" class="text-sm text-danger-600">{{ uploadError }}</p>
+    </form>
 
     <div v-if="scopeReady && !permissionDenied && capsReady">
       <ResourceTable
@@ -113,6 +123,9 @@ const capsReady = ref(false)
 const tableKey = ref(0)
 const caps = ref({})
 const creating = ref(false)
+const uploading = ref(false)
+const uploadError = ref('')
+const libraryFile = ref(null)
 const { scopeError } = useShellScope()
 
 const shouldShowEmptyState = computed(() => tableEmpty.value && tableLoaded.value)
@@ -162,6 +175,32 @@ function onCreated(record) {
     tableEmpty.value = false
     tableLoaded.value = false
     tableKey.value += 1
+  }
+}
+
+async function uploadLibrary() {
+  uploadError.value = ''
+  const file = libraryFile.value?.files?.[0]
+  if (!file) {
+    uploadError.value = 'برای بارگذاری کتابخانه فایل را انتخاب کنید.'
+    return
+  }
+  uploading.value = true
+  try {
+    const body = new FormData()
+    body.append('file', file)
+    body.append('idempotency_key', `lib-${Date.now()}`)
+    await Innoclapps.request().post('/aibridge/library/upload', body)
+    if (libraryFile.value) libraryFile.value.value = ''
+    tableEmpty.value = false
+    tableLoaded.value = false
+    tableKey.value += 1
+  } catch (error) {
+    const data = error?.response?.data
+    const first = data?.errors ? Object.values(data.errors).flat()[0] : null
+    uploadError.value = first || data?.message || 'بارگذاری فایل انجام نشد.'
+  } finally {
+    uploading.value = false
   }
 }
 
