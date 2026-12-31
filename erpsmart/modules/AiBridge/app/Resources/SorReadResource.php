@@ -22,6 +22,7 @@ use Modules\Core\Criteria\RequestCriteria;
 use Modules\Core\Facades\Fields;
 use Modules\Core\Facades\Innoclapps;
 use Modules\Core\Fields\CustomFieldFactory;
+use Modules\Core\Fields\CustomFieldSchemaTarget;
 use Modules\Core\Fields\Date;
 use Modules\Core\Fields\Field;
 use Modules\Core\Fields\FieldsCollection;
@@ -212,6 +213,9 @@ abstract class SorReadResource extends Resource implements Exportable
                 $instance = CustomFieldFactory::createInstance($field)->disableInlineEdit();
                 if (($form[0] ?? null) !== 'master' || $instance->isMultiOptionable()) {
                     $instance->excludeFromCreate()->excludeFromUpdate();
+                    if ($instance->isMultiOptionable() && ($form[0] ?? null) === 'master') {
+                        $instance->help('فیلد سفارشی چندگزینه‌ای برای موجودیت‌های سیستم حسابداری هنوز پشتیبانی نمی‌شود.');
+                    }
                 }
 
                 return $instance;
@@ -513,7 +517,9 @@ abstract class SorReadResource extends Resource implements Exportable
             $value = $request->input($field->requestAttribute());
             if ($field->isCustomField()) {
                 if ($field->isMultiOptionable()) {
-                    continue;
+                    throw ValidationException::withMessages([
+                        $name => 'فیلد سفارشی چندگزینه‌ای برای موجودیت‌های سیستم حسابداری هنوز پشتیبانی نمی‌شود.',
+                    ]);
                 }
                 $scratch->setAttribute($name, null);
                 $field->fill($scratch, $name, $request, $field->requestAttribute());
@@ -919,6 +925,15 @@ abstract class SorReadResource extends Resource implements Exportable
         ];
     }
 
+    public function authorizedToCreateRecord(): bool
+    {
+        if (static::$reportOnly || static::form() === null) {
+            return false;
+        }
+
+        return $this->capabilities()['create'];
+    }
+
     public function capabilities(): array
     {
         $form = static::form();
@@ -960,11 +975,10 @@ abstract class SorReadResource extends Resource implements Exportable
             'icon' => static::$icon,
             'detailPage' => $this->getDetailPage(),
             'globallySearchable' => static::$globallySearchable,
-            'fieldsCustomizable' => static::$fieldsCustomizable,
+            'fieldsCustomizable' => CustomFieldSchemaTarget::exposesFieldsMenu($this),
             'acceptsUniqueCustomFields' => false,
             'hasDetailView' => static::$hasDetailView,
-            // Per-company capabilities are resolved by /aibridge/sor/{resource}/capabilities.
-            'authorizedToCreate' => false,
+            'authorizedToCreate' => $this->authorizedToCreateRecord(),
             'authorizedToImport' => false,
             'authorizedToExport' => Gate::allows('export', static::$model),
             'usesSoftDeletes' => false,

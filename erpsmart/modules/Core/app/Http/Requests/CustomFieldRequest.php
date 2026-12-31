@@ -17,8 +17,8 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
-use Modules\Core\Contracts\Resources\AcceptsCustomFields;
 use Modules\Core\Contracts\Resources\AcceptsUniqueCustomFields;
+use Modules\Core\Fields\CustomFieldSchemaTarget;
 use Modules\Core\Facades\Fields;
 use Modules\Core\Facades\Innoclapps;
 use Modules\Core\Models\CustomField;
@@ -41,14 +41,34 @@ class CustomFieldRequest extends FormRequest
                 'string',
                 Rule::in(
                     Innoclapps::registeredResources()
-                        ->whereInstanceOf(AcceptsCustomFields::class)
+                        ->filter(fn (Resource $resource) => CustomFieldSchemaTarget::exposesFieldsMenu($resource))
                         ->map(fn (Resource $resource) => $resource->name())
                 ),
             ],
 
             'label' => ['required', StringRule::make()],
 
-            'field_type' => [Rule::requiredIfMethodPost($this), Rule::in(Fields::customFieldsTypes())],
+            'field_type' => [
+                Rule::requiredIfMethodPost($this),
+                Rule::in(Fields::customFieldsTypes()),
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! $this->isCreation() || ! is_string($this->resource_name) || $this->resource_name === '') {
+                        return;
+                    }
+                    $resource = Innoclapps::resourceByName($this->resource_name);
+                    if ($resource === null) {
+                        return;
+                    }
+                    $table = (new $resource::$model)->getTable();
+                    if (! preg_match('/^(acc_|erp_|ai_)/', $table)) {
+                        return;
+                    }
+                    $multi = Fields::customFieldable()->where('multioptionable', true)->keys()->all();
+                    if (in_array($value, $multi, true)) {
+                        $fail('فیلد سفارشی چندگزینه‌ای برای موجودیت‌های سیستم حسابداری هنوز پشتیبانی نمی‌شود.');
+                    }
+                },
+            ],
 
             'is_unique' => [
                 'sometimes',  'nullable', 'boolean', Rule::prohibitedIf(

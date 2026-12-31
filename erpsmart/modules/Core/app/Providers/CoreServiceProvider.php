@@ -194,7 +194,7 @@ class CoreServiceProvider extends ServiceProvider
             $item = SettingsMenuItem::make('fields', __('core::fields.fields'))->icon('SquaresPlus')->order(10);
 
             Innoclapps::registeredResources()
-                ->filter(fn ($resource) => $resource::$fieldsCustomizable)
+                ->filter(fn (Resource $resource) => \Modules\Core\Fields\CustomFieldSchemaTarget::exposesFieldsMenu($resource))
                 ->each(function (Resource $resource) use ($item) {
                     $item->withChildren(
                         SettingsMenuItem::make($resource->name(), $resource->singularLabel())->path("/fields/{$resource->name()}")

@@ -191,7 +191,7 @@ foreach (['Production', 'Trade', 'Workflow', 'PartyCrm', 'Accounting', 'Assistan
                 nd_fail("missing fa_IR key $key");
             }
         }
-        if ($resource::$fieldsCustomizable) {
+        if (CustomFieldSchemaTarget::exposesFieldsMenu(new $resource)) {
             CustomFieldSchemaTarget::assertAllowed($model);
         }
     }
