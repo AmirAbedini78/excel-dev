@@ -25,8 +25,9 @@
       {{ description }}
     </IText>
 
-    <div class="mt-6">
+    <div v-if="buttonText || to || secondButtonText" class="mt-6">
       <IButton
+        v-if="buttonText || to"
         variant="primary"
         :icon="buttonIcon"
         :text="buttonText"

@@ -57,7 +57,7 @@
         :title="emptyTitle"
         :description="caps.create ? 'هنوز رکوردی برای این شرکت ثبت نشده است.' : emptyDescription"
         :button-text="caps.create && resourceName !== 'legacy-library' ? createLabel : undefined"
-        @click="resourceName !== 'legacy-library' && (creating = true)"
+        @click="caps.create && resourceName !== 'legacy-library' && (creating = true)"
       />
     </div>
 
