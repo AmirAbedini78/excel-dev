@@ -430,6 +430,8 @@ if (! function_exists('app_is_rtl')) {
      */
     function app_is_rtl(?string $locale = null): bool
     {
+        // FORCE_RTL is an override. Default RTL is derived from the locale so
+        // fa_IR login is dir=rtl even when FORCE_RTL is unset; English stays LTR.
         if (config('core.force_rtl')) {
             return true;
         }

@@ -96,4 +96,15 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/accounting-settings` با `dir=rtl` و `lang=fa-IR` کنترل بالانس را از error به warn ذخیره کرد و مقدار DB شرکت ۱ `warn` شد. سپس به `error` برگشت. تاریخ آخرین ذخیره ۱۴۰۵/۱۰/۱۰. `/trial-balance-lines` ردیف‌های 1101 صندوق و 4101 فروش را نشان داد. `/purchase-by-party` پیام خالی «برای این شرکت سند خریدی ثبت نشده است.» داد. عرض ۳۹۰ هر سه صفحه `scrollWidth=390`.
 - بدون شرکت ۴۲۲ فارسی؛ نشت شرکت دیگر، بی‌نگاشت و بدون مجوز Spatie در آزمون ۴۰۳/۴۲۲ ماند. `warn` پیام جدا نمی‌دهد چون VoucherDomain اصل فقط `error` را می‌بندد. ردیف Spatie `accounting.settings.manage` در `tbl_permissions` این محیط نیست؛ super-admin صفحه را دید و کاربر بدون مجوز ۴۰۳ گرفت.
 - fixture موقت P10 پاک شد. voucher_balance_control شرکت ۱ روی `error` ماند. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
+- commit: `9152117`
+
+## P11 — پیش‌فرض فارسی commitشده — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q4/Q7 اعمال شد. زبان انگلیسی LTR ماند.
+- نیازمندی‌ها: ED-IR-001 (بسته)، ED-IR-004 (بسته)، ES-PLT-007 (بسته؛ پیش‌فرض محصول fa_IR شد و سازوکار زبان کاربر ماند)
+- نوبت اول لید رد شد چون نصب تازه مدیر را بدون locale می‌ساخت و پیش‌فرض ستون `tbl_users.locale` مقدار `en` بود؛ پس از ورود پوسته انگلیسی LTR می‌شد. پس از تنظیم locale مدیر از config و پیش‌فرض ستون `fa_IR` بدون بازنویسی کاربران موجود، لید دوباره آزمود و پذیرفت.
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_locale_default_test.php` → `SHELL LOCALE DEFAULT TEST: PASS; locale_default=fa_IR; rtl=locale; timezone=Asia/Tehran; admin_locale=fa_IR`؛ رگرسیون `php_shell_jalali_form_test.php` → `SHELL_JALALI_FORM=PASS; sales_default=2026-12-31; inv1_display=۱۴۰۵/۱۰/۰۷`.
+- مرورگر لید روی `http://127.0.0.1:8088` پس از خروج: `/login` عنوان «ورود»، `dir=rtl`، `lang=fa-IR`. عرض ۳۹۰ `scrollWidth=390` و فرم ورود داخل viewport. `.env` محلی از قبل `APP_LOCALE=fa_IR` داشت؛ پیش‌فرض commitشده دیگر به FORCE_RTL وابسته نیست.
+- باقیمانده غیرمسدودکننده: کاربران موجود با `locale=en` انگلیسی می‌مانند. نمایش datetimeهای ذخیره‌شده با TZ قبلی UTC ممکن است ۳٫۵ ساعت جابه‌جا دیده شود؛ تاریخ `Y-m-d` جابه‌جا نشد.
+- کاربر آزمایشی P11 پاک شد. admin محلی `fa_IR` ماند.
 

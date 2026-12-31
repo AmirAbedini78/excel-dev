@@ -22,7 +22,8 @@ return [
     |
     | When force_rtl is true, the application shell uses dir="rtl" regardless of
     | locale. Otherwise, locales listed in rtl_locales (and their language
-    | subtags) trigger RTL.
+    | subtags) trigger RTL. Default is false so English stays LTR while fa_IR
+    | is RTL from the locale list. Do not require FORCE_RTL for a Persian install.
     |
     */
     'force_rtl' => env('FORCE_RTL', false),

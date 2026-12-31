@@ -210,6 +210,7 @@ class InstallController
                 'access_api' => true,
                 'time_format' => DefaultSettings::get('time_format'),
                 'date_format' => DefaultSettings::get('date_format'),
+                'locale' => (string) config('app.locale') ?: 'fa_IR',
             ]);
         });
 

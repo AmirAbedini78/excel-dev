@@ -28,7 +28,7 @@ return new class extends Migration
             $table->string('timezone');
             $table->string('date_format');
             $table->string('time_format');
-            $table->string('locale', 12)->default('en');
+            $table->string('locale', 12)->default('fa_IR');
             $table->text('mail_signature')->nullable();
             $table->string('default_landing_page')->nullable();
             $table->dateTime('last_active_at')->nullable();
