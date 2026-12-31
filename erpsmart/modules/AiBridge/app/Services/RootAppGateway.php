@@ -254,21 +254,58 @@ class RootAppGateway
     /**
      * @return array<string, mixed>
      */
-    public function engineReadiness(): array
+    public function engineReadiness(?int $workspaceId = null): array
     {
         $this->bootKernel();
         $hasKey = class_exists('AiHostApiEngine') && \AiHostApiEngine::hasHostApiCredentials();
         $mode = class_exists('AiHostApiEngine') ? \AiHostApiEngine::configuredModeRaw() : 'auto';
-        $resolved = class_exists('AiHostApiEngine') ? \AiHostApiEngine::resolveMode(null) : 'remote_worker';
-        $worker = class_exists('AiHostApiEngine') && \AiHostApiEngine::workerHealthy(null);
+        $resolved = class_exists('AiHostApiEngine') ? \AiHostApiEngine::resolveMode($workspaceId) : 'remote_worker';
+        $worker = class_exists('AiHostApiEngine') && \AiHostApiEngine::workerHealthy($workspaceId);
+        $workerUrl = trim((string) config('aibridge.worker_url', env('EXCELDEV_AI_WORKER_URL', '')));
+        $urlConfigured = $workerUrl !== '';
+        $heartbeatAt = $this->workerHeartbeatAt($workspaceId);
 
         return [
             'configured_mode' => $mode,
             'resolved_mode' => $resolved,
             'host_api_credentials' => $hasKey,
+            'worker_url_configured' => $urlConfigured,
             'worker_healthy' => $worker,
+            'worker_ready' => $urlConfigured && $worker,
+            'worker_heartbeat_at' => $heartbeatAt,
             'llm_round' => false,
         ];
+    }
+
+    public function storeEngineMode(string $mode): void
+    {
+        $this->bootKernel();
+        try {
+            if (! function_exists('setting_set')) {
+                throw new RuntimeException('root_setting_unavailable');
+            }
+            setting_set('ai_engine_mode', $mode, 0);
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
+    private function workerHeartbeatAt(?int $workspaceId): ?string
+    {
+        if ($workspaceId === null || $workspaceId <= 0) {
+            return null;
+        }
+        try {
+            $st = pdo()->prepare('SELECT last_seen_at FROM ai_worker_nodes WHERE workspace_id=? ORDER BY last_seen_at DESC LIMIT 1');
+            $st->execute([$workspaceId]);
+            $value = $st->fetchColumn();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $heartbeat = is_string($value) ? trim($value) : '';
+
+        return $heartbeat !== '' ? $heartbeat : null;
     }
 
     /**

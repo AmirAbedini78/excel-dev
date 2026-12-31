@@ -23,16 +23,23 @@ function verify_csrf(): void { if (($_POST['csrf'] ?? '') !== ($_SESSION['_csrf'
 function flash(string $msg, string $type='success'): void { $_SESSION['flash'][] = ['msg'=>$msg,'type'=>$type]; }
 function flashes(): array { $f = $_SESSION['flash'] ?? []; unset($_SESSION['flash']); return $f; }
 function pdo(): PDO { return \ExcelDev\DB::pdo(); }
-function setting(string $key, $default='')
+function &setting_runtime_cache()
 {
-    static $cache = null;
-    if ($cache === null) {
+    static $loaded = false;
+    static $cache = [];
+    if (!$loaded) {
+        $loaded = true;
         $cache = [];
         try {
             $st = pdo()->query("SELECT `key`,`value`,`encrypted` FROM settings");
             foreach ($st->fetchAll() as $row) $cache[$row['key']] = ((int)$row['encrypted']===1) ? decrypt_value($row['value']) : $row['value'];
         } catch (Throwable $e) { $cache = []; }
     }
+    return $cache;
+}
+function setting(string $key, $default='')
+{
+    $cache = &setting_runtime_cache();
     return $cache[$key] ?? $default;
 }
 function setting_set(string $key, ?string $value, int $encrypted=0): void
@@ -40,6 +47,8 @@ function setting_set(string $key, ?string $value, int $encrypted=0): void
     $stored = $encrypted ? encrypt_value((string)$value) : (string)$value;
     $st = pdo()->prepare("INSERT INTO settings (`key`,`value`,`encrypted`,`updated_at`) VALUES (?,?,?,NOW()) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`), encrypted=VALUES(encrypted), updated_at=NOW()");
     $st->execute([$key,$stored,$encrypted]);
+    $cache = &setting_runtime_cache();
+    $cache[$key] = (string)$value;
 }
 function encrypt_value(string $plain): string
 {

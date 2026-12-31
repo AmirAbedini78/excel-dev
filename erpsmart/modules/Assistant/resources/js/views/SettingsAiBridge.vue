@@ -25,14 +25,13 @@
         </fieldset>
 
         <ul class="mb-4 space-y-1 text-sm">
+          <li>حالت ذخیره‌شده: {{ connection.configured_mode || connection.engine_mode }}</li>
+          <li>حالت مؤثر dispatch: {{ connection.resolved_mode || connection.engine_mode }}</li>
           <li v-for="provider in connection.providers" :key="provider.id">
             {{ provider.label }}:
             {{ provider.configured ? 'تنظیم‌شده' : 'تنظیم‌نشده' }}
           </li>
-          <li>
-            کارگر راه دور:
-            {{ connection.worker_configured ? 'تنظیم‌شده' : 'تنظیم‌نشده' }}
-          </li>
+          <li>کارگر راه دور: {{ workerStatus }}</li>
           <li>
             آدرس SoR:
             {{ connection.sor_configured ? 'تنظیم‌شده' : 'تنظیم‌نشده' }}
@@ -63,7 +62,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 const ready = ref(false)
 const saving = ref(false)
@@ -74,10 +73,26 @@ const connection = ref({
   providers: [],
 })
 
+const workerStatus = computed(() => {
+  if (!connection.value.worker_url_configured) {
+    return 'تنظیم نشده؛ آماده نیست'
+  }
+  if (connection.value.worker_healthy) {
+    const heartbeat = connection.value.worker_heartbeat_at
+    return heartbeat ? `سالم؛ آخرین heartbeat ${heartbeat}` : 'سالم'
+  }
+  const heartbeat = connection.value.worker_heartbeat_at
+  return heartbeat ? `آماده نیست؛ آخرین heartbeat ${heartbeat}` : 'آماده نیست؛ heartbeat ثبت نشده'
+})
+
+function applyConnection(payload) {
+  connection.value = payload
+  selectedMode.value = payload.stored_mode || payload.configured_mode || payload.engine_mode || 'auto'
+}
+
 async function load() {
   const { data } = await Innoclapps.request('/aibridge/connection')
-  connection.value = data.connection
-  selectedMode.value = data.connection.engine_mode || 'auto'
+  applyConnection(data.connection)
   ready.value = true
 }
 
@@ -88,7 +103,7 @@ async function save() {
     const { data } = await Innoclapps.request().put('/aibridge/connection', {
       engine_mode: selectedMode.value,
     })
-    connection.value = data.connection
+    applyConnection(data.connection)
     notice.value = 'حالت موتور ذخیره شد. کلید API در این فرم نوشته نمی‌شود.'
   } catch (error) {
     notice.value = 'ذخیره حالت ناموفق بود.'

@@ -33,15 +33,17 @@ final class AiHostApiEngine
 
     public static function configuredModeRaw(): string
     {
-        $cfg = function_exists('app_config') ? (app_config()['ai_engine_mode'] ?? null) : null;
-        if (is_string($cfg) && $cfg !== '') {
-            return self::normalizeMode($cfg);
-        }
+        // Documented priority: settings table, then app/config.php, then auto.
+        // Workspace override is applied in resolveMode().
         if (function_exists('setting')) {
             $fromSetting = setting('ai_engine_mode', '');
             if (is_string($fromSetting) && trim($fromSetting) !== '') {
                 return self::normalizeMode($fromSetting);
             }
+        }
+        $cfg = function_exists('app_config') ? (app_config()['ai_engine_mode'] ?? null) : null;
+        if (is_string($cfg) && $cfg !== '') {
+            return self::normalizeMode($cfg);
         }
         return 'auto';
     }

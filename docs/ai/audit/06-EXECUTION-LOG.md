@@ -67,4 +67,14 @@
 - آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_mapping_admin_test.php` → `SHELL MAPPING ADMIN TEST: PASS`؛ `php_shell_scope_proposal_test.php` → `SHELL SCOPE PROPOSAL TEST: PASS`؛ هارنس محلی `tests/harness/shell_scope_ci_run.sh` → `SHELL SCOPE CI: PASS` پس از LF کردن اسکریپت. workflow `.github/workflows/shell-scope-gate.yml` مستقرکننده نیست.
 - مرورگر لید روی `http://127.0.0.1:8088` به‌عنوان admin: `/settings/shell-mapping` عنوان «نگاشت هویت»، فرم چهار فیلد صریح، شرکت تا انتخاب فضای کاری غیرفعال و بدون پیش‌فرض. ثبت خالی پیام «کاربر ErpSmart، بازیگر ریشه، فضای کاری و شرکت را صریح انتخاب کنید. شرکت پیش‌فرض انتخاب نمی‌شود.» داد. ردیف زنده Admin به موسسه شهر کتاب مرکزی فعال ماند. نگاشت موقت همان admin به فروشگاه شهر کتاب مرکزی ثبت شد. `/parties` شرکت ۱ مقدار C-100/S-200 را نشان داد؛ تعویض به شرکت ۲ فهرست خالی «هنوز رکوردی برای این شرکت ثبت نشده است.» داد و C-100 نشت نکرد. نگاشت موقت لغو و ردیف آزمایشی پاک شد. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
 - کاربر بی‌نگاشت در آزمون PHP جدول خالی دید، C-100 ندید و نوشتن طرف‌حساب را ننوشت. غیرمدیر ۴۰۳ گرفت. نوشتن فقط `shell_actor_bindings` بود. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
+- commit: `dcb8154`
+
+## P08 — یک mode موتور و صداقت worker — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q12 اعمال شد. ذخیره پوسته همان کلید `ai_engine_mode` را می‌نویسد که موتور ریشه می‌خواند.
+- نیازمندی‌ها: ED-AI-009 (از پیاده نشده به ناقص؛ heartbeat و صداقت URL آمد، توکن/lease ماند)، ED-AI-014 (ناقص ماند؛ دو کلید mode رفع شد، سیاست درگاه مدل اصل نیست)، ED-AI-021 (ناقص ماند؛ حالت مؤثر دیده می‌شود، دلیل انتخاب و worker زنده کامل نیست)
+- نوبت اول لید رد شد چون `workerHeartbeatAt` بدون workspace مقدار `MAX(last_seen_at)` همه فضاها را می‌خواند. پس از fail-closed، لید دوباره آزمود و پذیرفت.
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا؛ `php_shell_engine_mode_test.php` → `WORKER URL EMPTY: not configured / not ready` و `SHELL ENGINE MODE TEST: PASS`؛ `php_shell_chat_contract_test.php` → `SHELL CHAT CONTRACT TEST: PASS` و `NO LIVE MODEL ROUND`؛ `php_host_api_engine_test.php` → `HOST API ENGINE TEST: PASS`. آزمون بدون workspace با ردیف موقت worker فضای ۱ مقدار heartbeat را null نگه داشت و ردیف موقت پاک شد.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/settings/ai` با `dir=rtl` و `lang=fa-IR` حالت ذخیره‌شده `auto` و مؤثر `remote_worker` چون کلید نیست؛ کارگر «تنظیم نشده؛ آماده نیست». ذخیره `host_api` حالت ذخیره‌شده و مؤثر را `host_api` کرد و ریشه همان مقدار را خواند. `/assistant` سربرگ «حالت: host_api» و «کارگر: تنظیم نشده؛ آماده نیست» را نشان داد. حالت به `auto` برگشت. عرض ۳۹۰ روی هر دو صفحه `scrollWidth=390`. غیرمدیر در PHP ۴۰۳ گرفت. MCP خاموش ماند. `llm_round` ادعا نشد.
+- باقیمانده غیرمسدودکننده پذیرش P08: مدیریت توکن worker، lease، و سیاست درگاه مدل اصل. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 

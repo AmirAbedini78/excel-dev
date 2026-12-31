@@ -17,7 +17,8 @@
       </header>
 
       <div v-if="connection" class="ai-copilot-status">
-        <span>حالت: {{ connection.engine_mode }}</span>
+        <span>حالت: {{ connection.configured_mode || connection.engine_mode }}</span>
+        <span>{{ connection.worker_url_configured ? (connection.worker_healthy ? 'کارگر سالم' : 'کارگر آماده نیست') : 'کارگر تنظیم نشده' }}</span>
         <span>{{ connection.sor_configured ? 'SoR وصل' : 'SoR تنظیم نشده' }}</span>
         <router-link :to="{ name: 'settings-aibridge' }">اتصال مدل</router-link>
       </div>

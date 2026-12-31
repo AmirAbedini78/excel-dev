@@ -23,8 +23,14 @@
         <ICardBody>
           <h2 class="mb-3 text-lg font-semibold">دستیار هوشمند</h2>
           <p v-if="connection" class="mb-3 text-sm">
-            حالت: {{ connection.engine_mode }} —
+            حالت: {{ connection.configured_mode || connection.engine_mode }}
+            <span v-if="connection.resolved_mode && connection.resolved_mode !== (connection.configured_mode || connection.engine_mode)">
+              — مؤثر: {{ connection.resolved_mode }}
+            </span>
+            —
             {{ connection.root_in_process ? 'هسته درون‌فرایندی وصل است' : 'هسته ریشه پیدا نشد' }}
+            —
+            کارگر: {{ workerStatus }}
             <span v-if="connection.engine?.provider">
               — {{ connection.engine.provider }} / {{ connection.engine.model }}
             </span>
@@ -139,7 +145,7 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 
 import ShellCompanyBar from '@/AiBridge/components/ShellCompanyBar.vue'
 import { useShellScope } from '@/AiBridge/composables/useShellScope'
@@ -153,6 +159,20 @@ const busy = ref(false)
 const logEl = ref(null)
 const scoped = ref(false)
 const conversationId = ref(null)
+const workerStatus = computed(() => {
+  if (!connection.value) {
+    return 'در حال خواندن…'
+  }
+  if (!connection.value.worker_url_configured) {
+    return 'تنظیم نشده؛ آماده نیست'
+  }
+  if (connection.value.worker_healthy) {
+    const heartbeat = connection.value.worker_heartbeat_at
+    return heartbeat ? `سالم؛ آخرین heartbeat ${heartbeat}` : 'سالم'
+  }
+  const heartbeat = connection.value.worker_heartbeat_at
+  return heartbeat ? `آماده نیست؛ آخرین heartbeat ${heartbeat}` : 'آماده نیست؛ heartbeat ثبت نشده'
+})
 const plane = ref({
   conversations: [],
   jobs: [],

@@ -200,7 +200,11 @@ class AiBridgeController extends Controller
         ]);
 
         abort_unless($request->user()?->isSuperAdmin(), 403);
-        $chat->storeMode($validated['engine_mode']);
+        try {
+            $chat->storeMode($validated['engine_mode']);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
 
         return response()->json([
             'ok' => true,

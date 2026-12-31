@@ -37,21 +37,31 @@ class AiBridgeChatService
             'configured_mode' => $stored,
             'resolved_mode' => $stored,
             'host_api_credentials' => $this->secretPresent('GEMINI_API_KEY') || $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY'),
+            'worker_url_configured' => $this->workerUrlConfigured(),
             'worker_healthy' => false,
+            'worker_ready' => false,
+            'worker_heartbeat_at' => null,
         ];
         if ($this->root->available()) {
             try {
-                $readiness = $this->root->engineReadiness();
+                $actor = $this->actor ?? \Modules\AiBridge\Support\ShellCompanyScope::actor() ?? $this->singleMappedActor();
+                $workspaceId = $actor !== null ? (int) ($actor['workspace_id'] ?? 0) : 0;
+                $readiness = $this->root->engineReadiness($workspaceId > 0 ? $workspaceId : null);
             } catch (Throwable) {
             }
         }
 
-        $resolved = (string) ($readiness['resolved_mode'] ?? $stored);
+        $configured = (string) ($readiness['configured_mode'] ?? $stored);
+        $resolved = (string) ($readiness['resolved_mode'] ?? $configured);
+        $urlConfigured = ! empty($readiness['worker_url_configured']);
+        $healthy = ! empty($readiness['worker_healthy']);
+        $ready = $urlConfigured && $healthy;
 
         return [
-            'engine_mode' => $resolved,
+            'engine_mode' => $configured,
             'stored_mode' => $stored,
-            'configured_mode' => (string) ($readiness['configured_mode'] ?? $stored),
+            'configured_mode' => $configured,
+            'resolved_mode' => $resolved,
             'modes' => ['host_api', 'remote_worker', 'auto'],
             'providers' => [
                 [
@@ -65,7 +75,11 @@ class AiBridgeChatService
                     'configured' => $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY'),
                 ],
             ],
-            'worker_configured' => ! empty($readiness['worker_healthy']),
+            'worker_url_configured' => $urlConfigured,
+            'worker_configured' => $urlConfigured,
+            'worker_healthy' => $healthy,
+            'worker_ready' => $ready,
+            'worker_heartbeat_at' => $readiness['worker_heartbeat_at'] ?? null,
             'host_api_credentials' => ! empty($readiness['host_api_credentials']),
             'sor_configured' => $this->root->available() || $this->sor->configured(),
             'root_in_process' => $this->root->available(),
@@ -111,12 +125,11 @@ class AiBridgeChatService
         if (! in_array($mode, ['host_api', 'remote_worker', 'auto'], true)) {
             return;
         }
-
-        try {
-            settings(['aibridge_engine_mode' => $mode]);
-        } catch (Throwable) {
-            // Settings store is optional; env default still applies.
+        if (! $this->root->available()) {
+            throw new \RuntimeException('root_not_mounted');
         }
+
+        $this->root->storeEngineMode($mode);
     }
 
     /**
@@ -274,9 +287,13 @@ class AiBridgeChatService
                 : 'هسته ریشه پیدا نشد. مسیر app/Core کنار پوسته یا مونت /opt/excel-dev لازم است.');
 
         return 'حالت موتور: '.$connection['engine_mode']
-            .' (host_api / remote_worker / auto). '
+            .' (host_api / remote_worker / auto)'
+            .(isset($connection['resolved_mode']) && $connection['resolved_mode'] !== $connection['engine_mode']
+                ? '؛ مؤثر: '.$connection['resolved_mode']
+                : '')
+            .'. '
             .implode('؛ ', $providers)
-            .'. کارگر راه دور: '.(! empty($connection['worker_configured']) ? 'سالم' : 'آماده نیست')
+            .'. کارگر راه دور: '.$this->describeWorker($connection)
             .".\n".$sor;
     }
 
@@ -387,7 +404,7 @@ class AiBridgeChatService
             return 'کار #'.$jobId.' ناموفق بود: '.$this->honestEngineError($error !== '' ? $error : 'failed');
         }
         if (in_array($status, ['queued', 'leased', 'running', ''], true) && $jobId > 0) {
-            $why = empty($connection['host_api_credentials']) && empty($connection['worker_configured'])
+            $why = empty($connection['host_api_credentials']) && empty($connection['worker_ready'])
                 ? 'کلید Host API در PHP نیست و worker سالم ثبت نشده است.'
                 : 'کار هنوز در صف است.';
 
@@ -810,17 +827,49 @@ class AiBridgeChatService
             $fallback = 'auto';
         }
 
-        try {
-            $stored = settings('aibridge_engine_mode');
-        } catch (Throwable) {
-            return $fallback;
-        }
-
-        if (is_string($stored) && in_array($stored, ['host_api', 'remote_worker', 'auto'], true)) {
-            return $stored;
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (function_exists('setting')) {
+                    $stored = setting('ai_engine_mode', '');
+                    if (is_string($stored) && in_array($stored, ['host_api', 'remote_worker', 'auto'], true)) {
+                        return $stored;
+                    }
+                    if (class_exists('AiHostApiEngine')) {
+                        return \AiHostApiEngine::configuredModeRaw();
+                    }
+                }
+            } catch (Throwable) {
+            }
         }
 
         return $fallback;
+    }
+
+    private function workerUrlConfigured(): bool
+    {
+        return trim((string) config('aibridge.worker_url', env('EXCELDEV_AI_WORKER_URL', ''))) !== '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $connection
+     */
+    private function describeWorker(array $connection): string
+    {
+        if (empty($connection['worker_url_configured'])) {
+            return 'تنظیم نشده؛ آماده نیست';
+        }
+        if (! empty($connection['worker_healthy'])) {
+            $heartbeat = trim((string) ($connection['worker_heartbeat_at'] ?? ''));
+
+            return $heartbeat !== '' ? 'سالم؛ آخرین heartbeat '.$heartbeat : 'سالم';
+        }
+        $heartbeat = trim((string) ($connection['worker_heartbeat_at'] ?? ''));
+        if ($heartbeat !== '') {
+            return 'آماده نیست؛ آخرین heartbeat '.$heartbeat;
+        }
+
+        return 'آماده نیست؛ heartbeat ثبت نشده';
     }
 
     private function secretPresent(string $key): bool

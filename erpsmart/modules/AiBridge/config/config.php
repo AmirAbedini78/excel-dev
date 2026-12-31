@@ -28,6 +28,9 @@ return [
     /* host_api | remote_worker | auto — keys stay in env, never returned by the UI */
     'engine_mode' => env('EXCELDEV_AI_ENGINE_MODE', 'auto'),
 
+    /* Display-only worker endpoint. Empty means the worker is not configured. */
+    'worker_url' => env('EXCELDEV_AI_WORKER_URL', ''),
+
     'allowed_read_tools' => [
         'copilot_capabilities',
         'company_snapshot',
