@@ -395,4 +395,15 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. شمار توکن و نود زنده صفر شد.
 - commit: `1bd1e9f`. HEAD پس از commit قابلیت `1bd1e9f` است.
 
+## R12 — sidecar ماندگار، @، زمینه صفحه — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. دور مدل زنده ادعا نشد. MCP خاموش ماند.
+- نیازمندی‌ها: ED-AI-015 (بسته)
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_sidecar_contract_test.php` → `SHELL SIDECAR CONTRACT TEST: PASS` و `CONVERSATION HISTORY: conversation_id=352 PASS` و `MENTION SEARCH: @C-100 PASS` و `PAGE CONTEXT: /sales-docs then /parties PASS`. `php_shell_chat_contract_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT CONTRACT TEST: PASS` و `KEYWORD REGRESSION`. `php_aibridge_facade_test.php` → `AIBRIDGE FACADE TEST: PASS`. پروب مستقل HTTP: جستجوی `C-100` وضعیت ۲۰۰ و کد `C-100`؛ `@` خالی و عبارت ناموجود خالی صادق بدون جعل؛ شرکت غلط ۴۰۳ `scope_unmapped`؛ بدون `ai.use` روی search/chat مقدار ۴۰۳؛ تاریخچه دو پیام ماند؛ `llm_round=false`؛ `proposal_created=false`؛ آرگومان ابزار در JSON نبود.
+- مرورگر لید روی `http://127.0.0.1:8088` با باندل `app-CDfvs-3L.js`: `/sales-docs` شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی»، INV-1 تاریخ ۱۴۰۵/۱۰/۰۷، sidecar باز با «زمینه صفحه: /sales-docs». ارسال «وضعیت R12LEAD» کار `#385` ساخت و `conversation_id=357` ذخیره شد. رفتن SPA به `/parties` مقدار C-100/S-200 را نشان داد، تاریخچه «وضعیت R12LEAD» و کار `#385` ماند، و زمینه «/parties» شد. `@C-100` پیشنهاد «طرف‌حساب C-100 · مشتری سپهر» داد و ارسال همان پیام «جستجوی قطعی @ برای «C-100»: 1 ردیف» با کار `#386` ساخت. `@` خالی پیام «عبارت @ خالی است. موجودیتی حدس زده نشد.» داد. `@NO-SUCH-R12LEAD` خالی صادق ماند و C-100 جعل نشد. reload `/parties` تاریخچه و `conversation_id=357` را نگه داشت. عرض ۳۹۰ `scrollWidth=390`، برگه پایین `bottom:0` و `width:390.4px`، `dir=rtl`، `lang=fa-IR`. jobهای ۳۸۵ و ۳۸۶ به‌ترتیب `page_path=/sales-docs` و `/parties` با `accepted=true` بودند.
+- باقیمانده غیرمسدودکننده: دور مدل زنده اجرا نشد. پاسخ fallback هنوز وضعیت queued کار را صادق می‌گوید. تغییر ناتمام آزمون توکن کارگر جدا از این پذیرش ماند و commit نشد.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. گفتگوها و کارهای R12LEAD پس از راستی‌آزمایی پاک شدند.
+- commit: `20569f6`. HEAD پس از commit قابلیت `20569f6` است.
+
+
 
