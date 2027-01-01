@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\AiBridge\Database\State\EnsureAiBridgeBuilderDefinitionIsPresent;
 use Modules\AiBridge\Support\AssistantPlaneReader;
+use Modules\AiBridge\Support\CopilotRolePlane;
 use Modules\AiBridge\Support\SemanticRoutePlane;
 use Modules\AiBridge\Services\AiBridgeChatService;
 use Modules\AiBridge\Services\CapabilityCatalog;
@@ -148,6 +149,28 @@ class AiBridgeController extends Controller
         ]);
 
         return $this->assistantRead($request, $root, static fn (): array => SemanticRoutePlane::lookup($validated));
+    }
+
+    public function assistantCopilotRoles(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $request->validate([
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        return $this->assistantRead($request, $root, static fn (): array => CopilotRolePlane::overview());
+    }
+
+    public function assistantCopilotRoleSelect(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'role' => 'required|string|max:40',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+        $role = (string) $validated['role'];
+
+        return $this->assistantRead($request, $root, static fn (): array => CopilotRolePlane::select($role));
     }
 
     /**
@@ -456,7 +479,7 @@ class AiBridgeController extends Controller
         }
     }
 
-    public function chat(Request $request, AiBridgeChatService $chat): JsonResponse
+    public function chat(Request $request, AiBridgeChatService $chat, RootAppGateway $root): JsonResponse
     {
         $validated = $request->validate([
             'message' => 'required|string|max:2000',
@@ -473,12 +496,24 @@ class AiBridgeController extends Controller
 
         try {
             $this->assertErpSmartPermission($request, 'ai.use');
+            $actor = null;
             if (! empty($validated['workspace_id']) && ! empty($validated['company_id'])) {
-                $chat->useActor($this->actor($request, 'ai.use'));
+                $actor = $this->actor($request, 'ai.use');
+                $chat->useActor($actor);
             } else {
                 $actor = \Modules\AiBridge\Support\ShellCompanyScope::actor();
                 if ($actor !== null) {
                     $chat->useActor($actor);
+                }
+            }
+            if ($actor !== null && $root->available()) {
+                try {
+                    $role = (string) ($root->scoped($actor, static fn (): array => [
+                        'role' => CopilotRolePlane::current(),
+                    ])['role'] ?? CopilotRolePlane::DEFAULT);
+                    $chat->useCopilotRole($role);
+                } catch (Throwable) {
+                    $chat->useCopilotRole(CopilotRolePlane::DEFAULT);
                 }
             }
 
@@ -904,7 +939,8 @@ class AiBridgeController extends Controller
             'semantic_plan_intent_invalid', 'semantic_plan_query_invalid', 'semantic_plan_kind_invalid', 'semantic_plan_scope_invalid',
             'semantic_plan_period_invalid', 'semantic_plan_entity_too_long', 'semantic_plan_custom_dates_invalid',
             'semantic_plan_jalali_month_invalid', 'semantic_plan_group_invalid', 'semantic_plan_compare_period_invalid',
-            'semantic_route_allowlist_forbidden', 'semantic_route_tool_forbidden' => 422,
+            'semantic_route_allowlist_forbidden', 'semantic_route_tool_forbidden',
+            'copilot_role_unknown', 'copilot_role_supervisor_blocked', 'copilot_role_permission_mutated' => 422,
             'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,
             'root_not_mounted' => 503,
             default => 422,

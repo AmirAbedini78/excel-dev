@@ -1,6 +1,6 @@
 {
-  "_vuedraggable.umd-fyUPFqBk.js": {
-    "file": "assets/vuedraggable.umd-fyUPFqBk.js",
+  "_vuedraggable.umd-DJiZcT7B.js": {
+    "file": "assets/vuedraggable.umd-DJiZcT7B.js",
     "name": "vuedraggable.umd",
     "isDynamicEntry": true,
     "imports": [
@@ -8,7 +8,7 @@
     ]
   },
   "modules/Core/resources/js/components/CropsAndUploadsImage.vue": {
-    "file": "assets/CropsAndUploadsImage-BQCsGYT8.js",
+    "file": "assets/CropsAndUploadsImage-B-wNRlNs.js",
     "name": "CropsAndUploadsImage",
     "src": "modules/Core/resources/js/components/CropsAndUploadsImage.vue",
     "isDynamicEntry": true,
@@ -20,7 +20,7 @@
     ]
   },
   "modules/Core/resources/js/components/FullCalendar.vue": {
-    "file": "assets/FullCalendar-D0DxR6sd.js",
+    "file": "assets/FullCalendar-BIDc-LTS.js",
     "name": "FullCalendar",
     "src": "modules/Core/resources/js/components/FullCalendar.vue",
     "isDynamicEntry": true,
@@ -32,7 +32,7 @@
     ]
   },
   "modules/Core/resources/js/components/TextCollapse.vue": {
-    "file": "assets/TextCollapse-BOZco98a.js",
+    "file": "assets/TextCollapse-Dqxf-8Gv.js",
     "name": "TextCollapse",
     "src": "modules/Core/resources/js/components/TextCollapse.vue",
     "isDynamicEntry": true,
@@ -41,7 +41,7 @@
     ]
   },
   "node_modules/@twilio/voice-sdk/esm/twilio.js": {
-    "file": "assets/twilio-DC_A7fd6.js",
+    "file": "assets/twilio-DufYiiBJ.js",
     "name": "twilio",
     "src": "node_modules/@twilio/voice-sdk/esm/twilio.js",
     "isDynamicEntry": true,
@@ -50,7 +50,7 @@
     ]
   },
   "node_modules/v-calendar/dist/es/index.js": {
-    "file": "assets/index-uMVvZPnu.js",
+    "file": "assets/index-zkVWARB2.js",
     "name": "index",
     "src": "node_modules/v-calendar/dist/es/index.js",
     "isDynamicEntry": true,
@@ -69,20 +69,20 @@
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-Y-bl3BnJ.js",
+    "file": "assets/app-Bvg6h_2o.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
     "dynamicImports": [
       "node_modules/v-calendar/dist/es/index.js",
       "modules/Core/resources/js/components/FullCalendar.vue",
-      "_vuedraggable.umd-fyUPFqBk.js",
+      "_vuedraggable.umd-DJiZcT7B.js",
       "modules/Core/resources/js/components/TextCollapse.vue",
       "modules/Core/resources/js/components/CropsAndUploadsImage.vue",
       "node_modules/@twilio/voice-sdk/esm/twilio.js"
     ],
     "css": [
-      "assets/app-radHupL2.css"
+      "assets/app-BsRKD3bU.css"
     ]
   }
 }

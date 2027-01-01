@@ -2,6 +2,34 @@
   <MainLayout>
     <ShellCompanyBar @ready="onScopeReady" />
 
+    <ICard class="mb-6">
+      <ICardBody>
+        <h2 class="mb-3 text-lg font-semibold">نقش‌های copilot</h2>
+        <p class="mb-3 text-sm text-neutral-500">
+          نقش فقط تجربه گفتگو را عوض می‌کند و مجوز اضافه نمی‌دهد.
+          دستیار پیدا و توضیح می‌دهد. تحلیل‌گر یافته‌های قطعی موجود را نشان می‌دهد و عدد تازه نمی‌سازد.
+          اپراتور محافظت‌شده همچنان پیشنهاد می‌سازد؛ تأیید در /ai-proposals اجرا نیست.
+          ناظر خودمختار بعداً است و فعال نمی‌شود. خانه هوشمند ساخته نشده است.
+        </p>
+        <p v-if="!scoped" class="text-sm text-neutral-500">{{ roleEmpty }}</p>
+        <p v-else-if="roleError" class="text-sm text-danger-600">{{ roleError }}</p>
+        <div v-else class="flex flex-wrap gap-2">
+          <IButton
+            v-for="item in copilotRoles"
+            :key="item.id"
+            :variant="item.active ? 'primary' : 'white'"
+            :disabled="roleBusy || !item.selectable"
+            :text="item.selectable ? item.label : (item.label + ' — NEXT')"
+            @click="selectCopilotRole(item)"
+          />
+        </div>
+        <p v-if="scoped && !roleError" class="mt-3 text-sm">
+          نقش فعلی: {{ currentRoleLabel }}
+        </p>
+        <p v-if="scoped" class="mt-2 text-sm text-neutral-500">{{ roleNote }}</p>
+      </ICardBody>
+    </ICard>
+
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
       <ICard class="lg:col-span-3">
         <ICardBody>
@@ -397,6 +425,16 @@ const routeIntent = ref('trial_balance')
 const routeQuery = ref('')
 const routeBusy = ref(false)
 const routeError = ref('')
+const copilotRoles = ref([])
+const currentRole = ref('assistant')
+const roleBusy = ref(false)
+const roleError = ref('')
+const roleNote = ref('نقش فقط تجربه گفتگو را عوض می‌کند و مجوز اضافه نمی‌دهد.')
+const roleEmpty = 'برای انتخاب نقش copilot یک شرکت نگاشت‌شده انتخاب کنید.'
+const currentRoleLabel = computed(() => {
+  const hit = copilotRoles.value.find(item => item.id === currentRole.value)
+  return hit?.label || 'دستیار'
+})
 const routeResult = ref('')
 const scopeEmptyMessage = 'برای دیدن یافته‌ها یک شرکت نگاشت‌شده انتخاب کنید.'
 const scopeHistoryMessage = 'برای دیدن تاریخچه کار و مسیر معنایی یک شرکت نگاشت‌شده انتخاب کنید.'
@@ -543,6 +581,72 @@ function applyPlane(data) {
   }
 }
 
+function clearCopilotRoles() {
+  copilotRoles.value = []
+  currentRole.value = 'assistant'
+  roleBusy.value = false
+  roleError.value = ''
+  roleNote.value = 'نقش فقط تجربه گفتگو را عوض می‌کند و مجوز اضافه نمی‌دهد.'
+}
+
+async function loadCopilotRoles() {
+  if (!scoped.value) {
+    clearCopilotRoles()
+    return
+  }
+  roleError.value = ''
+  try {
+    const { data } = await Innoclapps.request('/aibridge/assistant/copilot-roles', { params: scopeParams() })
+    if (!scoped.value) {
+      clearCopilotRoles()
+      return
+    }
+    copilotRoles.value = data.roles || []
+    currentRole.value = data.role || 'assistant'
+    roleNote.value = data.note || roleNote.value
+    if (data.grants_permission) {
+      roleError.value = 'نقش نباید مجوز اضافه کند.'
+    }
+    if (data.intelligent_home || data.intelligent_home_claimed) {
+      roleError.value = 'خانه هوشمند در این مرحله ادعا نمی‌شود.'
+    }
+    if (data.llm_round) {
+      roleError.value = 'نقش نباید دور مدل زنده ادعا کند.'
+    }
+  } catch (error) {
+    clearCopilotRoles()
+    roleError.value = error?.response?.status === 403
+      ? shellErrorMessage(error?.response?.data?.error, 'مجوز دیدن نقش‌های copilot را ندارید.')
+      : shellErrorMessage(error?.response?.data?.error, 'خواندن نقش‌های copilot ناموفق بود.')
+  }
+}
+
+async function selectCopilotRole(item) {
+  if (!item?.selectable || roleBusy.value || !scoped.value) {
+    return
+  }
+  roleBusy.value = true
+  roleError.value = ''
+  try {
+    const { data } = await Innoclapps.request().post('/aibridge/assistant/copilot-role', {
+      ...scopeParams(),
+      role: item.id,
+    })
+    copilotRoles.value = data.roles || copilotRoles.value
+    currentRole.value = data.role || item.id
+    roleNote.value = data.note || roleNote.value
+    if (data.grants_permission) {
+      roleError.value = 'نقش نباید مجوز اضافه کند.'
+    }
+  } catch (error) {
+    roleError.value = error?.response?.data?.error === 'copilot_role_supervisor_blocked'
+      ? 'خودمختاری ناظر از این پوسته فعال نمی‌شود.'
+      : shellErrorMessage(error?.response?.data?.error, 'انتخاب نقش copilot ناموفق بود.')
+  } finally {
+    roleBusy.value = false
+  }
+}
+
 function clearPlaneForMissingScope() {
   planeLoadSeq += 1
   findingsBusy.value = false
@@ -550,6 +654,7 @@ function clearPlaneForMissingScope() {
   routeBusy.value = false
   routeError.value = ''
   routeResult.value = ''
+  clearCopilotRoles()
   applyPlane({
     findings_empty_message: scopeEmptyMessage,
     suggestions_empty_message: scopeEmptyMessage,
@@ -801,11 +906,14 @@ async function onScopeReady(ready) {
   if (ready) {
     await loadScope()
     await loadCatalog()
+    await loadCopilotRoles()
     await loadPlane()
     return
   }
   skills.value = []
   skillsEmpty.value = 'برای دیدن مهارت‌ها یک شرکت نگاشت‌شده انتخاب کنید.'
+  messages.value = []
+  conversationId.value = null
   clearPlaneForMissingScope()
   if (scopeError.value) {
     messages.value.push({ role: 'assistant', text: scopeError.value })

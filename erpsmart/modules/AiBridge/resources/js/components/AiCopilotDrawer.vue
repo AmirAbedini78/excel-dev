@@ -30,6 +30,24 @@
         </span>
       </p>
 
+      <div class="ai-copilot-roles">
+        <p class="ai-copilot-roles-note">نقش مجوز اضافه نمی‌کند. اپراتور پیشنهاد می‌سازد؛ تأیید اجرا نیست. ناظر بعداً. خانه هوشمند ساخته نشده.</p>
+        <p v-if="!workspaceId || !companyId" class="ai-copilot-roles-note">برای انتخاب نقش یک شرکت نگاشت‌شده انتخاب کنید.</p>
+        <p v-else-if="roleError" class="ai-copilot-roles-error">{{ roleError }}</p>
+        <div v-else class="ai-copilot-role-buttons">
+          <button
+            v-for="item in copilotRoles"
+            :key="item.id"
+            type="button"
+            :disabled="roleBusy || !item.selectable"
+            :class="{ active: item.active }"
+            @click="selectCopilotRole(item)"
+          >
+            {{ item.selectable ? item.label : (item.label + ' — NEXT') }}
+          </button>
+        </div>
+      </div>
+
       <ul class="ai-copilot-tools">
         <li v-for="tool in tools" :key="tool.name">
           <button type="button" @click="askTool(tool)">
@@ -93,6 +111,9 @@ const mentionOpen = ref(false)
 const mentionResults = ref([])
 const mentionStatus = ref('')
 const restoredScope = ref('')
+const copilotRoles = ref([])
+const roleBusy = ref(false)
+const roleError = ref('')
 let mentionTimer = 0
 let mentionSeq = 0
 
@@ -176,6 +197,46 @@ function clearSidecarMemory() {
   messages.value = []
   mentionOpen.value = false
   mentionResults.value = []
+  copilotRoles.value = []
+  roleBusy.value = false
+  roleError.value = ''
+}
+
+async function loadCopilotRoles() {
+  if (!workspaceId.value || !companyId.value) {
+    copilotRoles.value = []
+    roleError.value = ''
+    return
+  }
+  try {
+    const { data } = await Innoclapps.request('/aibridge/assistant/copilot-roles', { params: scopeParams() })
+    copilotRoles.value = data.roles || []
+    roleError.value = data.grants_permission ? 'نقش نباید مجوز اضافه کند.' : ''
+  } catch {
+    copilotRoles.value = []
+    roleError.value = 'خواندن نقش‌های copilot ناموفق بود.'
+  }
+}
+
+async function selectCopilotRole(item) {
+  if (!item?.selectable || roleBusy.value || !workspaceId.value || !companyId.value) {
+    return
+  }
+  roleBusy.value = true
+  roleError.value = ''
+  try {
+    const { data } = await Innoclapps.request().post('/aibridge/assistant/copilot-role', {
+      ...scopeParams(),
+      role: item.id,
+    })
+    copilotRoles.value = data.roles || copilotRoles.value
+  } catch (error) {
+    roleError.value = error?.response?.data?.error === 'copilot_role_supervisor_blocked'
+      ? 'خودمختاری ناظر از این پوسته فعال نمی‌شود.'
+      : 'انتخاب نقش copilot ناموفق بود.'
+  } finally {
+    roleBusy.value = false
+  }
 }
 
 function readStored() {
@@ -440,12 +501,16 @@ watch([workspaceId, companyId], async (next, prev) => {
   }
   if (next[0] && next[1]) {
     await restoreSidecar()
+    await loadCopilotRoles()
+  } else {
+    clearSidecarMemory()
   }
 })
 
 onMounted(async () => {
   window.addEventListener('erpsmart-copilot', onToggle)
   await restoreSidecar()
+  await loadCopilotRoles()
   if (open.value && !connection.value) {
     await loadConnection()
   }
@@ -495,6 +560,39 @@ onUnmounted(() => {
   margin: 0;
   font-size: 1rem;
   font-weight: 700;
+}
+
+.ai-copilot-roles-note,
+.ai-copilot-roles-error {
+  margin: 0;
+  font-size: 0.75rem;
+}
+
+.ai-copilot-roles-error {
+  color: #b91c1c;
+}
+
+.ai-copilot-role-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.ai-copilot-role-buttons button {
+  border: 1px solid #d4d4d4;
+  border-radius: 0.375rem;
+  background: #fff;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.ai-copilot-role-buttons button.active {
+  background: #171717;
+  color: #fff;
+}
+
+.ai-copilot-role-buttons button:disabled {
+  opacity: 0.55;
 }
 
 .ai-copilot-head p,

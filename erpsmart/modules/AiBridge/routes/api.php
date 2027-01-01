@@ -56,6 +56,10 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
         ->name('aibridge.api.assistant_semantic_remember');
     Route::post('/assistant/semantic-routes/lookup', [AiBridgeController::class, 'assistantSemanticLookup'])
         ->name('aibridge.api.assistant_semantic_lookup');
+    Route::get('/assistant/copilot-roles', [AiBridgeController::class, 'assistantCopilotRoles'])
+        ->name('aibridge.api.assistant_copilot_roles');
+    Route::post('/assistant/copilot-role', [AiBridgeController::class, 'assistantCopilotRoleSelect'])
+        ->name('aibridge.api.assistant_copilot_role');
     Route::get('/master-data/search', [AiBridgeController::class, 'masterDataSearch'])->name('aibridge.api.master_data_search');
     Route::get('/proposals/inbox', [AiBridgeController::class, 'proposalsInbox'])->name('aibridge.api.proposals_inbox');
     Route::get('/operations/proposals/{id}', [AiBridgeController::class, 'proposalDetail'])

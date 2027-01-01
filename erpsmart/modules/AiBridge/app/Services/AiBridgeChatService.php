@@ -16,6 +16,8 @@ class AiBridgeChatService
     /** @var array<string, mixed>|null */
     private ?array $pageContext = null;
 
+    private string $copilotRole = 'assistant';
+
     public function __construct(
         private CapabilityCatalog $catalog,
         private SorBridgeClient $sor,
@@ -28,6 +30,14 @@ class AiBridgeChatService
     public function useActor(array $actor): void
     {
         $this->actor = $actor;
+    }
+
+    public function useCopilotRole(string $role): void
+    {
+        $normalized = strtolower(trim($role));
+        $this->copilotRole = in_array($normalized, \Modules\AiBridge\Support\CopilotRolePlane::SELECTABLE, true)
+            ? $normalized
+            : \Modules\AiBridge\Support\CopilotRolePlane::DEFAULT;
     }
 
     /**
@@ -320,13 +330,18 @@ class AiBridgeChatService
         }
 
         if ($intent['kind'] === 'mutation') {
+            $mutationReply = 'این دستور داده کسب‌وکار را عوض می‌کند. دستیار فقط پیشنهاد می‌سازد؛ تأیید پیشنهاد در /ai-proposals اجرا نیست و ثبت از این صفحه انجام نمی‌شود.';
+            if ($this->copilotRole === 'operator') {
+                $mutationReply .= ' نقش اپراتور مجوز اجرا یا ثبت دفتر/موجودی/صندوق از چت نمی‌دهد.';
+            }
+
             return $this->payload(
-                'این دستور داده کسب‌وکار را عوض می‌کند. دستیار فقط پیشنهاد می‌سازد؛ تأیید پیشنهاد در /ai-proposals اجرا نیست و ثبت از این صفحه انجام نمی‌شود.',
+                $mutationReply,
                 $tools,
                 $connection,
                 ['ok' => false, 'error' => 'proposal_required', 'llm_round' => false],
                 false,
-                ['proposal_required' => true]
+                ['proposal_required' => true, 'execute_from_chat' => false]
             );
         }
 
@@ -354,6 +369,54 @@ class AiBridgeChatService
         $queued = $this->enqueueIfPossible($message, $conversationId);
         $engineNote = $this->describeJob($queued, $connection);
         $llmRound = $this->jobHadLiveModelRound($queued);
+
+        if (
+            $this->copilotRole === 'analyst'
+            && $this->actor !== null
+            && $this->root->available()
+            && ! $llmRound
+            && in_array($intent['kind'], ['engine', 'greeting', 'search'], true)
+            && \Modules\AiBridge\Support\CopilotRolePlane::isAnalystIntent($message)
+        ) {
+            try {
+                $analystResult = $this->root->scoped(
+                    $this->actor,
+                    static function (): array {
+                        [$reply, $result] = \Modules\AiBridge\Support\CopilotRolePlane::analystFindingsReply();
+
+                        return ['reply' => $reply] + $result;
+                    }
+                );
+                $analystReply = (string) ($analystResult['reply'] ?? '');
+                unset($analystResult['transport'], $analystResult['reply']);
+
+                return $this->payload(
+                    trim(($engineNote !== '' ? $engineNote."\n" : '').$analystReply),
+                    $tools,
+                    $connection,
+                    $analystResult,
+                    false,
+                    [
+                        'job_id' => $queued['job_id'] ?? null,
+                        'conversation_id' => $queued['conversation_id'] ?? null,
+                        'job' => $queued['job'] ?? null,
+                        'fallback' => true,
+                        'engine_path' => $queued === null ? 'unscoped' : 'ai_jobs',
+                        'engine_note' => $engineNote,
+                        'proposal_created' => false,
+                    ]
+                );
+            } catch (\Throwable $e) {
+                return $this->payload(
+                    'خواندن یافته‌های قطعی برای نقش تحلیل‌گر ناموفق بود: '.$e->getMessage(),
+                    $tools,
+                    $connection,
+                    ['ok' => false, 'error' => $e->getMessage(), 'llm_round' => false],
+                    false,
+                    ['fallback' => true, 'proposal_created' => false]
+                );
+            }
+        }
 
         if ($intent['kind'] === 'mention') {
             [$mentionReply, $mentionResult] = $this->mentionSearch($message);
@@ -1523,6 +1586,12 @@ class AiBridgeChatService
             'mutation' => false,
             'proposal_created' => (bool) ($extra['proposal_created'] ?? false),
             'llm_round' => $llmRound,
+            'copilot_role' => $this->copilotRole,
+            'grants_permission' => false,
+            'experience_only' => true,
+            'intelligent_home' => false,
+            'supervisor_active' => false,
+            'execute_from_chat' => false,
             'mode' => $obs['mode'],
             'model' => $obs['model'],
             'tools_used' => $obs['tools_used'],
