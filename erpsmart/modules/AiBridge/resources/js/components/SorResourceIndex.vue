@@ -29,6 +29,10 @@
 
     <ShellCompanyBar @ready="onScopeReady" />
 
+    <p v-if="scopeReady && notice" class="mb-4 text-sm text-neutral-700">
+      {{ notice }}
+    </p>
+
     <IAlert v-if="scopeReady && caps.disabled_module" variant="warning" class="mb-4">
       <IAlertBody>
         ماژول «{{ caps.disabled_module }}» در این فضای کاری غیرفعال است؛ ثبت و ویرایش در دسترس نیست.
@@ -109,6 +113,7 @@ const props = defineProps({
   resourceName: { type: String, required: true },
   emptyTitle: { type: String, required: true },
   emptyDescription: { type: String, required: true },
+  notice: { type: String, default: '' },
 })
 
 const router = useRouter()
