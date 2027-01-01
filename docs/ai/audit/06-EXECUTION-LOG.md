@@ -253,5 +253,6 @@
 - fixture موقت P23LEAD پس از راستی‌آزمایی پاک شد. شرکت ۱ دوباره صفر سند خرید، صفر رسید و صفر حرکت داشت. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin شرکت ۱ ماندند. پروفایل نمایش IRR ماند.
 - رگرسیون ثبت: `php_shell_posting_proposal_test.php` یک‌بار با `FAIL` سیاست Fail-Closed فاکتور کالایی شکست. علت کد P23 نبود؛ ماژول `p2p` زنده `enabled=1` مانده بود در حالی که پیش‌فرض `ModuleRegistry` برای `p2p` برابر `false` است. پس از بازگرداندن `enabled=0`، همان آزمون → `SHELL POSTING PROPOSAL TEST: PASS`. شرکت ۱ صفر سند خرید، صفر رسید و صفر حرکت ماند.
 - باقیمانده: MF-1، SYS-1، OPS-1، استقرار تولید.
+- commit: `135eb9b`. HEAD و origin پس از push هر دو `135eb9b` بودند.
 
 
