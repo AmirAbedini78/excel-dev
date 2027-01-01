@@ -4,6 +4,7 @@ final class Tenant
     private static ?array $workspace=null;
     private static ?array $membership=null;
     private static array $permissions=[];
+    private static bool $shellFailClosed=false;
 
     public static function ensureSchema(): void
     {
@@ -376,8 +377,28 @@ final class Tenant
         $st=$pdo->prepare("SELECT id FROM workspace_roles WHERE workspace_id=? AND role_key=? LIMIT 1");$st->execute([$wid,$key]);return (int)$st->fetchColumn();
     }
 
+    /**
+     * Shell / InProcessKernel must not inherit the standalone first-workspace fallback.
+     * Once enabled, boot stays fail-closed for the rest of the process, including after
+     * clearServiceContext().
+     */
+    public static function enableShellFailClosed(): void
+    {
+        self::$shellFailClosed=true;
+    }
+
+    public static function shellFailClosed(): bool
+    {
+        if(self::$shellFailClosed)return true;
+        return class_exists('InProcessKernel', false) && InProcessKernel::booted();
+    }
+
     public static function boot(): void
     {
+        if(self::shellFailClosed()){
+            if(self::$workspace!==null && self::$membership!==null)return;
+            throw new RuntimeException('workspace_required');
+        }
         if(!\ExcelDev\Auth::check())return;
         // V5_IDEMPOTENT_TENANT_BOOT
         if(self::$workspace!==null && self::$membership!==null)return;

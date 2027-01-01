@@ -273,4 +273,13 @@
 - شمارش ۰۲ عوض نشد: پیاده‌شده و آزموده ۴۲، پیاده‌شده بدون آزمون ۵۵، ناقص ۳۶، پیاده نشده ۲، عمداً خارج از دامنه ۴. تعداد شکاف ۳۸ ماند. ED-RC1-001 ناقص ماند.
 - commit راستی‌آزمایی جاری P23: `ba2de43`.
 
+## R01 — fail-closed شدن Tenant::boot روی مسیر پوسته — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض‌ها اعمال شد. برنامه دوم در `09-PLAN-2.md` ثبت شد. fallback اصل ریشه برای `index.php` حفظ شد.
+- نیازمندی‌ها: ED-TEN-001 (بسته)
+- آزمون لید: `php -l` روی `Tenant.php`، `InProcessKernel.php` و آزمون تازه بدون خطا. روی میزبان ویندوز با fixture `127.0.0.1:3319`: `php_shell_tenant_fail_closed_test.php` → `SHELL TENANT FAIL CLOSED STANDALONE: PASS` و `FIXTURE: PASS` و `KERNEL: PASS` و `UNMAPPED: PASS` و `SHELL TENANT FAIL CLOSED TEST: PASS`. `php_shell_scope_proposal_test.php` داخل `erpsmart_e_php` با `SHELL_FIXTURE_HOST=exceldev_spec_fixture` → `SHELL SCOPE PROPOSAL TEST: PASS`. `php_shell_mapping_admin_test.php` داخل همان ظرف → `SHELL MAPPING ADMIN TEST: PASS`. `php_shell_permission_matrix_test.php` روی میزبان با config محلی → `SHELL PERMISSION MATRIX TEST: PASS`. اجرای ماتریس داخل ظرف به‌خاطر خواب دیسک bind-mount گیر کرد و پس از پاکسازی کاربران موقت روی میزبان دوباره گذشت.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/parties` پس از بارگذاری C-100 و S-200 و شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی». `/api/parties/table` و `/api/aibridge/scope` وضعیت ۲۰۰. `/settings/shell-mapping` چهار فیلد صریح، شرکت تا انتخاب فضای کاری روی «انتخاب شرکت»، ردیف Admin فعال. `/sales-docs` مقدار INV-1 با ۱۴۰۵/۱۰/۰۷. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- کاربر بی‌نگاشت در آزمون C-100 ندید و چت fail-closed ماند. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند. کاربران موقت P09 پس از گیر آزمون پاک شدند.
+- باقیمانده غیرمسدودکننده: آزمون fail-closed داخل ظرف باید `SHELL_FIXTURE_HOST=exceldev_spec_fixture` بگیرد؛ پیش‌فرض میزبان `3319` است.
+
 

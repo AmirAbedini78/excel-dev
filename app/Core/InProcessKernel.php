@@ -21,6 +21,9 @@ final class InProcessKernel
     public static function boot(string $root): void
     {
         if (self::$booted) {
+            if (class_exists('Tenant')) {
+                Tenant::enableShellFailClosed();
+            }
             return;
         }
         $root = rtrim($root, '/\\');
@@ -57,6 +60,7 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/Schema.php';
         require_once APP_ROOT.'/app/Core/Notify.php';
         require_once APP_ROOT.'/app/Core/Tenant.php';
+        Tenant::enableShellFailClosed();
         require_once APP_ROOT.'/app/Core/ModuleRegistry.php';
         require_once APP_ROOT.'/app/Core/ChoiceRegistry.php';
         require_once APP_ROOT.'/app/Core/Audit.php';
@@ -175,6 +179,7 @@ final class InProcessKernel
             ShellFormSupport::ensureSchema(pdo());
         }
 
+        Tenant::enableShellFailClosed();
         self::$booted = true;
     }
 
