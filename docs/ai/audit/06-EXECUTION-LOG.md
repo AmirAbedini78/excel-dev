@@ -354,4 +354,14 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. کاربران موقت R08PERM پاک شدند. پیشنهاد ۱ همچنان `proposed` ماند.
 - commit: `03f9e82`. HEAD پس از commit قابلیت `03f9e82` است.
 
+## راستی‌آزمایی مجدد لید روی R08
+
+- HEAD و origin هر دو `1adcf23` بودند. پیاده‌سازی R08 در `03f9e82` و ثبت ممیزی در `1adcf23` از قبل push شده بود. این لید پذیرش را بدون آزمون دوباره قبول نکرد. دور مدل زنده ادعا نشد.
+- نیازمندی‌ها: ED-AI-010 (بسته ماند). شمارش ۰۲: پیاده‌شده و آزموده ۵۰، پیاده‌شده بدون آزمون ۵۵، ناقص ۲۹، پیاده نشده ۱، عمداً خارج از دامنه ۴. تعداد شکاف ۳۰ ماند.
+- آزمون لید: `php -l` روی فایل‌های R08 بدون خطا. داخل `erpsmart_e_php`: `php_shell_chat_jalali_analysis_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT JALALI ANALYSIS TEST: PASS` و `JALALI MONTH GROUNDED` و `TZ DATETIME REJECTED` و `UNMAPPED SCOPE` و `SALES-ONLY PURCHASE DENIED` و `PURCHASE-ONLY SALES DENIED` و `ADMIN MAPPED SALES ANALYSIS` و `MISSING KIND FAIL CLOSED`. `php_aibridge_facade_test.php` → `AIBRIDGE FACADE TEST: PASS`. `php_shell_chat_contract_test.php` → `SHELL CHAT CONTRACT TEST: PASS` و `KEYWORD REGRESSION: ابزار trial_balance -> trial_balance PASS`. `php_assistant_plane_test.php` → `ASSISTANT PLANE TEST: PASS`. `php_host_api_engine_test.php` → `HOST API ENGINE TEST: PASS`. آزمون نگاشت `فروش ۱۴۰۵/۱۰/۰۷` را به دوره custom با `start_date=2026-12-28` بست و پاسخ را جلالی نگه داشت.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/assistant` شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی». «فروش ۱۴۰۵/۱۰/۰۷» ابزار `document_analytics`، بازه «از ۱۴۰۵/۱۰/۰۷ تا ۱۴۰۵/۱۰/۰۷»، INV-1 تاریخ ۱۴۰۵/۱۰/۰۷ و وضعیت draft داد و `2026-12-28` را به‌عنوان تاریخ اپراتور نشان نداد. `GET /api/sales-docs/1` مقدار `document_date=2026-12-28` ماند. datetime با `+03:30` رد شد و INV-1 نشت نکرد. «فروش ۱۴۰۵/۱۳/۴۰» تاریخ نامعتبر را بدون تبدیل به ماه جاری رد کرد. «خرید ماه جاری» محدوده خرید و ماه خالی صادق داد. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. `llm_round: خیر`.
+- باقیمانده غیرمسدودکننده: خالی کردن انتخاب شرکت برای admin با یک نگاشت usable دوباره همان شرکت را resolve کرد؛ آزمون بی‌نگاشت `scope_required` ماند. کارها به‌خاطر worker تنظیم‌نشده در صف `queued` ماندند. تاریخچه گفتگوهای آزمون قبلی روی صفحه ماند.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1 با `document_date=2026-12-28`، BNK-1، CHK-100، 1101/4101 ماندند. نگاشت admin `88` فعال روی شرکت ۱ ماند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. کاربران R08PERM صفر ماندند. شرکت ۱ صفر سند حسابداری ماند.
+- پذیرش R08 با این شواهد تأیید شد.
+
 
