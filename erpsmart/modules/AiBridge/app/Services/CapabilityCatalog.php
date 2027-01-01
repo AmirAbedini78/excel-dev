@@ -75,6 +75,14 @@ class CapabilityCatalog
                 'sor_owner' => 'AiToolRegistry',
             ],
             [
+                'name' => 'document_analytics',
+                'mode' => 'read',
+                'risk' => 'low',
+                'builder_surface' => 'builder.sales_read',
+                'description' => 'تحلیل قطعی ماه یا بازه جلالی فروش/خرید؛ تاریخ نمایش جلالی است.',
+                'sor_owner' => 'AiToolRegistry',
+            ],
+            [
                 'name' => 'inventory_position',
                 'mode' => 'read',
                 'risk' => 'low',

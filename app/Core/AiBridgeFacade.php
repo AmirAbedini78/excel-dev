@@ -25,6 +25,7 @@ final class AiBridgeFacade
         'search_cash_accounts',
         'check_analytics',
         'party_ledger',
+        'document_analytics',
     ];
 
     private static function json(array $payload, int $status = 200): void

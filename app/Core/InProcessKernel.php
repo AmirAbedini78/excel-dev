@@ -321,7 +321,7 @@ final class InProcessKernel
             throw new RuntimeException('tool_not_allowlisted');
         }
         self::requireScopePermission('ai.use');
-        self::requireScopePermission(self::readPermission($tool));
+        self::requireScopePermission(self::readPermission($tool, $args));
         self::bindFromScope();
         $result = AiToolRegistry::executeForWorker(
             [
@@ -376,8 +376,23 @@ final class InProcessKernel
         return $rows;
     }
 
-    private static function readPermission(string $tool): string
+    /**
+     * @param  array<string, mixed>  $args
+     */
+    private static function readPermission(string $tool, array $args = []): string
     {
+        if ($tool === 'document_analytics') {
+            $kind = trim((string) ($args['kind'] ?? ''));
+            if ($kind === 'purchases') {
+                return 'accounting.purchase.view';
+            }
+            if ($kind === 'sales') {
+                return 'sales.view';
+            }
+
+            throw new RuntimeException('analytics_kind_invalid');
+        }
+
         return match ($tool) {
             'master_data_search', 'search_parties', 'search_items' => 'accounting.master.view',
             'trial_balance', 'party_ledger' => 'accounting.reports.view',

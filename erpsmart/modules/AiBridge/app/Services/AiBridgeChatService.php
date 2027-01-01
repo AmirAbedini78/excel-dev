@@ -166,6 +166,9 @@ class AiBridgeChatService
         if (preg_match('/انبار|warehouse/u', $message)) {
             return ['kind' => 'read', 'tool' => 'search_warehouses'];
         }
+        if ($this->isJalaliAnalysisIntent($message)) {
+            return ['kind' => 'read', 'tool' => 'document_analytics'];
+        }
         if (preg_match('/فاکتور|صورتحساب|فروش|recent_sales/u', $message)) {
             return ['kind' => 'read', 'tool' => 'recent_sales'];
         }
@@ -274,6 +277,27 @@ class AiBridgeChatService
                 ['ok' => false, 'error' => 'proposal_required', 'llm_round' => false],
                 false,
                 ['proposal_required' => true]
+            );
+        }
+
+        if ($this->actor !== null && $this->messageHasTimezoneDatetime($message)) {
+            return $this->payload(
+                $this->refuseTimezoneDatetime(),
+                $tools,
+                $connection,
+                ['ok' => false, 'error' => 'analytics_datetime_tz_rejected', 'llm_round' => false],
+                false,
+                ['fallback' => true]
+            );
+        }
+        if ($this->actor !== null && $this->messageHasClockDatetime($message)) {
+            return $this->payload(
+                $this->refuseClockDatetime(),
+                $tools,
+                $connection,
+                ['ok' => false, 'error' => 'analytics_datetime_rejected', 'llm_round' => false],
+                false,
+                ['fallback' => true]
             );
         }
 
@@ -602,6 +626,13 @@ class AiBridgeChatService
         if ($tool === 'inventory_position' || $tool === 'recent_sales') {
             return ['limit' => 20];
         }
+        if ($tool === 'document_analytics') {
+            try {
+                return $this->jalaliAnalyticsArgs($message);
+            } catch (\RuntimeException $e) {
+                return ['_chat_error' => $e->getMessage()];
+            }
+        }
         if ($tool === 'check_analytics') {
             return ['direction' => 'all', 'status' => 'all', 'due_scope' => 'all', 'limit' => 20];
         }
@@ -755,6 +786,17 @@ class AiBridgeChatService
                 if ($this->actor === null) {
                     return ["برای {$tool}، workspace_id و company_id نگاشت‌شده لازم است.", ['ok' => false, 'error' => 'scope_required', 'tool' => $tool, 'llm_round' => false]];
                 }
+                $chatError = (string) ($args['_chat_error'] ?? '');
+                if ($chatError !== '') {
+                    if ($chatError === 'analytics_datetime_tz_rejected') {
+                        return [$this->refuseTimezoneDatetime(), ['ok' => false, 'error' => $chatError, 'tool' => $tool, 'llm_round' => false]];
+                    }
+                    if ($chatError === 'analytics_datetime_rejected') {
+                        return [$this->refuseClockDatetime(), ['ok' => false, 'error' => $chatError, 'tool' => $tool, 'llm_round' => false]];
+                    }
+
+                    return [$this->refuseInvalidCalendarDate(), ['ok' => false, 'error' => $chatError, 'tool' => $tool, 'llm_round' => false]];
+                }
                 if ($tool === 'party_ledger' && (int) ($args['party_id'] ?? 0) < 1) {
                     return $this->partyBalance('مانده');
                 }
@@ -765,6 +807,18 @@ class AiBridgeChatService
                 $code = $e->getMessage();
                 if ($code === 'scope_required') {
                     return ["برای {$tool}، workspace_id و company_id نگاشت‌شده لازم است.", ['ok' => false, 'error' => 'scope_required', 'tool' => $tool, 'llm_round' => false]];
+                }
+                if ($code === 'analytics_datetime_tz_rejected') {
+                    return [$this->refuseTimezoneDatetime(), ['ok' => false, 'error' => 'analytics_datetime_tz_rejected', 'tool' => $tool, 'llm_round' => false]];
+                }
+                if ($code === 'analytics_datetime_rejected') {
+                    return [$this->refuseClockDatetime(), ['ok' => false, 'error' => 'analytics_datetime_rejected', 'tool' => $tool, 'llm_round' => false]];
+                }
+                if (in_array($code, ['analytics_jalali_date_invalid', 'analytics_custom_date_invalid', 'analytics_custom_dates_required'], true)) {
+                    return [$this->refuseInvalidCalendarDate(), ['ok' => false, 'error' => $code, 'tool' => $tool, 'llm_round' => false]];
+                }
+                if ($code === 'permission_denied') {
+                    return [$this->refusePermissionDenied(), ['ok' => false, 'error' => 'permission_denied', 'tool' => $tool, 'llm_round' => false]];
                 }
 
                 return ["اجرای {$tool} ناموفق بود: ".$code, ['ok' => false, 'error' => $code, 'tool' => $tool]];
@@ -785,6 +839,18 @@ class AiBridgeChatService
 
             if (empty($payload['ok'])) {
                 $err = (string) ($payload['error'] ?? 'tool_failed');
+                if ($err === 'analytics_datetime_tz_rejected') {
+                    return [$this->refuseTimezoneDatetime(), ['ok' => false, 'error' => 'analytics_datetime_tz_rejected', 'tool' => $tool, 'llm_round' => false]];
+                }
+                if ($err === 'analytics_datetime_rejected') {
+                    return [$this->refuseClockDatetime(), ['ok' => false, 'error' => 'analytics_datetime_rejected', 'tool' => $tool, 'llm_round' => false]];
+                }
+                if (in_array($err, ['analytics_jalali_date_invalid', 'analytics_custom_date_invalid', 'analytics_custom_dates_required'], true)) {
+                    return [$this->refuseInvalidCalendarDate(), ['ok' => false, 'error' => $err, 'tool' => $tool, 'llm_round' => false]];
+                }
+                if ($err === 'permission_denied') {
+                    return [$this->refusePermissionDenied(), ['ok' => false, 'error' => 'permission_denied', 'tool' => $tool, 'llm_round' => false]];
+                }
 
                 return ["اجرای {$tool} ناموفق بود: {$err}", $payload];
             }
@@ -868,6 +934,9 @@ class AiBridgeChatService
 
             return $scope."\nصورتحساب‌های فروش خوانده شد: ".count($rows).' سند. فاکتوری صادر نشد.'.$shown;
         }
+        if ($tool === 'document_analytics') {
+            return $this->summarizeJalaliAnalytics($result);
+        }
         if ($tool === 'inventory_position') {
             return 'موجودی خوانده شد: '.count($rows).' کالا. حرکتی در انبار ثبت نشد.'.$shown;
         }
@@ -894,6 +963,315 @@ class AiBridgeChatService
     {
         return 'این دستیار سود، زیان، جریان نقد یا وضعیت ورشکستگی را حدس نمی‌زند و عدد سود/زیان یا پیش‌بینی نقدینگی ارائه نمی‌دهد.'
             .' برای داده grounded از ابزارهای خواندنی (مثلاً تراز آزمایشی) استفاده کنید؛ تعمیم به سلامت مالی کامل مجاز نیست.';
+    }
+
+    private function refuseTimezoneDatetime(): string
+    {
+        return 'تاریخ یا datetime با منطقه زمانی (مثل Z یا +03:30) رد می‌شود و به تاریخ تقویمی تبدیل خاموش نمی‌شود.'
+            .' تاریخ جلالی یا میلادی را به‌صورت روز تقویمی بدون ساعت و بدون TZ بفرستید.';
+    }
+
+    private function refuseClockDatetime(): string
+    {
+        return 'datetime با ساعت رد می‌شود و به تاریخ تقویمی تبدیل خاموش نمی‌شود.'
+            .' تاریخ جلالی یا میلادی را به‌صورت روز تقویمی بدون ساعت بفرستید.';
+    }
+
+    private function refuseInvalidCalendarDate(): string
+    {
+        return 'تاریخ جلالی یا میلادی نامعتبر است و به بازه دیگری تبدیل نشد. ذخیره و API تاریخ canonical Y-m-d می‌ماند.';
+    }
+
+    private function refusePermissionDenied(): string
+    {
+        return \Modules\AiBridge\Support\ShellPermission::message('permission_denied');
+    }
+
+    private function messageHasTimezoneDatetime(string $message): bool
+    {
+        $normalized = $this->latinDigits($message);
+
+        return (bool) preg_match(
+            '/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2}|\s*[+-]\d{2}:?\d{2})/i',
+            $normalized
+        );
+    }
+
+    private function messageHasClockDatetime(string $message): bool
+    {
+        $normalized = $this->latinDigits($message);
+
+        return (bool) preg_match(
+            '/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?/i',
+            $normalized
+        );
+    }
+
+    private function isJalaliAnalysisIntent(string $message): bool
+    {
+        $text = $this->latinDigits($message);
+        if (preg_match('/document_analytics/u', $message)) {
+            return true;
+        }
+        if (preg_match('/تحلیل.?جلالی|ماه.?جاری.?جلالی|جلالی.?ماه.?جاری|تحلیل.?ماه.?جاری/u', $message)) {
+            return true;
+        }
+        if (preg_match('/(?:فروش|خرید).*(?:ماه.?جاری|ماه.?جلالی|ماه.?قبل|ماه.?گذشته|سال.?جاری)|(?:ماه.?جاری|ماه.?قبل|ماه.?گذشته|سال.?جاری).*(?:فروش|خرید)/u', $message)) {
+            return true;
+        }
+        if (preg_match('/(?:فروش|خرید|تحلیل).*(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)|(?:فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند).*(?:فروش|خرید|تحلیل|جلالی)/u', $message)) {
+            return true;
+        }
+        if ($this->extractJalaliDates($text) !== []
+            && preg_match('/فروش|خرید|تحلیل|جلالی|بازه|تاریخ/u', $message)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function jalaliAnalyticsArgs(string $message): array
+    {
+        $text = $this->latinDigits($message);
+        $kind = preg_match('/خرید/u', $text) && ! preg_match('/فروش/u', $text) ? 'purchases' : 'sales';
+        $args = [
+            'kind' => $kind,
+            'period' => 'current_jalali_month',
+            'group_by' => 'none',
+            'limit' => 20,
+        ];
+
+        $jalaliDates = $this->extractJalaliDates($text);
+        if ($jalaliDates !== []) {
+            $canonical = [];
+            foreach ($jalaliDates as $jalaliDate) {
+                $mapped = $this->canonicalFromJalaliInput($jalaliDate);
+                if ($mapped === null) {
+                    throw new \RuntimeException('analytics_jalali_date_invalid');
+                }
+                $canonical[] = $mapped;
+            }
+            $args['period'] = 'custom';
+            $args['date_from'] = $canonical[0];
+            $args['date_to'] = $canonical[count($canonical) - 1];
+            if ($args['date_from'] > $args['date_to']) {
+                [$args['date_from'], $args['date_to']] = [$args['date_to'], $args['date_from']];
+            }
+
+            return $args;
+        }
+
+        $named = $this->namedJalaliMonth($text);
+        if ($named !== null) {
+            $args['period'] = 'custom_jalali_month';
+            $args['jalali_year'] = $named[0];
+            $args['jalali_month'] = $named[1];
+
+            return $args;
+        }
+        if (preg_match('/ماه.?قبل|ماه.?گذشته|previous_jalali_month/u', $text)) {
+            $args['period'] = 'previous_jalali_month';
+
+            return $args;
+        }
+        if (preg_match('/سال.?جاری|current_jalali_year/u', $text) && ! preg_match('/ماه/u', $text)) {
+            $args['period'] = 'current_jalali_year';
+
+            return $args;
+        }
+        if (preg_match('/date_from[:= ]+(\d{4}-\d{2}-\d{2})(?!\S)/u', $text, $from) && preg_match('/date_to[:= ]+(\d{4}-\d{2}-\d{2})(?!\S)/u', $text, $to)) {
+            $args['period'] = 'custom';
+            $args['date_from'] = $from[1];
+            $args['date_to'] = $to[1];
+        }
+
+        return $args;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function extractJalaliDates(string $text): array
+    {
+        if (! preg_match_all('/(?<!\d)((?:13|14)\d{2})[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?!\d)/u', $text, $matches, PREG_SET_ORDER)) {
+            return [];
+        }
+        $dates = [];
+        foreach ($matches as $match) {
+            $dates[] = sprintf('%04d/%02d/%02d', (int) $match[1], (int) $match[2], (int) $match[3]);
+        }
+
+        return $dates;
+    }
+
+    private function canonicalFromJalaliInput(string $jalaliDate): ?string
+    {
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (class_exists('AccountingRepository')) {
+                    $mapped = \AccountingRepository::date($jalaliDate);
+
+                    return is_string($mapped) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $mapped) === 1 ? $mapped : null;
+                }
+                if (class_exists('Jalali')) {
+                    $mapped = \Jalali::parse($jalaliDate);
+
+                    return is_string($mapped) && $mapped !== '' ? $mapped : null;
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{0:int,1:int}|null
+     */
+    private function namedJalaliMonth(string $message): ?array
+    {
+        $months = [
+            'فروردین' => 1, 'اردیبهشت' => 2, 'خرداد' => 3, 'تیر' => 4,
+            'مرداد' => 5, 'شهریور' => 6, 'مهر' => 7, 'آبان' => 8,
+            'آذر' => 9, 'دی' => 10, 'بهمن' => 11, 'اسفند' => 12,
+        ];
+        $names = implode('|', array_keys($months));
+        if (! preg_match('/('.$names.')(?:\s*ماه)?(?:\s*((?:13|14)\d{2}))?/u', $message, $match)) {
+            return null;
+        }
+        $month = $months[$match[1]] ?? 0;
+        if ($month < 1) {
+            return null;
+        }
+        $year = isset($match[2]) && $match[2] !== '' ? (int) $match[2] : $this->currentJalaliYear();
+        if ($year < 1300 || $year > 1499) {
+            return null;
+        }
+
+        return [$year, $month];
+    }
+
+    private function currentJalaliYear(): int
+    {
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (class_exists('Jalali')) {
+                    return (int) explode('/', \Jalali::today())[0];
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return 1405;
+    }
+
+    private function summarizeJalaliAnalytics(mixed $result): string
+    {
+        if (! is_array($result)) {
+            return 'تحلیل جلالی از هسته ریشه خوانده شد، اما نتیجه ساخت‌یافته برنگشت. سود یا جریان نقد حدس زده نشد.';
+        }
+
+        $kind = (string) ($result['kind'] ?? 'sales');
+        $period = is_array($result['period'] ?? null) ? $result['period'] : [];
+        $periodLabel = $this->displayDigits((string) ($period['label'] ?? 'ماه جاری جلالی'));
+        $jalaliStart = $this->displayJalaliDate((string) ($period['jalali_start'] ?? ''));
+        $jalaliEnd = $this->displayJalaliDate((string) ($period['jalali_end'] ?? ''));
+        $scopeKind = $kind === 'purchases'
+            ? 'اسناد خرید در بازه جلالی (خواندن فقط؛ پیش‌نویس تأییدشده نیست و از این مسیر ثبت قطعی نمی‌شود)'
+            : 'اسناد فروش در بازه جلالی (خواندن فقط؛ پیش‌نویس تأییدشده نیست و از این مسیر ثبت قطعی نمی‌شود)';
+        $summary = is_array($result['summary'] ?? null) ? $result['summary'] : [];
+        $count = (int) ($summary['document_count'] ?? 0);
+        $net = $summary['net_total'] ?? 0;
+        $recent = [];
+        if (isset($result['recent']) && is_array($result['recent'])) {
+            $recent = $result['recent'];
+        }
+
+        $lines = [
+            $this->documentScopeLine($scopeKind),
+            'تحلیل جلالی grounded دوره «'.$periodLabel.'».',
+        ];
+        if ($jalaliStart !== '' || $jalaliEnd !== '') {
+            $lines[] = 'بازه نمایشی جلالی: '.$jalaliStart.' تا '.$jalaliEnd.'. ذخیره تاریخ canonical Y-m-d می‌ماند.';
+        }
+        if ($count < 1) {
+            $lines[] = 'در این دوره جلالی سندی در محدوده شرکت پیدا نشد. ماه خالی است؛ جمع ساختگی به‌عنوان فروش یا سود گزارش نمی‌شود.';
+        } else {
+            $lines[] = 'تعداد سند '.$this->displayDigits((string) $count).'؛ جمع خالص اسناد همین بازه '.$this->displayDigits((string) $net).' ریال. این عدد سود شرکت یا جریان نقد نیست.';
+            foreach (array_slice($recent, 0, 8) as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $doc = (string) ($row['document_no'] ?? '');
+                $jalali = $this->displayJalaliDate((string) ($row['jalali_date'] ?? ''));
+                if ($jalali === '' && ! empty($row['document_date'])) {
+                    $jalali = $this->displayJalaliDate($this->jalaliFromCanonical((string) $row['document_date']));
+                }
+                $amount = $this->displayDigits((string) ($row['net_total'] ?? ''));
+                $status = (string) ($row['workflow_status'] ?? '');
+                $party = (string) ($row['party_name'] ?? '');
+                $bits = array_filter([$doc, $jalali !== '' ? 'تاریخ '.$jalali : '', $party, $amount !== '' ? $amount.' ریال' : '', $status]);
+                if ($bits !== []) {
+                    $lines[] = '- '.implode('، ', $bits);
+                }
+            }
+        }
+        $lines[] = 'سود و جریان نقد از این تحلیل حدس زده نمی‌شود. سندی ثبت نشد.';
+
+        return implode("\n", $lines);
+    }
+
+    private function jalaliFromCanonical(string $canonical): string
+    {
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (class_exists('Jalali')) {
+                    return (string) \Jalali::fromGregorian($canonical);
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return '';
+    }
+
+    private function displayJalaliDate(string $value): string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return '';
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            $value = $this->jalaliFromCanonical($value);
+        }
+
+        return $this->displayDigits($value);
+    }
+
+    private function displayDigits(string $value): string
+    {
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (class_exists('Jalali')) {
+                    return \Jalali::faDigits($value);
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return strtr($value, ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹']);
+    }
+
+    private function latinDigits(string $value): string
+    {
+        return strtr($value, ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
     }
 
     private function documentScopeLine(string $documentKind): string
@@ -1197,7 +1575,7 @@ class AiBridgeChatService
 
     private function isDocumentIntent(string $message): bool
     {
-        if (preg_match('/مانده|تراز|موجودی|فروش|فاکتور|صورتحساب|وضعیت سند|وضعیت فاکتور/u', $message)) {
+        if (preg_match('/مانده|تراز|موجودی|فروش|خرید|فاکتور|صورتحساب|وضعیت سند|وضعیت فاکتور|جلالی|تحلیل/u', $message)) {
             return false;
         }
 

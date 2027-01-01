@@ -919,6 +919,7 @@ final class AiToolRegistry
         self::assertCompany($wid,$cid);
         $kind=(string)($args['kind']??'');
         if(!in_array($kind,['sales','purchases'],true))throw new RuntimeException('analytics_kind_invalid');
+        self::rejectAnalyticsTimezoneDatetime($args);
 
         $period=self::resolveAnalyticsPeriod($args);
         $scope=self::analyticsStatusScope($args);
@@ -1104,23 +1105,25 @@ final class AiToolRegistry
         $allowed=['all','current_jalali_month','previous_jalali_month','current_jalali_year','previous_jalali_year','rolling_jalali_months','custom','custom_jalali_month'];
         if(!in_array($period,$allowed,true))throw new RuntimeException('analytics_period_invalid');
 
-        [$jy,$jm,$jd]=Jalali::toJalali((int)date('Y'),(int)date('n'),(int)date('j'));
+        $today=Jalali::todayGregorian();
+        [$gy,$gm,$gd]=array_map('intval',explode('-',$today));
+        [$jy,$jm,$jd]=Jalali::toJalali($gy,$gm,$gd);
         $start=null;$end=null;$label='همه دوره‌ها';
 
         if($period==='current_jalali_month'){
-            $start=self::jalaliDate($jy,$jm,1);$end=date('Y-m-d');
+            $start=self::jalaliDate($jy,$jm,1);$end=$today;
             $label=Jalali::monthName($jm).' '.$jy.' (تا '.Jalali::today().')';
         }elseif($period==='previous_jalali_month'){
             [$y,$m]=self::shiftJalaliMonth($jy,$jm,-1);
             $start=self::jalaliDate($y,$m,1);$end=self::jalaliDate($y,$m,Jalali::monthLength($y,$m));
             $label=Jalali::monthName($m).' '.$y;
         }elseif($period==='current_jalali_year'){
-            $start=self::jalaliDate($jy,1,1);$end=date('Y-m-d');$label='سال '.$jy.' (تا '.Jalali::today().')';
+            $start=self::jalaliDate($jy,1,1);$end=$today;$label='سال '.$jy.' (تا '.Jalali::today().')';
         }elseif($period==='previous_jalali_year'){
             $y=$jy-1;$start=self::jalaliDate($y,1,1);$end=self::jalaliDate($y,12,Jalali::monthLength($y,12));$label='سال '.$y;
         }elseif($period==='rolling_jalali_months'){
             $months=max(1,min(24,(int)($args['months']??3)));[$y,$m]=self::shiftJalaliMonth($jy,$jm,-($months-1));
-            $start=self::jalaliDate($y,$m,1);$end=date('Y-m-d');$label=$months.' ماه اخیر تا '.Jalali::today();
+            $start=self::jalaliDate($y,$m,1);$end=$today;$label=$months.' ماه اخیر تا '.Jalali::today();
         }elseif($period==='custom_jalali_month'){
             $y=(int)($args['jalali_year']??0);$m=(int)($args['jalali_month']??0);
             if($y<1300||$y>1499||$m<1||$m>12)throw new RuntimeException('analytics_jalali_month_invalid');
@@ -1130,7 +1133,7 @@ final class AiToolRegistry
             if(!$start||!$end)throw new RuntimeException('analytics_custom_dates_required');
             if(!self::validIsoDate($start)||!self::validIsoDate($end))throw new RuntimeException('analytics_custom_date_invalid');
             if($start>$end)throw new RuntimeException('analytics_date_order_invalid');
-            $days=(int)floor((strtotime($end)-strtotime($start))/86400);
+            $days=(int)floor((strtotime($end.' 00:00:00')-strtotime($start.' 00:00:00'))/86400);
             if($days>3660)throw new RuntimeException('analytics_range_too_large');
             $label='از '.Jalali::fromGregorian($start).' تا '.Jalali::fromGregorian($end);
         }
@@ -1146,6 +1149,24 @@ final class AiToolRegistry
     {
         $dt=DateTime::createFromFormat('!Y-m-d',$date);
         return $dt instanceof DateTime && $dt->format('Y-m-d')===$date;
+    }
+
+    /** Reject datetime strings that include a timezone offset; calendar dates must not shift. */
+    private static function rejectAnalyticsTimezoneDatetime(array $args): void
+    {
+        foreach(['date_from','date_to'] as $key){
+            $raw=trim((string)($args[$key]??''));
+            if($raw!=='' && self::isTimezoneDatetime($raw)){
+                throw new RuntimeException('analytics_datetime_tz_rejected');
+            }
+        }
+    }
+
+    public static function isTimezoneDatetime(string $raw): bool
+    {
+        $raw=trim($raw);
+        if($raw==='')return false;
+        return (bool)preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/i',$raw);
     }
 
     private static function shiftJalaliMonth(int $y,int $m,int $delta): array

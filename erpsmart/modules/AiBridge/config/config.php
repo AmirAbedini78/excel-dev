@@ -47,6 +47,7 @@ return [
         'search_cash_accounts',
         'check_analytics',
         'party_ledger',
+        'document_analytics',
     ],
 
     'builder_definition_slug' => 'ai-master-data-lookup',

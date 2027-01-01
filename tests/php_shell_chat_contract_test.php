@@ -31,6 +31,7 @@ $tools = $chat->tools();
 $names = array_map(static fn (array $tool): string => (string) $tool['name'], $tools);
 chat_ok(in_array('party_ledger', $names, true), 'catalog includes party_ledger');
 chat_ok(in_array('trial_balance', $names, true), 'catalog includes trial_balance');
+chat_ok(in_array('document_analytics', $names, true), 'catalog includes document_analytics');
 
 $intentClick = $chat->matchIntent('ابزار trial_balance', $tools);
 chat_ok(($intentClick['kind'] ?? '') === 'read' && ($intentClick['tool'] ?? '') === 'trial_balance', 'ابزار trial_balance hits trial_balance not catalog');
@@ -43,6 +44,13 @@ chat_ok(($intentCatalog['kind'] ?? '') === 'catalog', 'ابزارها lists cata
 
 $intentLedger = $chat->matchIntent('مانده مشتری C-100', $tools);
 chat_ok(($intentLedger['kind'] ?? '') === 'party_ledger', 'Persian balance routes to party_ledger');
+
+$intentJalali = $chat->matchIntent('فروش ماه جاری', $tools);
+chat_ok(($intentJalali['tool'] ?? '') === 'document_analytics', 'فروش ماه جاری routes to document_analytics');
+$intentJalaliDate = $chat->matchIntent('فروش ۱۴۰۵/۱۰/۰۷', $tools);
+chat_ok(($intentJalaliDate['tool'] ?? '') === 'document_analytics', 'فروش Jalali date routes to document_analytics');
+$intentSales = $chat->matchIntent('فروش', $tools);
+chat_ok(($intentSales['tool'] ?? '') === 'recent_sales', 'فروش still routes to recent_sales');
 
 $unmapped = $chat->reply('تراز');
 chat_ok(($unmapped['llm_round'] ?? true) === false, 'unmapped llm_round false');
