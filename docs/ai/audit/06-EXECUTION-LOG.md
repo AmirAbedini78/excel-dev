@@ -343,4 +343,15 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. شرکت ۱ صفر سند حسابداری ماند.
 - commit: `8290461`. HEAD پس از commit قابلیت `8290461` است.
 
+## R08 — تحلیل جلالی دستیار — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. دور مدل زنده ادعا نشد. مانده همچنان search_parties سپس party_ledger ماند.
+- نیازمندی‌ها: ED-AI-010 (بسته)
+- نوبت اول لید به‌خاطر دانه مجوز رد شد: بازیگر فقط با `sales.view` تحلیل خرید را می‌خواند. پس از اصلاح، فروش `sales.view` و خرید `accounting.purchase.view` خواست و kind خالی/نامعتبر `analytics_kind_invalid` شد.
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_chat_jalali_analysis_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT JALALI ANALYSIS TEST: PASS` و `JALALI MONTH GROUNDED` و `TZ DATETIME REJECTED` و `UNMAPPED SCOPE` و `SALES-ONLY PURCHASE DENIED` و `PURCHASE-ONLY SALES DENIED` و `ADMIN MAPPED SALES ANALYSIS` و `MISSING KIND FAIL CLOSED`. `php_shell_chat_contract_test.php` → `SHELL CHAT CONTRACT TEST: PASS`. `php_aibridge_facade_test.php` → `AIBRIDGE FACADE TEST: PASS`. پروب مستقل هسته: sales-only فروش `ALLOWED count=1` و خرید `permission_denied`؛ purchase-only خرید `ALLOWED` و فروش `permission_denied`.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/assistant` شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی». «تحلیل جلالی» دوره «دی ۱۴۰۵ (تا ۱۴۰۵/۱۰/۱۱)» با INV-1 تاریخ ۱۴۰۵/۱۰/۰۷ و وضعیت draft. «خرید ماه جاری» محدوده خرید و ماه خالی صادق. datetime با `+03:30` رد شد. «تحلیل جلالی اسفند ۱۳۹۹» ماه خالی صادق. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. `llm_round: خیر`.
+- باقیمانده غیرمسدودکننده: تاریخچه گفتگوهای آزمون قبلی روی صفحه ماند. مسیر report-builder ریشه دانه kind پوسته را اعمال نمی‌کند.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. کاربران موقت R08PERM پاک شدند. پیشنهاد ۱ همچنان `proposed` ماند.
+- commit: `03f9e82`. HEAD پس از commit قابلیت `03f9e82` است.
+
 
