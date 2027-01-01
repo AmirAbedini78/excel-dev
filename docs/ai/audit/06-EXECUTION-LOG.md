@@ -225,4 +225,12 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/settings/general` اعلان «ریشه تنها سطح ورود Google excel-dev و SMTP/قاصدک تا درخواست مالک» و مسیر `docs/ai/audit/08-PLATFORM-SETTINGS-RUNBOOK.md` را نشان داد. `/settings/integrations/google` اعلان جدا گفت این فرم یکپارچه‌سازی CRM/Gmail است نه ورود ریشه؛ فیلد رمز کلاینت خالی بود. `/login` دکمه Google ریشه نداشت. `GET /index.php?page=settings` روی ۸۰۸۸ به `/index.php/login` لاراول رفت. عرض ۳۹۰ روی تنظیمات عمومی و Google مقدار `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. ارز عمومی IRR ماند.
 - باقیمانده: انتقال تنظیمات ریشه به پوسته فقط با درخواست مالک. runbook از ۸۰۸۸ به‌صورت فایل سرو نمی‌شود و UI مسیر مخزن را نشان می‌دهد.
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 دست نخورده ماندند.
+- commit: `f0cbccb`. HEAD و origin پس از push هر دو `f0cbccb` بودند.
+
+## راستی‌آزمایی مجدد لید روی P20–P21
+
+- HEAD و origin هر دو `f0cbccb` بودند. P20 `ce0cc69` و P21 `f0cbccb` از قبل push شده بودند. این لید پذیرش را بدون آزمون دوباره قبول نکرد.
+- آزمون لید این نوبت: `php -l` روی `php_p20_money_test.php` و `php_platform_settings_runbook_test.php` بدون خطا؛ `php_p20_money_test.php` → `OK: P20 money — live IRR, single toman write, HTTP verified, ledger IRR`؛ `php_iran_localization_rc1_test.php` → `IRAN_LOCALIZATION_PHP=PASS`؛ `php_platform_settings_runbook_test.php` → `PLATFORM SETTINGS RUNBOOK TEST: PASS`.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/deals/create` مبلغ `IRR` و بدون USD؛ فرم پیش‌نویس فروش با پروفایل IRR پسوند `ریال` و تاریخ `۱۴۰۵/۱۰/۱۱`؛ INV-1 تاریخ `۱۴۰۵/۱۰/۰۷` و مبلغ `۰.00 ریال`. با پروفایل موقت TOMAN فهرست `۰.00 تومان` و فی/تخفیف `تومان` شد. پروفایل شرکت ۱ بعداً به IRR برگشت و INV-1 دوباره ریال نشان داد. `/settings/general` ارز IRR و اعلان ریشه تنها سطح؛ `/settings/integrations/google` اعلان یکپارچه‌سازی CRM و رمز کلاینت خالی. `/login` بدون `google_start`، `dir=rtl`، `lang=fa`. `GET /index.php?page=settings` به `/index.php/login` رفت. عرض ۳۹۰ روی فروش، ایجاد معامله، تنظیمات عمومی و Google `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- پذیرش قبلی P20 و P21 با این شواهد تأیید شد. P23 هنوز پذیرفته نشده است.
 
