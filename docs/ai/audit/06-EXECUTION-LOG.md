@@ -425,5 +425,15 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. اسناد موقت R13 پاک شدند.
 - commit: `9c713c0`. HEAD پس از commit قابلیت `9c713c0` است.
 
+## R14 — مسیر معنایی و تاریخچه صف — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. دور مدل زنده ادعا نشد. MCP خاموش ماند. نوشتن بازخورد چون اصل UI نداشت فقط‌خواندنی ماند. توکن worker در R11 بسته شده بود.
+- نیازمندی‌ها: ED-AI-020 (بسته)
+- آزمون لید: `php -l` روی `InProcessKernel.php`، `SemanticRoutePlane.php`، `AssistantPlaneReader.php`، کنترلر و آزمون بدون خطا. داخل `erpsmart_e_php`: `php_shell_semantic_route_test.php` → `SHELL SEMANTIC ROUTE TEST: PASS` و `SEMANTIC ROUTE REMEMBER THEN LOOKUP: PASS` و `FORGED IDENTIFIERS REJECTED: PASS` و `JOB HISTORY VISIBLE: PASS` و `QUEUE AUDIT WRITTEN: PASS` و `FEEDBACK READ-ONLY: PASS` و `SEMANTIC TOOLS OFF CHAT ALLOWLIST: PASS` و `LLM_ROUND FALSE: PASS` و `PERMISSIONS FAIL CLOSED: PASS` و `SEEDS INTACT: PASS` و `CLEANUP: PASS`. رگرسیون `php_shell_aibridge_catalog_test.php` → `SHELL AIBRIDGE CATALOG TEST: PASS`. `php_aibridge_facade_test.php` → `AIBRIDGE FACADE TEST: PASS`. `php_shell_chat_contract_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT CONTRACT TEST: PASS`. `php_assistant_plane_test.php` → `ASSISTANT PLANE TEST: PASS`.
+- مرورگر لید روی `http://127.0.0.1:8088/assistant` با باندل `app-Y-bl3BnJ.js`: `dir=rtl`، `lang=fa-IR`. شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی». پیشرفت کارها کار `#103` با ۱۴۰۵/۱۰/۱۰ را نشان داد. remember متن `R14LEAD trial_balance` مسیر `0487820ca558b6105772217be0eea787a1fdc591ca6685f035a72a5e32058b95` را با منبع admin و تاریخ ۱۴۰۵/۱۰/۱۱ ۱۷:۰۰:۴۰ ثبت کرد. lookup همان کلید و intent `trial_balance` را برگرداند. کلید جعلی `forged-not-hex` مقدار ۴۲۲ داد و پیام «جستجوی مسیر معنایی ناموفق بود.» آمد. خالی کردن شرکت تاریخچه، مسیر و ممیزی صف را پاک کرد و پیام «برای دیدن تاریخچه کار و مسیر معنایی یک شرکت نگاشت‌شده انتخاب کنید.» آمد. `/ai-jobs/103` وضعیت queued، زمان ۱۴۰۵/۱۰/۱۰ ۲۱:۴۵:۴۵ و ممیزی `ai.job.queued` را نشان داد. `/ai-jobs/999999991` به `/404` رفت و API مقدار `job_not_found` داد. عرض ۳۹۰ `scrollWidth=390`. بازخورد فقط‌خواندنی ماند.
+- باقیمانده غیرمسدودکننده: remember پوسته متن trimشده را hash می‌کند نه نرمال‌سازی worker. remember تکراری plan اول را عوض نمی‌کند. پیام خطای کلید جعلی عمومی است. وضعیت کار هنوز `queued` انگلیسی است. دور مدل زنده اجرا نشد. کارگر «تنظیم نشده؛ آماده نیست».
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. مسیر موقت R14LEAD پاک شد. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. نگاشت admin `88` فعال ماند.
+- commit: `47691ed`. HEAD پس از commit قابلیت `47691ed` است.
+
 
 
