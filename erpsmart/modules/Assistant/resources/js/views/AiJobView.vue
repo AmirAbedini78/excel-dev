@@ -11,6 +11,17 @@
             <dd>{{ job.status || '—' }}</dd>
           </div>
           <div>
+            <dt class="text-sm text-neutral-500">زمان ثبت</dt>
+            <dd>{{ job.created_at_jalali || job.created_at || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-sm text-neutral-500">ممیزی صف</dt>
+            <dd>
+              <span v-if="job.queue_audit">{{ job.queue_audit.action }} — {{ job.queue_audit.created_at_jalali || job.queue_audit.created_at }}</span>
+              <span v-else>ممیزی صف برای این کار دیده نشد.</span>
+            </dd>
+          </div>
+          <div>
             <dt class="text-sm text-neutral-500">مرحله</dt>
             <dd>{{ job.live?.stage || '—' }}</dd>
           </div>
@@ -101,6 +112,12 @@ async function loadJob() {
 
 async function onScopeReady(ready) {
   if (!ready) {
+    job.value = {}
+    error.value = 'برای دیدن پیشرفت کار یک شرکت نگاشت‌شده انتخاب کنید.'
+    if (timer) {
+      clearInterval(timer)
+      timer = null
+    }
     return
   }
   await loadScope()

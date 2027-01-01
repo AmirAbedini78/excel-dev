@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\AiBridge\Database\State\EnsureAiBridgeBuilderDefinitionIsPresent;
 use Modules\AiBridge\Support\AssistantPlaneReader;
+use Modules\AiBridge\Support\SemanticRoutePlane;
 use Modules\AiBridge\Services\AiBridgeChatService;
 use Modules\AiBridge\Services\CapabilityCatalog;
 use Modules\AiBridge\Services\RootAppGateway;
@@ -106,6 +107,47 @@ class AiBridgeController extends Controller
         $query = (string) $validated['query'];
 
         return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::ragRetrieve($query));
+    }
+
+    public function assistantSemanticRoutes(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $request->validate([
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        return $this->assistantRead($request, $root, static fn (): array => SemanticRoutePlane::list());
+    }
+
+    public function assistantSemanticRemember(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'route_key' => 'nullable|string|max:64',
+            'prompt' => 'nullable|string|max:2000',
+            'planner_version' => 'nullable|string|max:80',
+            'contract_version' => 'nullable|string|max:80',
+            'plan' => 'required|array',
+            'source' => 'nullable|string|max:40',
+            'confidence' => 'nullable|numeric|min:0|max:1',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        return $this->assistantRead($request, $root, static fn (): array => SemanticRoutePlane::remember($validated));
+    }
+
+    public function assistantSemanticLookup(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'route_key' => 'nullable|string|max:64',
+            'prompt' => 'nullable|string|max:2000',
+            'planner_version' => 'nullable|string|max:80',
+            'contract_version' => 'nullable|string|max:80',
+            'workspace_id' => 'required|integer|min:1',
+            'company_id' => 'required|integer|min:1',
+        ]);
+
+        return $this->assistantRead($request, $root, static fn (): array => SemanticRoutePlane::lookup($validated));
     }
 
     /**
@@ -856,7 +898,13 @@ class AiBridgeController extends Controller
         $status = match ($code) {
             'proposal_not_scoped', 'proposal_not_found', 'conversation_not_found', 'job_not_found', 'crm_party_not_found', 'company_not_found' => 404,
             'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied', 'workspace_required', 'دسترسی لازم برای این عملیات را ندارید.' => 403,
-            'scope_required', 'idempotency_required', 'version_required', 'worker_token_required', 'worker_token_missing', 'worker_payload_unsafe', 'page_context_invalid' => 422,
+            'scope_required', 'idempotency_required', 'version_required', 'worker_token_required', 'worker_token_missing', 'worker_payload_unsafe', 'page_context_invalid',
+            'semantic_route_key_invalid', 'semantic_route_planner_invalid', 'semantic_route_contract_invalid', 'semantic_route_contract_mismatch',
+            'semantic_route_plan_required', 'semantic_route_source_invalid', 'semantic_plan_key_not_allowed', 'semantic_plan_id_forbidden',
+            'semantic_plan_intent_invalid', 'semantic_plan_query_invalid', 'semantic_plan_kind_invalid', 'semantic_plan_scope_invalid',
+            'semantic_plan_period_invalid', 'semantic_plan_entity_too_long', 'semantic_plan_custom_dates_invalid',
+            'semantic_plan_jalali_month_invalid', 'semantic_plan_group_invalid', 'semantic_plan_compare_period_invalid',
+            'semantic_route_allowlist_forbidden', 'semantic_route_tool_forbidden' => 422,
             'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,
             'root_not_mounted' => 503,
             default => 422,

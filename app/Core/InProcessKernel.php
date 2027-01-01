@@ -2,7 +2,9 @@
 /**
  * In-process entry for the ErpSmart shell.
  * Loads this repository's PHP domain services. No HTTP sidecar.
- * Read tools and proposal inbox only. No GL, stock, or cash posting.
+ * Read tools, proposal inbox, and the dedicated semantic-route cache path.
+ * Semantic lookup/remember is not on the chat read allowlist.
+ * No GL, stock, or cash posting.
  */
 final class InProcessKernel
 {
@@ -379,6 +381,168 @@ final class InProcessKernel
             'empty_message' => $skills === [] ? 'مهارتی با مجوز فعلی شما در کاتالوگ نیست.' : '',
             'note' => 'فهرست مهارت‌های AiCapabilityRegistry با مجوز کاربر نگاشت‌شده فیلتر می‌شود. دیدن مهارت مجوز اضافه نمی‌دهد. مهارت‌های پیشنهاد فقط در کاتالوگ‌اند و اجرا نمی‌شوند.',
             'read_cut' => AiBridgeFacade::readCutPayload(),
+        ];
+    }
+
+    /**
+     * Dedicated fail-closed path for root semantic_route_remember.
+     * Cache write only. Not on ALLOWED_READ_TOOLS. Does not create proposals or execute tools.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    public static function semanticRouteRemember(array $args): array
+    {
+        return self::runSemanticRoute('semantic_route_remember', $args, true);
+    }
+
+    /**
+     * Dedicated fail-closed path for root semantic_route_lookup.
+     * Not on ALLOWED_READ_TOOLS. Does not require a live model round.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    public static function semanticRouteLookup(array $args): array
+    {
+        return self::runSemanticRoute('semantic_route_lookup', $args, false);
+    }
+
+    /**
+     * Workspace-scoped remembered routes for the mapped actor. Read-only listing.
+     *
+     * @return array<string, mixed>
+     */
+    public static function semanticRouteList(): array
+    {
+        self::assertBooted();
+        self::requireScopePermission('ai.use');
+        self::context();
+        self::bindFromScope();
+        $wid = (int) self::$scope['workspace_id'];
+        $st = pdo()->prepare(
+            "SELECT id, route_key, planner_version, contract_version, plan_json, source, status,
+                    confidence, hit_count, success_count, failure_count, last_used_at, created_at, updated_at
+             FROM ai_semantic_routes
+             WHERE workspace_id=?
+             ORDER BY COALESCE(last_used_at, updated_at, created_at) DESC, id DESC
+             LIMIT 20"
+        );
+        $st->execute([$wid]);
+        $routes = [];
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $plan = json_decode((string) ($row['plan_json'] ?? ''), true);
+            $intent = is_array($plan) ? (string) ($plan['intent'] ?? '') : '';
+            $routes[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'route_key' => (string) ($row['route_key'] ?? ''),
+                'planner_version' => (string) ($row['planner_version'] ?? ''),
+                'contract_version' => (string) ($row['contract_version'] ?? ''),
+                'intent' => $intent,
+                'source' => (string) ($row['source'] ?? ''),
+                'status' => (string) ($row['status'] ?? ''),
+                'confidence' => (float) ($row['confidence'] ?? 0),
+                'hit_count' => (int) ($row['hit_count'] ?? 0),
+                'success_count' => (int) ($row['success_count'] ?? 0),
+                'failure_count' => (int) ($row['failure_count'] ?? 0),
+                'last_used_at' => (string) ($row['last_used_at'] ?? ''),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'updated_at' => (string) ($row['updated_at'] ?? ''),
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'mutation' => false,
+            'cache_write' => false,
+            'proposal_created' => false,
+            'execute' => false,
+            'llm_round' => false,
+            'workspace_id' => $wid,
+            'company_id' => (int) self::$scope['company_id'],
+            'planner_version' => AiToolRegistry::AI_ROUTE_PLANNER_VERSION,
+            'contract_version' => AiToolRegistry::AI_ROUTE_CONTRACT_VERSION,
+            'routes' => $routes,
+            'empty_message' => $routes === [] ? 'مسیر معنایی ثبت‌شده‌ای برای این فضای کاری نیست.' : '',
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>
+     */
+    private static function runSemanticRoute(string $tool, array $args, bool $cacheWrite): array
+    {
+        self::assertBooted();
+        if (in_array($tool, AiBridgeFacade::ALLOWED_READ_TOOLS, true)) {
+            throw new RuntimeException('semantic_route_allowlist_forbidden');
+        }
+        if (! in_array($tool, ['semantic_route_lookup', 'semantic_route_remember'], true)) {
+            throw new RuntimeException('semantic_route_tool_forbidden');
+        }
+        self::requireScopePermission('ai.use');
+        self::context();
+        self::bindFromScope();
+
+        $plan = $args['plan'] ?? null;
+        if (is_array($plan)) {
+            foreach (array_keys($plan) as $key) {
+                if (str_ends_with((string) $key, '_id')) {
+                    throw new RuntimeException('semantic_plan_id_forbidden');
+                }
+            }
+        }
+
+        if ($cacheWrite) {
+            $requestedSource = trim((string) ($args['source'] ?? 'admin'));
+            if ($requestedSource !== '' && $requestedSource !== 'admin') {
+                throw new RuntimeException('semantic_route_source_invalid');
+            }
+            $args['source'] = 'admin';
+        }
+
+        if (trim((string) ($args['planner_version'] ?? '')) === '') {
+            $args['planner_version'] = AiToolRegistry::AI_ROUTE_PLANNER_VERSION;
+        }
+        if (trim((string) ($args['contract_version'] ?? '')) === '') {
+            $args['contract_version'] = AiToolRegistry::AI_ROUTE_CONTRACT_VERSION;
+        }
+
+        $routeKey = strtolower(trim((string) ($args['route_key'] ?? '')));
+        $prompt = trim((string) ($args['prompt'] ?? ''));
+        if ($routeKey === '' && $prompt !== '') {
+            $routeKey = hash('sha256', $prompt);
+        }
+        $args['route_key'] = $routeKey;
+        unset($args['prompt'], $args['workspace_id'], $args['company_id']);
+
+        $result = AiToolRegistry::executeForWorker(
+            [
+                'workspace_id' => (int) self::$scope['workspace_id'],
+                'company_id' => (int) self::$scope['company_id'],
+                'id' => 0,
+            ],
+            $tool,
+            $args,
+            $cacheWrite ? 'shell-semantic-remember' : 'shell-semantic-lookup'
+        );
+
+        return [
+            'ok' => true,
+            'mutation' => false,
+            'cache_write' => $cacheWrite,
+            'proposal_created' => false,
+            'execute' => false,
+            'llm_round' => false,
+            'live_model' => false,
+            'tool' => $tool,
+            'source' => $cacheWrite ? 'admin' : (string) ($result['source'] ?? ''),
+            'workspace_id' => (int) self::$scope['workspace_id'],
+            'company_id' => (int) self::$scope['company_id'],
+            'route_key' => $routeKey,
+            'planner_version' => (string) $args['planner_version'],
+            'contract_version' => (string) $args['contract_version'],
+            'result' => $result,
         ];
     }
 

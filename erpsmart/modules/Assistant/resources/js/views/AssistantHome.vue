@@ -155,12 +155,105 @@
       <ICard>
         <ICardBody>
           <h2 class="mb-3 text-lg font-semibold">پیشرفت کارها</h2>
-          <p v-if="!plane.jobs.length" class="text-sm text-neutral-500">کاری برای کاربر نگاشت‌شده نیست.</p>
+          <p v-if="!plane.jobs.length" class="text-sm text-neutral-500">{{ plane.jobs_empty_message || 'کاری برای کاربر نگاشت‌شده نیست.' }}</p>
           <ul v-else class="space-y-2 text-sm">
             <li v-for="row in plane.jobs" :key="row.id">
               <RouterLink :to="'/ai-jobs/' + row.id" class="text-primary-600">کار #{{ row.id }}</RouterLink>
               — {{ row.status }} / {{ row.stage }}
+              <span v-if="row.created_at_jalali"> — {{ row.created_at_jalali }}</span>
               <span v-if="row.model"> — مدل {{ row.model }}</span>
+            </li>
+          </ul>
+        </ICardBody>
+      </ICard>
+
+      <ICard class="lg:col-span-2">
+        <ICardBody>
+          <h2 class="mb-3 text-lg font-semibold">مسیر معنایی</h2>
+          <p class="mb-3 text-sm text-neutral-500">
+            lookup و remember از ابزار ریشه است و روی allowlist خواندن چت نیست.
+            remember کش داخلی با منبع admin است؛ دور مدل زنده ادعا نمی‌شود و پیشنهاد یا اجرا ساخته نمی‌شود.
+            کلید مسیر ۶۴ نویسهٔ hex است. اگر کلید خالی باشد از متن پرسش ساخته می‌شود.
+          </p>
+          <p class="mb-3 text-sm text-neutral-500">
+            نسخه برنامه‌ریز {{ plane.semantic_planner_version || 'adaptive-read-v1' }}
+            — قرارداد {{ plane.semantic_contract_version || 'erp-read-v86.1' }}
+          </p>
+          <form class="grid gap-2 sm:grid-cols-2" @submit.prevent="rememberRoute">
+            <input
+              v-model="routePrompt"
+              class="min-w-0 rounded-md border border-neutral-300 px-3 py-2 dark:border-neutral-600 dark:bg-neutral-900 sm:col-span-2"
+              dir="auto"
+              type="text"
+              placeholder="متن پرسش برای ساخت کلید مسیر"
+              :disabled="routeBusy || !scoped"
+            />
+            <input
+              v-model="routeKey"
+              class="min-w-0 rounded-md border border-neutral-300 px-3 py-2 dark:border-neutral-600 dark:bg-neutral-900 sm:col-span-2"
+              dir="ltr"
+              type="text"
+              placeholder="route_key اختیاری؛ ۶۴ نویسه hex"
+              :disabled="routeBusy || !scoped"
+            />
+            <select
+              v-model="routeIntent"
+              class="min-w-0 rounded-md border border-neutral-300 px-3 py-2 dark:border-neutral-600 dark:bg-neutral-900"
+              :disabled="routeBusy || !scoped"
+            >
+              <option value="trial_balance">تراز آزمایشی</option>
+              <option value="company_snapshot">خلاصه شرکت</option>
+              <option value="sales_total">جمع فروش</option>
+              <option value="purchase_total">جمع خرید</option>
+              <option value="totals">جمع‌ها</option>
+              <option value="recent_sales">فروش اخیر</option>
+              <option value="recent_purchases">خرید اخیر</option>
+              <option value="party_search">جستجوی طرف‌حساب</option>
+              <option value="item_search">جستجوی کالا</option>
+            </select>
+            <input
+              v-if="routeIntent === 'party_search' || routeIntent === 'item_search'"
+              v-model="routeQuery"
+              class="min-w-0 rounded-md border border-neutral-300 px-3 py-2 dark:border-neutral-600 dark:bg-neutral-900"
+              dir="auto"
+              type="text"
+              placeholder="عبارت جستجو"
+              :disabled="routeBusy || !scoped"
+            />
+            <div class="flex flex-wrap gap-2 sm:col-span-2">
+              <IButton type="submit" :disabled="routeBusy || !scoped" text="ثبت مسیر" />
+              <IButton type="button" :disabled="routeBusy || !scoped" text="جستجوی مسیر" @click="lookupRoute" />
+            </div>
+          </form>
+          <p v-if="routeError" class="mt-2 text-sm text-danger-600">{{ routeError }}</p>
+          <p v-if="routeResult" class="mt-2 break-words text-sm">{{ routeResult }}</p>
+          <p v-if="!plane.semantic_routes.length" class="mt-3 text-sm text-neutral-500">
+            {{ plane.semantic_routes_empty_message || 'مسیر معنایی ثبت‌شده‌ای برای این فضای کاری نیست.' }}
+          </p>
+          <ul v-else class="mt-3 space-y-2 text-sm">
+            <li v-for="row in plane.semantic_routes" :key="row.id" class="min-w-0 break-words">
+              <code dir="ltr">{{ (row.route_key || '').slice(0, 12) }}…</code>
+              — {{ row.intent || 'بدون قصد' }} / {{ row.status }} / منبع {{ row.source }}
+              <span v-if="row.last_used_at_jalali"> — {{ row.last_used_at_jalali }}</span>
+            </li>
+          </ul>
+        </ICardBody>
+      </ICard>
+
+      <ICard>
+        <ICardBody>
+          <h2 class="mb-3 text-lg font-semibold">ممیزی صف کار</h2>
+          <p class="mb-3 text-sm text-neutral-500">
+            پس از ثبت کار در صف، ردیف ممیزی ai.job.queued نوشته می‌شود. این فهرست فقط خواندنی است و آرگومان ابزار را نشان نمی‌دهد.
+          </p>
+          <p v-if="!plane.queue_audit.length" class="text-sm text-neutral-500">
+            {{ plane.queue_audit_empty_message || 'ممیزی صف برای کارهای این کاربر ثبت نشده است.' }}
+          </p>
+          <ul v-else class="space-y-2 text-sm">
+            <li v-for="row in plane.queue_audit" :key="row.id">
+              کار #{{ row.job_id }} — {{ row.action }}
+              <span v-if="row.created_at_jalali"> — {{ row.created_at_jalali }}</span>
+              <span v-if="row.summary"> — {{ row.summary }}</span>
             </li>
           </ul>
         </ICardBody>
@@ -215,11 +308,15 @@
       <ICard>
         <ICardBody>
           <h2 class="mb-3 text-lg font-semibold">بازخورد</h2>
+          <p class="mb-3 text-sm text-neutral-500">
+            {{ plane.feedback_write_reason || 'نوشتن بازخورد در کد اصلی PHP رابط کاربری نداشت؛ این صفحه فقط می‌خواند.' }}
+          </p>
           <p v-if="!plane.feedback.length" class="text-sm text-neutral-500">بازخوردی ثبت نشده است.</p>
           <ul v-else class="space-y-2 text-sm">
             <li v-for="row in plane.feedback" :key="row.id">
               امتیاز {{ row.rating ?? '—' }} — {{ row.feedback_type || 'بدون نوع' }}
               <span v-if="row.comment"> — {{ row.comment }}</span>
+              <span v-if="row.created_at_jalali"> — {{ row.created_at_jalali }}</span>
             </li>
           </ul>
         </ICardBody>
@@ -294,7 +391,15 @@ const ragError = ref('')
 const ragResult = ref(null)
 const findingsBusy = ref(false)
 const planeError = ref('')
+const routePrompt = ref('')
+const routeKey = ref('')
+const routeIntent = ref('trial_balance')
+const routeQuery = ref('')
+const routeBusy = ref(false)
+const routeError = ref('')
+const routeResult = ref('')
 const scopeEmptyMessage = 'برای دیدن یافته‌ها یک شرکت نگاشت‌شده انتخاب کنید.'
+const scopeHistoryMessage = 'برای دیدن تاریخچه کار و مسیر معنایی یک شرکت نگاشت‌شده انتخاب کنید.'
 let planeLoadSeq = 0
 const workerStatus = computed(() => {
   if (!connection.value) {
@@ -319,6 +424,15 @@ const plane = ref({
   findings_empty_message: 'یافته قطعی فعالی نیست.',
   forecast: {},
   feedback: [],
+  feedback_write: false,
+  feedback_write_reason: 'نوشتن بازخورد در کد اصلی PHP رابط کاربری نداشت؛ این صفحه فقط می‌خواند.',
+  jobs_empty_message: 'کاری برای کاربر نگاشت‌شده نیست.',
+  queue_audit: [],
+  queue_audit_empty_message: 'ممیزی صف برای کارهای این کاربر ثبت نشده است.',
+  semantic_routes: [],
+  semantic_routes_empty_message: 'مسیر معنایی ثبت‌شده‌ای برای این فضای کاری نیست.',
+  semantic_planner_version: 'adaptive-read-v1',
+  semantic_contract_version: 'erp-read-v86.1',
   rag_sources: [],
   rag_retrieve_allowed: false,
   rag_empty_message: '',
@@ -414,6 +528,15 @@ function applyPlane(data) {
     findings_empty_message: data.findings_empty_message || 'یافته قطعی فعالی نیست.',
     forecast: data.forecast || {},
     feedback: data.feedback || [],
+    feedback_write: false,
+    feedback_write_reason: data.feedback_write_reason || 'نوشتن بازخورد در کد اصلی PHP رابط کاربری نداشت؛ این صفحه فقط می‌خواند.',
+    jobs_empty_message: data.jobs_empty_message || 'کاری برای کاربر نگاشت‌شده نیست.',
+    queue_audit: data.queue_audit || [],
+    queue_audit_empty_message: data.queue_audit_empty_message || 'ممیزی صف برای کارهای این کاربر ثبت نشده است.',
+    semantic_routes: data.semantic_routes || [],
+    semantic_routes_empty_message: data.semantic_routes_empty_message || 'مسیر معنایی ثبت‌شده‌ای برای این فضای کاری نیست.',
+    semantic_planner_version: data.semantic_planner_version || 'adaptive-read-v1',
+    semantic_contract_version: data.semantic_contract_version || 'erp-read-v86.1',
     rag_sources: data.rag_sources || [],
     rag_retrieve_allowed: Boolean(data.rag_retrieve_allowed),
     rag_empty_message: data.rag_empty_message || '',
@@ -424,10 +547,16 @@ function clearPlaneForMissingScope() {
   planeLoadSeq += 1
   findingsBusy.value = false
   planeError.value = ''
+  routeBusy.value = false
+  routeError.value = ''
+  routeResult.value = ''
   applyPlane({
     findings_empty_message: scopeEmptyMessage,
     suggestions_empty_message: scopeEmptyMessage,
     rag_empty_message: scopeEmptyMessage,
+    jobs_empty_message: scopeHistoryMessage,
+    queue_audit_empty_message: scopeHistoryMessage,
+    semantic_routes_empty_message: scopeHistoryMessage,
   })
 }
 
@@ -505,6 +634,88 @@ async function generateFindings() {
       : shellErrorMessage(error?.response?.data?.error, 'تولید یافته قطعی ناموفق بود.')
   } finally {
     findingsBusy.value = false
+  }
+}
+
+function routePlan() {
+  const plan = { intent: routeIntent.value }
+  if (routeIntent.value === 'party_search' || routeIntent.value === 'item_search') {
+    plan.query = routeQuery.value.trim()
+    plan.limit = 5
+  }
+  return plan
+}
+
+async function rememberRoute() {
+  if (routeBusy.value || !scoped.value) {
+    return
+  }
+  routeBusy.value = true
+  routeError.value = ''
+  routeResult.value = ''
+  try {
+    const payload = {
+      ...scopeParams(),
+      prompt: routePrompt.value.trim(),
+      route_key: routeKey.value.trim(),
+      planner_version: plane.value.semantic_planner_version,
+      contract_version: plane.value.semantic_contract_version,
+      plan: routePlan(),
+      source: 'admin',
+    }
+    const { data } = await Innoclapps.request().post('/aibridge/assistant/semantic-routes/remember', payload)
+    if (data.llm_round) {
+      routeError.value = 'پاسخ ثبت مسیر ادعای دور مدل کرد؛ این مسیر باید بدون مدل زنده بماند.'
+    }
+    if (data.proposal_created) {
+      routeError.value = 'ثبت مسیر نباید پیشنهاد اجرا بسازد.'
+    }
+    routeResult.value = 'مسیر ثبت شد: ' + (data.route_key || '') + ' — منبع ' + (data.source || 'admin')
+    if (Array.isArray(data.routes)) {
+      plane.value.semantic_routes = data.routes
+      plane.value.semantic_routes_empty_message = data.routes.length ? '' : (data.empty_message || plane.value.semantic_routes_empty_message)
+    } else {
+      await loadPlane()
+    }
+  } catch (error) {
+    routeError.value = error?.response?.status === 403
+      ? shellErrorMessage(error?.response?.data?.error, 'مجوز ثبت مسیر معنایی را ندارید.')
+      : shellErrorMessage(error?.response?.data?.error, 'ثبت مسیر معنایی ناموفق بود.')
+  } finally {
+    routeBusy.value = false
+  }
+}
+
+async function lookupRoute() {
+  if (routeBusy.value || !scoped.value) {
+    return
+  }
+  routeBusy.value = true
+  routeError.value = ''
+  routeResult.value = ''
+  try {
+    const payload = {
+      ...scopeParams(),
+      prompt: routePrompt.value.trim(),
+      route_key: routeKey.value.trim(),
+      planner_version: plane.value.semantic_planner_version,
+      contract_version: plane.value.semantic_contract_version,
+    }
+    const { data } = await Innoclapps.request().post('/aibridge/assistant/semantic-routes/lookup', payload)
+    if (data.llm_round) {
+      routeError.value = 'پاسخ جستجوی مسیر ادعای دور مدل کرد؛ این مسیر باید بدون مدل زنده بماند.'
+    }
+    if (data.hit) {
+      routeResult.value = 'مسیر پیدا شد: ' + ((data.plan && data.plan.intent) || '') + ' — کلید ' + (data.route_key || '')
+    } else {
+      routeResult.value = data.empty_message || 'برای این کلید مسیر معنایی فعالی پیدا نشد.'
+    }
+  } catch (error) {
+    routeError.value = error?.response?.status === 403
+      ? shellErrorMessage(error?.response?.data?.error, 'مجوز جستجوی مسیر معنایی را ندارید.')
+      : shellErrorMessage(error?.response?.data?.error, 'جستجوی مسیر معنایی ناموفق بود.')
+  } finally {
+    routeBusy.value = false
   }
 }
 

@@ -47,6 +47,14 @@ class AssistantPlaneReader
             'findings_empty_message' => (string) ($generated['findings_empty_message'] ?? 'یافته قطعی فعالی نیست.'),
             'forecast' => self::forecastSummary($generated),
             'feedback' => self::feedback(),
+            'feedback_write' => false,
+            'feedback_write_reason' => 'نوشتن بازخورد در کد اصلی PHP رابط کاربری نداشت؛ این صفحه فقط می‌خواند.',
+            'queue_audit' => self::queueAudit(),
+            'queue_audit_empty_message' => 'ممیزی صف برای کارهای این کاربر ثبت نشده است.',
+            'semantic_routes' => self::semanticRoutes(),
+            'semantic_routes_empty_message' => 'مسیر معنایی ثبت‌شده‌ای برای این فضای کاری نیست.',
+            'semantic_planner_version' => class_exists('AiToolRegistry') ? \AiToolRegistry::AI_ROUTE_PLANNER_VERSION : 'adaptive-read-v1',
+            'semantic_contract_version' => class_exists('AiToolRegistry') ? \AiToolRegistry::AI_ROUTE_CONTRACT_VERSION : 'erp-read-v86.1',
             'rag_sources' => self::ragSources(),
             'rag_retrieve_allowed' => self::ragRetrieveAllowed(),
             'rag_empty_message' => self::ragEmptyMessage(),
@@ -120,7 +128,9 @@ class AssistantPlaneReader
                 'result_text' => self::redact((string) ($job['result_text'] ?? '')),
                 'error_text' => self::redact((string) ($job['error_text'] ?? '')),
                 'created_at' => (string) ($job['created_at'] ?? ''),
+                'created_at_jalali' => self::jalaliStamp((string) ($job['created_at'] ?? '')),
                 'completed_at' => (string) ($job['completed_at'] ?? ''),
+                'completed_at_jalali' => self::jalaliStamp((string) ($job['completed_at'] ?? '')),
             ];
         }
 
@@ -165,9 +175,14 @@ class AssistantPlaneReader
                 'worker_name' => (string) ($live['worker_name'] ?? ''),
                 'company_name' => (string) ($live['company_name'] ?? ''),
                 'created_at' => (string) ($live['created_at'] ?? ''),
+                'created_at_jalali' => self::jalaliStamp((string) ($live['created_at'] ?? '')),
                 'started_at' => (string) ($live['started_at'] ?? ''),
+                'started_at_jalali' => self::jalaliStamp((string) ($live['started_at'] ?? '')),
                 'completed_at' => (string) ($live['completed_at'] ?? ''),
+                'completed_at_jalali' => self::jalaliStamp((string) ($live['completed_at'] ?? '')),
                 'updated_at' => (string) ($live['updated_at'] ?? ''),
+                'updated_at_jalali' => self::jalaliStamp((string) ($live['updated_at'] ?? '')),
+                'queue_audit' => self::queueAuditForJob((int) $live['id']),
                 'live' => [
                     'stage' => (string) (($live['live']['stage'] ?? '') ?: $live['status']),
                     'message' => self::redact((string) ($live['live']['message'] ?? '')),
@@ -373,6 +388,7 @@ class AssistantPlaneReader
                 'mode' => is_array($meta) ? (string) ($meta['mode'] ?? '') : '',
                 'tools_used' => is_array($meta) ? \AiRepository::safeToolNames($meta['tools_used'] ?? []) : [],
                 'created_at' => (string) ($job['created_at'] ?? ''),
+                'created_at_jalali' => self::jalaliStamp((string) ($job['created_at'] ?? '')),
             ];
         }
 
@@ -468,10 +484,109 @@ class AssistantPlaneReader
                 'feedback_type' => (string) ($row['feedback_type'] ?? ''),
                 'comment' => self::redact((string) ($row['comment'] ?? '')),
                 'created_at' => (string) ($row['created_at'] ?? ''),
+                'created_at_jalali' => self::jalaliStamp((string) ($row['created_at'] ?? '')),
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * Read-only list of remembered semantic routes for the bound workspace.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function semanticRoutes(): array
+    {
+        try {
+            $listed = \InProcessKernel::semanticRouteList();
+        } catch (\Throwable) {
+            return [];
+        }
+        $rows = [];
+        foreach ((array) ($listed['routes'] ?? []) as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $row['last_used_at_jalali'] = SemanticRoutePlane::jalaliStamp((string) ($row['last_used_at'] ?? ''));
+            $row['created_at_jalali'] = SemanticRoutePlane::jalaliStamp((string) ($row['created_at'] ?? ''));
+            $rows[] = $row;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Queue-job audit for the current mapped actor. Does not return prompt, args, or secrets.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function queueAudit(): array
+    {
+        $wid = (int) \Tenant::id();
+        $uid = self::actorId();
+        $st = pdo()->prepare(
+            "SELECT a.id, a.action, a.entity_key, a.record_id, a.summary, a.created_at
+             FROM audit_logs a
+             INNER JOIN ai_jobs j ON j.id=a.record_id AND j.workspace_id=a.workspace_id
+             WHERE a.workspace_id=? AND a.action='ai.job.queued' AND a.entity_key='ai_jobs'
+               AND j.requested_by=?
+             ORDER BY a.id DESC
+             LIMIT 20"
+        );
+        $st->execute([$wid, $uid]);
+        $rows = [];
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $rows[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'action' => (string) ($row['action'] ?? ''),
+                'entity_key' => (string) ($row['entity_key'] ?? ''),
+                'job_id' => (int) ($row['record_id'] ?? 0),
+                'summary' => self::redact((string) ($row['summary'] ?? '')),
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'created_at_jalali' => self::jalaliStamp((string) ($row['created_at'] ?? '')),
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function queueAuditForJob(int $jobId): ?array
+    {
+        if ($jobId < 1) {
+            return null;
+        }
+        $st = pdo()->prepare(
+            "SELECT a.id, a.action, a.entity_key, a.record_id, a.summary, a.created_at
+             FROM audit_logs a
+             INNER JOIN ai_jobs j ON j.id=a.record_id AND j.workspace_id=a.workspace_id
+             WHERE a.workspace_id=? AND a.action='ai.job.queued' AND a.entity_key='ai_jobs'
+               AND a.record_id=? AND j.requested_by=?
+             ORDER BY a.id DESC
+             LIMIT 1"
+        );
+        $st->execute([(int) \Tenant::id(), $jobId, self::actorId()]);
+        $row = $st->fetch();
+        if (! $row) {
+            return null;
+        }
+
+        return [
+            'id' => (int) ($row['id'] ?? 0),
+            'action' => (string) ($row['action'] ?? ''),
+            'job_id' => (int) ($row['record_id'] ?? 0),
+            'summary' => self::redact((string) ($row['summary'] ?? '')),
+            'created_at' => (string) ($row['created_at'] ?? ''),
+            'created_at_jalali' => self::jalaliStamp((string) ($row['created_at'] ?? '')),
+        ];
+    }
+
+    private static function jalaliStamp(string $canonical): string
+    {
+        return SemanticRoutePlane::jalaliStamp($canonical);
     }
 
     /**
