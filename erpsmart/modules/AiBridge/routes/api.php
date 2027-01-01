@@ -30,6 +30,11 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::post('/workspace-access/roles', [ShellWorkspaceAccessController::class, 'saveRole'])->name('aibridge.api.workspace_access.roles');
     Route::get('/connection', [AiBridgeController::class, 'connection'])->name('aibridge.api.connection');
     Route::put('/connection', [AiBridgeController::class, 'updateConnection'])->name('aibridge.api.connection.update');
+    Route::get('/workers', [AiBridgeController::class, 'workers'])->name('aibridge.api.workers');
+    Route::post('/workers/tokens', [AiBridgeController::class, 'createWorkerToken'])->name('aibridge.api.workers.tokens.create');
+    Route::post('/workers/tokens/{id}/revoke', [AiBridgeController::class, 'revokeWorkerToken'])
+        ->whereNumber('id')
+        ->name('aibridge.api.workers.tokens.revoke');
     Route::post('/chat', [AiBridgeController::class, 'chat'])->name('aibridge.api.chat');
     Route::get('/catalog', [AiBridgeController::class, 'catalog'])->name('aibridge.api.catalog');
     Route::get('/assistant/plane', [AiBridgeController::class, 'assistantPlane'])->name('aibridge.api.assistant_plane');

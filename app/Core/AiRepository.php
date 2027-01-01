@@ -214,8 +214,9 @@ final class AiRepository
     {
         Tenant::requirePermission('ai.workers.manage');$raw='aiw_'.bin2hex(random_bytes(24));
         $prefix=substr($raw,0,12);$hash=hash('sha256',$raw);
+        $createdBy=Tenant::actorId();
         $st=pdo()->prepare("INSERT INTO ai_worker_tokens (workspace_id,label,token_prefix,token_hash,capabilities_json,active,created_by,created_at) VALUES (?,?,?,?,?,1,?,NOW())");
-        $st->execute([Tenant::id(),trim($label)?:'Local AI Worker',$prefix,$hash,json_encode(array_values($capabilities)),(int)\ExcelDev\Auth::user()['id']]);
+        $st->execute([Tenant::id(),trim($label)?:'Local AI Worker',$prefix,$hash,json_encode(array_values($capabilities)),$createdBy>0?$createdBy:null]);
         Audit::log('ai.worker_token.create','ai_worker_tokens',(int)pdo()->lastInsertId(),'ساخت توکن Worker AI');
         return $raw;
     }
@@ -237,14 +238,26 @@ final class AiRepository
 
     public static function workerTokens(): array
     {
+        Tenant::requirePermission('ai.workers.manage');
         $st=pdo()->prepare("SELECT id,label,token_prefix,capabilities_json,active,created_at,last_used_at FROM ai_worker_tokens WHERE workspace_id=? ORDER BY id DESC");
         $st->execute([Tenant::id()]);return$st->fetchAll();
     }
 
     public static function workers(): array
     {
+        Tenant::requirePermission('ai.workers.manage');
         $st=pdo()->prepare("SELECT * FROM ai_worker_nodes WHERE workspace_id=? ORDER BY last_seen_at DESC,id DESC");
         $st->execute([Tenant::id()]);return$st->fetchAll();
+    }
+
+    /** Active leases for the mapped workspace. Never returns lease_hash or lease_token. */
+    public static function workerLeases(): array
+    {
+        Tenant::requirePermission('ai.workers.manage');
+        $wid=Tenant::id();
+        if($wid<=0)throw new RuntimeException('workspace_required');
+        $st=pdo()->prepare("SELECT id,status,worker_node_id,leased_at,lease_expires_at FROM ai_jobs WHERE workspace_id=? AND status IN ('leased','running') ORDER BY id DESC");
+        $st->execute([$wid]);return$st->fetchAll();
     }
 
     public static function authenticateWorker(string $token): array

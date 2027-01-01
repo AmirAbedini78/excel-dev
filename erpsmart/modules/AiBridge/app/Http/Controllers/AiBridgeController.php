@@ -301,6 +301,109 @@ class AiBridgeController extends Controller
         ]);
     }
 
+    public function workers(Request $request, RootAppGateway $root): JsonResponse
+    {
+        return $this->workerAdmin($request, $root, static fn (array $actor): array => $root->workerAdminIndex($actor));
+    }
+
+    public function createWorkerToken(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'label' => 'nullable|string|max:160',
+            'worker_type' => 'nullable|string|in:ollama,gemini,grok,cursor,gemini_cursor,gemini_grok,cloud_all',
+            'workspace_id' => 'nullable|integer|min:1',
+            'company_id' => 'nullable|integer|min:1',
+        ]);
+
+        return $this->workerAdmin($request, $root, static function (array $actor) use ($root, $validated): array {
+            return $root->createWorkerToken(
+                $actor,
+                (string) ($validated['label'] ?? 'Local AI Worker'),
+                (string) ($validated['worker_type'] ?? 'ollama')
+            );
+        }, true);
+    }
+
+    public function revokeWorkerToken(Request $request, RootAppGateway $root, int $id): JsonResponse
+    {
+        return $this->workerAdmin($request, $root, static fn (array $actor): array => $root->revokeWorkerToken($actor, $id));
+    }
+
+    /**
+     * Mapped workspace only. Token/lease admin never falls back to the first workspace.
+     *
+     * @param  callable(array{erpsmart_user_id:int,workspace_id:int,company_id:int}): array<string, mixed>  $action
+     */
+    private function workerAdmin(Request $request, RootAppGateway $root, callable $action, bool $noStore = false): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+            $payload = $action($this->workerActor($request));
+            unset($payload['transport']);
+            $this->assertWorkerPayloadSafe($payload, $noStore);
+            $response = response()->json($payload);
+            if ($noStore) {
+                $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate');
+            }
+
+            return $response;
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    /**
+     * @return array{erpsmart_user_id:int,workspace_id:int,company_id:int}
+     */
+    private function workerActor(Request $request): array
+    {
+        $workspaceId = (int) $request->input('workspace_id', 0);
+        $companyId = (int) $request->input('company_id', 0);
+        if ($workspaceId < 1 || $companyId < 1) {
+            $current = \Modules\AiBridge\Support\ShellCompanyScope::actor();
+            if (is_array($current)) {
+                return $current;
+            }
+            throw new RuntimeException('scope_unmapped');
+        }
+
+        return [
+            'erpsmart_user_id' => (int) $request->user()->id,
+            'workspace_id' => $workspaceId,
+            'company_id' => $companyId,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertWorkerPayloadSafe(array $payload, bool $allowOnceToken): void
+    {
+        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE) ?: '';
+        if (str_contains($encoded, 'token_hash') || str_contains($encoded, 'lease_hash') || str_contains($encoded, 'lease_token')) {
+            throw new RuntimeException('worker_payload_unsafe');
+        }
+        if (! $allowOnceToken && preg_match('/\baiw_[0-9a-f]{48}\b/', $encoded) === 1) {
+            throw new RuntimeException('worker_payload_unsafe');
+        }
+        if ($allowOnceToken) {
+            $raw = (string) ($payload['token'] ?? '');
+            if ($raw === '' || preg_match('/^aiw_[0-9a-f]{48}$/', $raw) !== 1) {
+                throw new RuntimeException('worker_token_missing');
+            }
+            $without = $payload;
+            unset($without['token']);
+            $rest = json_encode($without, JSON_UNESCAPED_UNICODE) ?: '';
+            if (str_contains($rest, $raw)) {
+                throw new RuntimeException('worker_payload_unsafe');
+            }
+        }
+    }
+
     public function chat(Request $request, AiBridgeChatService $chat): JsonResponse
     {
         $validated = $request->validate([
@@ -654,8 +757,8 @@ class AiBridgeController extends Controller
         $code = $e->getMessage();
         $status = match ($code) {
             'proposal_not_scoped', 'proposal_not_found', 'conversation_not_found', 'job_not_found', 'crm_party_not_found', 'company_not_found' => 404,
-            'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied' => 403,
-            'scope_required', 'idempotency_required', 'version_required' => 422,
+            'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied', 'workspace_required', 'دسترسی لازم برای این عملیات را ندارید.' => 403,
+            'scope_required', 'idempotency_required', 'version_required', 'worker_token_required', 'worker_token_missing', 'worker_payload_unsafe' => 422,
             'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,
             'root_not_mounted' => 503,
             default => 422,

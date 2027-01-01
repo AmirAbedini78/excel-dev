@@ -462,6 +462,221 @@ class RootAppGateway
         }
     }
 
+    /**
+     * Worker token / node / lease catalog for the mapped workspace only.
+     * Raw tokens are never listed. Unmapped scope fails closed.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function workerAdminIndex(array $actor): array
+    {
+        return $this->workerAdminCall($actor, static function (): array {
+            return ['ok' => true, 'mutation' => false];
+        });
+    }
+
+    /**
+     * Create an aiw_ token. The raw value is returned only in this write result.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function createWorkerToken(array $actor, string $label, string $workerType): array
+    {
+        return $this->workerAdminCall($actor, static function () use ($label, $workerType): array {
+            $raw = \AiRepository::createWorkerToken($label, self::workerCapabilities($workerType));
+
+            return [
+                'ok' => true,
+                'mutation' => true,
+                'wrote_tables' => ['ai_worker_tokens'],
+                'token' => $raw,
+                'token_shown_once' => true,
+            ];
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function revokeWorkerToken(array $actor, int $tokenId): array
+    {
+        return $this->workerAdminCall($actor, static function () use ($tokenId): array {
+            if ($tokenId < 1) {
+                throw new RuntimeException('worker_token_required');
+            }
+            \AiRepository::revokeWorkerToken($tokenId);
+
+            return [
+                'ok' => true,
+                'mutation' => true,
+                'wrote_tables' => ['ai_worker_tokens', 'ai_worker_nodes'],
+            ];
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function workerCapabilities(string $workerType): array
+    {
+        return match ($workerType) {
+            'gemini' => ['llm.gemini'],
+            'grok' => ['llm.grok'],
+            'cursor' => ['llm.cursor'],
+            'gemini_cursor' => ['llm.gemini', 'llm.cursor'],
+            'gemini_grok' => ['llm.gemini', 'llm.grok'],
+            'cloud_all' => ['llm.gemini', 'llm.cursor', 'llm.grok'],
+            default => ['llm', 'rag', 'forecast'],
+        };
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  callable(): array<string, mixed>  $fn
+     * @return array<string, mixed>
+     */
+    private function workerAdminCall(array $actor, callable $fn): array
+    {
+        $this->bootKernel();
+        try {
+            $scope = \ShellActorMap::resolve(
+                pdo(),
+                (int) ($actor['erpsmart_user_id'] ?? 0),
+                (int) ($actor['workspace_id'] ?? 0),
+                (int) ($actor['company_id'] ?? 0)
+            );
+            \InProcessKernel::useScope($scope);
+            try {
+                \Tenant::requirePermission('ai.workers.manage');
+            } catch (\Throwable) {
+                throw new RuntimeException('permission_denied');
+            }
+            $payload = $fn();
+            $workspaceId = (int) \Tenant::id();
+            if ($workspaceId < 1) {
+                throw new RuntimeException('workspace_required');
+            }
+
+            return $payload + $this->workerAdminSnapshot($workspaceId);
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function workerAdminSnapshot(int $workspaceId): array
+    {
+        $url = trim((string) config('aibridge.worker_url', env('EXCELDEV_AI_WORKER_URL', '')));
+        $urlConfigured = $url !== '';
+        $ready = $this->engineReadiness($workspaceId);
+        $healthy = $urlConfigured && ! empty($ready['worker_healthy']);
+        $tokens = [];
+        foreach (\AiRepository::workerTokens() as $row) {
+            $caps = json_decode((string) ($row['capabilities_json'] ?? '[]'), true);
+            $tokens[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'label' => (string) ($row['label'] ?? ''),
+                'token_prefix' => (string) ($row['token_prefix'] ?? ''),
+                'capabilities' => is_array($caps) ? array_values(array_map('strval', $caps)) : [],
+                'active' => (int) ($row['active'] ?? 0) === 1,
+                'created_at' => (string) ($row['created_at'] ?? ''),
+                'created_at_jalali' => $this->jalaliStamp((string) ($row['created_at'] ?? '')),
+                'last_used_at' => (string) ($row['last_used_at'] ?? ''),
+                'last_used_at_jalali' => $this->jalaliStamp((string) ($row['last_used_at'] ?? '')),
+            ];
+        }
+        $workers = [];
+        $heartbeatEvidence = false;
+        foreach (\AiRepository::workers() as $row) {
+            $caps = json_decode((string) ($row['capabilities_json'] ?? '[]'), true);
+            $models = json_decode((string) ($row['models_json'] ?? '[]'), true);
+            $lastSeen = trim((string) ($row['last_seen_at'] ?? ''));
+            $fresh = $lastSeen !== '' && strtotime($lastSeen) !== false && strtotime($lastSeen) >= time() - 180;
+            if ($lastSeen !== '') {
+                $heartbeatEvidence = true;
+            }
+            $workers[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'node_name' => (string) ($row['node_name'] ?? ''),
+                'os_name' => (string) ($row['os_name'] ?? ''),
+                'cpu_cores' => (int) ($row['cpu_cores'] ?? 0),
+                'cpu_model' => (string) ($row['cpu_model'] ?? ''),
+                'ram_mb' => (int) ($row['ram_mb'] ?? 0),
+                'capabilities' => is_array($caps) ? array_values(array_map('strval', $caps)) : [],
+                'models' => is_array($models) ? array_values(array_map('strval', $models)) : [],
+                'current_jobs' => (int) ($row['current_jobs'] ?? 0),
+                'status' => (string) ($row['status'] ?? ''),
+                'last_seen_at' => $lastSeen,
+                'last_seen_at_jalali' => $this->jalaliStamp($lastSeen),
+                'heartbeat_fresh' => $fresh,
+                'heartbeat_label' => $lastSeen === ''
+                    ? 'heartbeat ثبت نشده'
+                    : ($fresh ? 'heartbeat تازه' : 'heartbeat کهنه'),
+                'live' => false,
+            ];
+        }
+        $leases = [];
+        foreach (\AiRepository::workerLeases() as $row) {
+            $leases[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'status' => (string) ($row['status'] ?? ''),
+                'worker_node_id' => (int) ($row['worker_node_id'] ?? 0),
+                'leased_at' => (string) ($row['leased_at'] ?? ''),
+                'leased_at_jalali' => $this->jalaliStamp((string) ($row['leased_at'] ?? '')),
+                'lease_expires_at' => (string) ($row['lease_expires_at'] ?? ''),
+                'lease_expires_at_jalali' => $this->jalaliStamp((string) ($row['lease_expires_at'] ?? '')),
+            ];
+        }
+
+        $statusText = 'تنظیم نشده؛ آماده نیست';
+        if ($urlConfigured) {
+            $heartbeatAt = is_string($ready['worker_heartbeat_at'] ?? null) ? trim((string) $ready['worker_heartbeat_at']) : '';
+            $statusText = $healthy
+                ? ($heartbeatAt !== '' ? 'سالم؛ آخرین heartbeat '.$this->jalaliStamp($heartbeatAt) : 'سالم')
+                : ($heartbeatAt !== '' ? 'آماده نیست؛ آخرین heartbeat '.$this->jalaliStamp($heartbeatAt) : 'آماده نیست؛ heartbeat ثبت نشده');
+        }
+
+        return [
+            'workspace_id' => $workspaceId,
+            'worker_url_configured' => $urlConfigured,
+            'worker_healthy' => $healthy,
+            'worker_ready' => $urlConfigured && $healthy,
+            'worker_heartbeat_at' => $ready['worker_heartbeat_at'] ?? null,
+            'worker_heartbeat_at_jalali' => is_string($ready['worker_heartbeat_at'] ?? null)
+                ? $this->jalaliStamp((string) $ready['worker_heartbeat_at'])
+                : '',
+            'heartbeat_evidence' => $heartbeatEvidence,
+            'worker_status' => $statusText,
+            'llm_round' => false,
+            'tokens' => $tokens,
+            'workers' => $workers,
+            'leases' => $leases,
+        ];
+    }
+
+    private function jalaliStamp(string $canonical): string
+    {
+        $canonical = trim($canonical);
+        if ($canonical === '' || ! class_exists('Jalali')) {
+            return '';
+        }
+        $date = (string) \Jalali::fromGregorian($canonical);
+        if ($date === '') {
+            return '';
+        }
+        $shown = (string) \Jalali::faDigits($date);
+        if (preg_match('/\b(\d{2}:\d{2}(?::\d{2})?)\b/', $canonical, $match) === 1) {
+            $shown .= ' '.\Jalali::faDigits($match[1]);
+        }
+
+        return $shown;
+    }
+
     private function workerHeartbeatAt(?int $workspaceId): ?string
     {
         if ($workspaceId === null || $workspaceId <= 0) {
