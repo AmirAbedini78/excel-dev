@@ -311,6 +311,29 @@ final class ShellDraftDomain
         throw new RuntimeException('shell_draft_not_allowed');
     }
 
+    public static function update(string $kind, int $wid, int $cid, int $uid, int $id, array $input): int
+    {
+        if ($kind !== 'voucher') {
+            throw new RuntimeException('permission_denied');
+        }
+        $permission = self::PERMISSIONS[$kind] ?? throw new RuntimeException('shell_draft_not_allowed');
+        ShellFormSupport::assertScope($wid, $cid, $uid, $permission);
+        $voucherNo = ShellFormSupport::text($input['voucher_no'] ?? '', 100);
+        if ($voucherNo === '') {
+            $st = pdo()->prepare('SELECT voucher_no FROM acc_vouchers WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1');
+            $st->execute([$id, $wid, $cid]);
+            $voucherNo = (string) $st->fetchColumn();
+            if ($voucherNo === '') {
+                throw new RuntimeException('سند حسابداری پیدا نشد.');
+            }
+            $input['voucher_no'] = $voucherNo;
+        }
+        $args = self::args($kind, $wid, $cid, $input);
+        VoucherDomain::updateDraft($wid, $cid, $uid, $id, $args);
+
+        return $id;
+    }
+
     public static function delete(string $kind, int $wid, int $cid, int $uid, int $id): void
     {
         if (!in_array($kind, ['sales', 'purchase', 'voucher'], true)) {

@@ -291,5 +291,14 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/parties` مقدار C-100 و S-200؛ `/sales-docs` مقدار INV-1 با ۱۴۰۵/۱۰/۰۷. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. `/login` وضعیت ۲۰۰.
 - فرمان اپراتور: `php scripts/schema_operator_migrate.php`. `api.php` دیگر `Schema::migrate` خاموش روی درخواست ندارد. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند.
 - باقیمانده غیرمسدودکننده: مهاجرت کامل روی دیسک fixture این محیط حدود ۱۵–۳۰ دقیقه طول کشید.
+- commit: `ec8502c`. HEAD و origin پس از push هر دو `ec8502c` بودند.
+
+## R03 — ویرایش پیش‌نویس سند — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. تأیید پیشنهاد اجرا نیست. ویرایش دفتر را ثبت نمی‌کند.
+- نیازمندی‌ها: ED-ACC-003 (بسته)، ED-ACC-010 (ناقص ماند؛ تاریخ تراز هنوز R04)
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_voucher_draft_edit_test.php` → `SHELL VOUCHER DRAFT EDIT TEST: PASS`؛ `php_shell_sales_purchase_draft_test.php` → `SHELL SALES PURCHASE DRAFT TEST: PASS`؛ `php_voucher_domain_extract_test.php` → `VOUCHER DOMAIN EXTRACT TEST: PASS`.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/vouchers` حالت خالی «هنوز رکوردی برای این شرکت ثبت نشده است.» ایجاد پیش‌نویس R03LEAD با تاریخ ۱۴۰۵/۱۰/۱۱، 1101 بدهکار ۱۰۰۰ و 4101 بستانکار ۱۰۰۰ روی `/vouchers/431` وضعیت draft. ویرایش شرح به «R03LEAD edited» و مبلغ ۱۵۰۰ ذخیره شد؛ DB مقدار `2027-01-01` و `1500.00` ماند. تاریخ ۱۴۰۲/۱۲/۳۰ پیام «تاریخ معتبر نیست.» داد و ردیف عوض نشد. نامتراز ۱۵۰۰/۴۰ پیام «سند حسابداری بالانس نیست.» داد و مانده ۱۵۰۰ ماند. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. پیش‌نویس R03LEAD پس از راستی‌آزمایی حذف شد.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند. شرکت موقت آزمون R03V نماند.
 
 

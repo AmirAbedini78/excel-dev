@@ -93,11 +93,13 @@ class SorController extends Controller
         return response()->json(['ok' => true, 'policy' => SorWriter::run(fn (int $wid, int $cid) => \PurchaseMatchingDomain::readPolicy($wid, $cid))]);
     }
 
-    public function lines(string $resource): JsonResponse
+    public function lines(string $resource, Request $request): JsonResponse
     {
         $r = $this->resource($resource);
         $form = $r::form();
-        abort_unless($form && $form[0] === 'draft' && SorWriter::allowed($form, 'create'), 403);
+        $canCreate = $form && $form[0] === 'draft' && SorWriter::allowed($form, 'create');
+        $canUpdate = $form && $form[0] === 'draft' && SorWriter::allowed($form, 'update');
+        abort_unless($form && $form[0] === 'draft' && ($canCreate || $canUpdate), 403);
         $fields = [];
         foreach (SorForms::lineSpec($form[1]) as $name => [$kind, $label, $opts]) {
             $fields[] = [
@@ -110,8 +112,45 @@ class SorController extends Controller
                 'options' => $kind === 'ref' ? SorRelations::options($opts['table'], $opts['filter'] ?? null) : [],
             ];
         }
+        $existing = [];
+        $recordId = (int) $request->query('id', 0);
+        if ($recordId > 0 && $form[1] === 'voucher' && $canUpdate) {
+            $existing = SorWriter::run(function (int $wid, int $cid) use ($recordId) {
+                $st = pdo()->prepare('SELECT status FROM acc_vouchers WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1');
+                $st->execute([$recordId, $wid, $cid]);
+                $status = $st->fetchColumn();
+                if ($status === false) {
+                    throw new RuntimeException('record_not_in_scope');
+                }
+                if ((string) $status !== 'draft') {
+                    throw new RuntimeException('فقط پیش‌نویس سند حسابداری قابل ویرایش است.');
+                }
+                $lq = pdo()->prepare('SELECT account_id,party_id,cost_center_id,project_id,debit,credit,description FROM acc_voucher_lines WHERE workspace_id=? AND voucher_id=? ORDER BY line_no,id');
+                $lq->execute([$wid, $recordId]);
+                $display = SorIranMoney::companyDisplay(['workspace_id' => $wid, 'company_id' => $cid]);
+                $rows = [];
+                foreach ($lq->fetchAll() as $line) {
+                    $rows[] = [
+                        'account_id' => $line['account_id'] !== null ? (int) $line['account_id'] : null,
+                        'party_id' => $line['party_id'] !== null ? (int) $line['party_id'] : null,
+                        'cost_center_id' => $line['cost_center_id'] !== null ? (int) $line['cost_center_id'] : null,
+                        'project_id' => $line['project_id'] !== null ? (int) $line['project_id'] : null,
+                        'debit' => SorIranMoney::storedIrrToDisplayAmount($line['debit'], $display, 'debit'),
+                        'credit' => SorIranMoney::storedIrrToDisplayAmount($line['credit'], $display, 'credit'),
+                        'description' => (string) ($line['description'] ?? ''),
+                    ];
+                }
 
-        return response()->json(['ok' => true, 'fields' => $fields, 'minimum' => $form[1] === 'voucher' ? 2 : 1]);
+                return ['lines' => $rows];
+            });
+        }
+
+        return response()->json([
+            'ok' => true,
+            'fields' => $fields,
+            'minimum' => $form[1] === 'voucher' ? 2 : 1,
+            'lines' => $existing['lines'] ?? [],
+        ]);
     }
 
     public function page(string $page, Request $request): JsonResponse

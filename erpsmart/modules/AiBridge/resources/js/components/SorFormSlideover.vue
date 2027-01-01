@@ -120,9 +120,13 @@ const idempotencyKey = `sor-${Date.now().toString(36)}-${Math.random().toString(
 const { moneyDisplay } = useShellScope()
 const lineMoneyUnit = computed(() => iranMoneyUnitLabel(moneyDisplay.value?.display_currency || 'IRR'))
 
-const hasLines = computed(() => !props.recordId && Boolean(props.capabilities.has_lines))
 const entity = computed(() => props.capabilities.entity)
 const isDraft = computed(() => props.capabilities.family === 'draft')
+const hasLines = computed(() => {
+  if (!props.capabilities.has_lines) return false
+  if (!props.recordId) return true
+  return entity.value === 'voucher'
+})
 
 const title = computed(() => {
   const label = info.singularLabel || ''
@@ -135,7 +139,9 @@ const notice = computed(() => {
   if (!isDraft.value) return ''
   if (entity.value === 'master_proposal') return 'پیشنهاد ثبت می‌شود و پس از تأیید و اجرای جداگانه اعمال می‌شود.'
   if (['sales', 'purchase', 'voucher', 'ar_receipt', 'ap_payment'].includes(entity.value)) {
-    return 'فقط پیش‌نویس ساخته می‌شود. ثبت قطعی، موجودی و صندوق از این فرم تغییر نمی‌کند.'
+    return props.recordId
+      ? 'فقط پیش‌نویس ویرایش می‌شود. ثبت قطعی، موجودی و صندوق از این فرم تغییر نمی‌کند.'
+      : 'فقط پیش‌نویس ساخته می‌شود. ثبت قطعی، موجودی و صندوق از این فرم تغییر نمی‌کند.'
   }
   return ''
 })
@@ -158,12 +164,12 @@ async function submit() {
   formError.value = ''
   try {
     let saved
+    if (lineFields.value.length) form.fill('lines', lines.value.map(line => ({ ...line })))
     if (props.recordId) {
       if (props.record?.revision) form.fill('revision', props.record.revision)
       saved = await updateResource(form, props.recordId)
     } else {
       form.fill('idempotency_key', idempotencyKey)
-      if (lineFields.value.length) form.fill('lines', lines.value.map(line => ({ ...line })))
       saved = await createResource(form)
     }
     Innoclapps.success('ذخیره شد.')
@@ -181,7 +187,11 @@ async function load() {
       : `/${props.resourceName}/create-fields`
     const [fieldResponse, lineResponse] = await Promise.all([
       Innoclapps.request(path, { params: { intent: view } }),
-      hasLines.value ? Innoclapps.request(`/aibridge/sor/${props.resourceName}/lines`) : null,
+      hasLines.value
+        ? Innoclapps.request(`/aibridge/sor/${props.resourceName}/lines`, {
+            params: props.recordId ? { id: props.recordId } : {},
+          })
+        : null,
     ])
     fields.value = fieldResponse.data
     if (props.record) hydrateFields(props.record)
@@ -191,7 +201,21 @@ async function load() {
     if (lineResponse) {
       lineFields.value = lineResponse.data.fields
       minimum.value = lineResponse.data.minimum || 1
-      for (let i = 0; i < minimum.value; i++) addLine()
+      const existing = Array.isArray(lineResponse.data.lines) ? lineResponse.data.lines : []
+      if (existing.length) {
+        lines.value = existing.map(row => {
+          const line = {}
+          lineFields.value.forEach(col => {
+            const value = row[col.attribute]
+            line[col.attribute] = value === undefined || value === null || value === ''
+              ? (col.default ?? (col.kind === 'ref' ? null : ''))
+              : value
+          })
+          return line
+        })
+      } else {
+        for (let i = 0; i < minimum.value; i++) addLine()
+      }
     }
   } catch (error) {
     formError.value = messageOf(error)

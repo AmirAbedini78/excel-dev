@@ -36,9 +36,11 @@ final class ShellFormDomain
             'master' => $verb === 'delete' && !empty(MasterDataDomain::formEntities()[$entity]['no_archive']) ? null : 'accounting.master.manage',
             'profile' => $verb === 'delete' ? null : 'accounting.master.manage',
             'treasury' => $verb === 'create' && $entity === 'cash_accounts' ? 'accounting.treasury.manage' : null,
-            'draft' => in_array($verb, ['create', 'delete'], true) && ($verb === 'create' || in_array($entity, ['sales', 'purchase', 'voucher'], true))
-                ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null)
-                : null,
+            'draft' => (
+                $verb === 'create'
+                || ($verb === 'delete' && in_array($entity, ['sales', 'purchase', 'voucher'], true))
+                || ($verb === 'update' && $entity === 'voucher')
+            ) ? (ShellDraftDomain::PERMISSIONS[$entity] ?? null) : null,
             'workbench' => WorkbenchDomain::spec($entity)[$verb] ?? null,
             'legacy' => WorkbenchSuiteDomain::spec($entity)[$verb] ?? null,
             'legacy_field' => 'custom_fields.manage',
@@ -60,7 +62,9 @@ final class ShellFormDomain
             'master' => MasterDataDomain::saveForm($entity, $wid, $cid, $uid, $input, $id, $key, $custom, $registered),
             'profile' => self::saveProfile($wid, $cid, $uid, $input, $id, $key),
             'treasury' => self::saveTreasury($entity, $wid, $cid, $uid, $input, $id, $key),
-            'draft' => ShellDraftDomain::create($entity, $wid, $cid, $uid, $input, $key),
+            'draft' => $id === null
+                ? ShellDraftDomain::create($entity, $wid, $cid, $uid, $input, $key)
+                : ShellDraftDomain::update($entity, $wid, $cid, $uid, $id, $input),
             'workbench' => WorkbenchDomain::save($entity, $wid, $cid, $uid, $input, $id, $key, $extra),
             'legacy' => WorkbenchSuiteDomain::save($entity, $wid, $cid, $uid, $input, $id, $key),
             'legacy_field' => WorkbenchDomain::saveLegacyField($wid, $cid, $uid, $input, $id, $key),

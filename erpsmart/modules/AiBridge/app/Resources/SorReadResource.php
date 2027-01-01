@@ -278,6 +278,8 @@ abstract class SorReadResource extends Resource implements Exportable
                 if ($def[0] === 'ref' && ($form[1] ?? '') !== 'master_proposal') {
                     $field->excludeFromIndex();
                     $field->excludeFromIndexQuery = false;
+                } elseif ($canUpdate) {
+                    $field->onlyOnForms();
                 } else {
                     $field->onlyOnCreate();
                 }

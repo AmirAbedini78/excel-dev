@@ -18,9 +18,9 @@
             text="نمایش رمز"
             @click="revealPassword"
           />
-          <IButton v-if="caps.update" basic icon="PencilAlt" text="ویرایش" @click="editing = true" />
+          <IButton v-if="canEdit" basic icon="PencilAlt" text="ویرایش" @click="editing = true" />
           <IButton
-            v-if="caps.delete"
+            v-if="canDelete"
             basic
             icon="Trash"
             confirmable
@@ -200,6 +200,10 @@ const revealError = ref('')
 
 const componentReady = computed(() => Boolean(resource.value && resource.value.id))
 const safeResource = computed(() => resource.value || {})
+const voucherDraftOnly = computed(() => caps.value.entity === 'voucher')
+const isDraftVoucher = computed(() => String(safeResource.value.status || '') === 'draft')
+const canEdit = computed(() => Boolean(caps.value.update) && (!voucherDraftOnly.value || isDraftVoucher.value))
+const canDelete = computed(() => Boolean(caps.value.delete) && (!voucherDraftOnly.value || isDraftVoucher.value))
 
 const groups = computed(() => {
   if (props.relatedGroups.length) {
