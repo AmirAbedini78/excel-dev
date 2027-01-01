@@ -200,6 +200,9 @@ class AiBridgeChatService
         if (preg_match('/وضعیت|اتصال|status/u', $message)) {
             return ['kind' => 'status', 'tool' => null];
         }
+        if (preg_match('/سود(?:آور)?|سود و زیان|زیان خالص|جریان.?نقد|نقدینگی|ورشکستگی|cash.?flow|bankruptcy|\bprofit\b|\bloss\b/iu', $message)) {
+            return ['kind' => 'refuse_financial_guess', 'tool' => null];
+        }
 
         return ['kind' => 'engine', 'tool' => null];
     }
@@ -573,6 +576,9 @@ class AiBridgeChatService
 
             return [$prefix.$reply."\n".$label, $toolResult, true];
         }
+        if ($intent['kind'] === 'refuse_financial_guess') {
+            return [$prefix.$this->refuseFinancialGuess()."\n".$label, ['ok' => false, 'error' => 'financial_guess_refused', 'llm_round' => false], true];
+        }
         if ($intent['kind'] === 'read' && is_string($intent['tool'])) {
             [$reply, $toolResult] = $this->readTool($intent['tool'], $this->argsForTool($intent['tool'], $message));
 
@@ -845,7 +851,11 @@ class AiBridgeChatService
         $shown = $names === [] ? '' : ' '.implode('، ', $names);
 
         if ($tool === 'trial_balance') {
-            return 'تراز آزمایشی خوانده شد: '.count($rows).' حساب. سندی ثبت نشد.'.$shown;
+            $scope = $this->documentScopeLine('تراز آزمایشی (اسناد ثبت‌شده؛ پیش‌نویس و سند ثبت‌نشده در این محدوده نیست)');
+
+            return $scope."\nتراز آزمایشی خوانده شد: ".count($rows).' حساب.'
+                .' تراز بودن به‌معنای سلامت مالی کامل، سودآوری یا جریان نقد نیست؛ سود و جریان نقد از این پاسخ حدس زده نمی‌شود.'
+                .' سندی ثبت نشد.'.$shown;
         }
         if ($tool === 'party_ledger') {
             $balance = is_array($result) ? ($result['balance'] ?? 0) : 0;
@@ -854,7 +864,9 @@ class AiBridgeChatService
             return "دفتر طرف‌حساب {$party} خوانده شد. مانده {$balance}. ".count($rows).' ردیف. سندی ثبت نشد.';
         }
         if ($tool === 'recent_sales') {
-            return 'صورتحساب‌های فروش خوانده شد: '.count($rows).' سند. فاکتوری صادر نشد.'.$shown;
+            $scope = $this->documentScopeLine('صورتحساب/فاکتور فروش (خواندن فقط؛ پیش‌نویس تأییدشده نیست و از این مسیر ثبت قطعی نمی‌شود)');
+
+            return $scope."\nصورتحساب‌های فروش خوانده شد: ".count($rows).' سند. فاکتوری صادر نشد.'.$shown;
         }
         if ($tool === 'inventory_position') {
             return 'موجودی خوانده شد: '.count($rows).' کالا. حرکتی در انبار ثبت نشد.'.$shown;
@@ -876,6 +888,55 @@ class AiBridgeChatService
         }
 
         return "ابزار خواندنی {$tool} از هسته ریشه اجرا شد. ".count($rows).' ردیف. تغییری ثبت نشده است.'.$shown;
+    }
+
+    private function refuseFinancialGuess(): string
+    {
+        return 'این دستیار سود، زیان، جریان نقد یا وضعیت ورشکستگی را حدس نمی‌زند و عدد سود/زیان یا پیش‌بینی نقدینگی ارائه نمی‌دهد.'
+            .' برای داده grounded از ابزارهای خواندنی (مثلاً تراز آزمایشی) استفاده کنید؛ تعمیم به سلامت مالی کامل مجاز نیست.';
+    }
+
+    private function documentScopeLine(string $documentKind): string
+    {
+        $company = $this->mappedCompanyLabel();
+
+        return 'محدوده سند: '.$documentKind.' شرکت '.$company.'.';
+    }
+
+    private function mappedCompanyLabel(): string
+    {
+        if ($this->actor === null) {
+            return 'نامشخص (workspace/company نگاشت‌شده لازم است)';
+        }
+        $name = $this->resolveMappedCompanyName();
+        if ($name !== '') {
+            return '«'.$name.'»';
+        }
+
+        return 'نگاشت‌شده (شناسه شرکت '.(int) $this->actor['company_id'].')';
+    }
+
+    private function resolveMappedCompanyName(): string
+    {
+        if ($this->actor === null || ! $this->root->available()) {
+            return '';
+        }
+        $userId = (int) ($this->actor['erpsmart_user_id'] ?? 0);
+        $workspaceId = (int) ($this->actor['workspace_id'] ?? 0);
+        $companyId = (int) ($this->actor['company_id'] ?? 0);
+        if ($userId < 1 || $workspaceId < 1 || $companyId < 1) {
+            return '';
+        }
+        try {
+            foreach ($this->root->bindings($userId) as $row) {
+                if ((int) ($row['workspace_id'] ?? 0) === $workspaceId && (int) ($row['company_id'] ?? 0) === $companyId) {
+                    return trim((string) ($row['company_name'] ?? ''));
+                }
+            }
+        } catch (Throwable) {
+        }
+
+        return '';
     }
 
     private function unconfigured(string $tool): string

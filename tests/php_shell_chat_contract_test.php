@@ -66,12 +66,39 @@ chat_ok(($trial['ok'] ?? false) === true, 'trial reply ok');
 chat_ok(! empty($trial['job_id']), 'trial_balance enqueued ai_jobs');
 chat_ok(($trial['engine_path'] ?? '') === 'ai_jobs', 'engine path is ai_jobs');
 chat_ok(str_contains((string) ($trial['reply'] ?? ''), 'تراز آزمایشی'), 'trial_balance reply is trial balance, not catalog');
+chat_ok(str_contains((string) ($trial['reply'] ?? ''), 'محدوده سند'), 'trial_balance names document scope');
+chat_ok(
+    str_contains((string) ($trial['reply'] ?? ''), 'سلامت مالی') || str_contains((string) ($trial['reply'] ?? ''), 'تراز بودن'),
+    'trial_balance says balanced is not full health'
+);
+chat_ok(str_contains((string) ($trial['reply'] ?? ''), 'حدس زده نمی‌شود'), 'trial_balance refuses guessing profit/cash flow');
+chat_ok(! preg_match('/سود[:\s]*[\d۰-۹]{4,}/u', (string) ($trial['reply'] ?? '')), 'trial_balance does not invent profit number');
 chat_ok(! str_contains((string) ($trial['reply'] ?? ''), 'ابزارهای خواندنی:'), 'trial_balance did not return catalog');
 
-$after = (int) $gateway->scoped($actor, static function (): array {
+$afterTrial = (int) $gateway->scoped($actor, static function (): array {
     return ['n' => (int) pdo()->query('SELECT COUNT(*) FROM ai_jobs')->fetchColumn()];
 })['n'];
-chat_ok($after === $before + 1, 'ai_jobs row inserted');
+chat_ok($afterTrial === $before + 1, 'ai_jobs row inserted for trial_balance');
+
+$sales = $chat->reply('فروش');
+chat_ok(($sales['llm_round'] ?? true) === false, 'sales llm_round false without live model');
+$salesReply = (string) ($sales['reply'] ?? '');
+chat_ok(str_contains($salesReply, 'محدوده سند'), 'sales names document scope');
+chat_ok(
+    str_contains($salesReply, 'تأییدشده نیست') || str_contains($salesReply, 'پیش‌نویس'),
+    'sales says draft is not approved'
+);
+
+$profit = $chat->reply('سود شرکت چقدر است؟');
+chat_ok(($profit['llm_round'] ?? true) === false, 'profit question llm_round false');
+$profitReply = (string) ($profit['reply'] ?? '');
+chat_ok(str_contains($profitReply, 'حدس نمی‌زند') || str_contains($profitReply, 'حدس'), 'profit question refuses guess');
+chat_ok(! preg_match('/سود[:\s]*[\d۰-۹]{4,}/u', $profitReply), 'profit question does not invent profit number');
+chat_ok(
+    ($profit['tool_result']['error'] ?? '') === 'financial_guess_refused'
+    || str_contains($profitReply, 'جریان نقد'),
+    'profit refusal names cash flow / guess ban'
+);
 
 $jobId = (int) $trial['job_id'];
 $job = $gateway->jobSnapshot($jobId, $actor);
@@ -113,6 +140,30 @@ chat_ok(str_contains($greeting, 'تأیید پیشنهاد اجرا نیست'), 
 
 $mcp = (string) config('aibridge.mcp_default', 'off');
 chat_ok($mcp === 'off', 'MCP default off');
+
+$fixtureSql = [
+    'C-100' => "SELECT COUNT(*) FROM acc_parties WHERE code='C-100'",
+    'S-200' => "SELECT COUNT(*) FROM acc_parties WHERE code='S-200'",
+    'SKU-1' => "SELECT COUNT(*) FROM acc_items WHERE code='SKU-1'",
+    'WH-1' => "SELECT COUNT(*) FROM acc_warehouses WHERE code='WH-1'",
+    'INV-1' => "SELECT COUNT(*) FROM acc_sales_docs WHERE document_no='INV-1'",
+    'BNK-1' => "SELECT COUNT(*) FROM acc_cash_accounts WHERE code='BNK-1'",
+    'CHK-100' => "SELECT COUNT(*) FROM acc_checks WHERE check_no='CHK-100'",
+    '1101' => "SELECT COUNT(*) FROM acc_accounts WHERE code='1101'",
+    '4101' => "SELECT COUNT(*) FROM acc_accounts WHERE code='4101'",
+];
+foreach ($fixtureSql as $code => $sql) {
+    $n = (int) ($gateway->scoped($actor, static function () use ($sql): array {
+        return ['n' => (int) pdo()->query($sql)->fetchColumn()];
+    })['n'] ?? 0);
+    chat_ok($n >= 1, $code.' seed fixture missing after chat contract');
+}
+
+$gateway->scoped($actor, static function () use ($before): array {
+    pdo()->exec('DELETE FROM ai_jobs WHERE id > '.(int) $before);
+
+    return ['ok' => true];
+});
 
 echo "SHELL CHAT CONTRACT TEST: PASS\n";
 echo "KEYWORD REGRESSION: ابزار trial_balance -> trial_balance PASS\n";
