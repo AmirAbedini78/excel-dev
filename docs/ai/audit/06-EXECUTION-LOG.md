@@ -405,5 +405,14 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. گفتگوها و کارهای R12LEAD پس از راستی‌آزمایی پاک شدند.
 - commit: `20569f6`. HEAD پس از commit قابلیت `20569f6` است.
 
+## R11/R12 — راستی‌آزمایی مستقل لید پس از HEAD همزمان
+
+- فرض نوبت: پذیرش همزمان R11/R12 روی origin بدون راستی‌آزمایی همین لید کافی نبود. HEAD `d57a708` با origin یکی بود. تغییر ناتمام آزمون توکن کارگر در درخت کاری ماند.
+- آزمون لید داخل `erpsmart_e_php` با درخت کاری شامل اصلاح آزمون: `php_shell_worker_token_test.php` دو بار پشت‌سرهم → `WORKER URL EMPTY: not configured / not ready` و `SHELL WORKER TOKEN TEST: PASS`. `php_shell_engine_mode_test.php` → `SHELL ENGINE MODE TEST: PASS`. `php_shell_sidecar_contract_test.php` → `SHELL SIDECAR CONTRACT TEST: PASS` و `CONVERSATION HISTORY: conversation_id=359 PASS` و `MENTION SEARCH: @C-100 PASS` و `PAGE CONTEXT: /sales-docs then /parties PASS`. `php_shell_chat_contract_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT CONTRACT TEST: PASS`. `php_aibridge_facade_test.php` → `AIBRIDGE FACADE TEST: PASS`. `php -l` روی آزمون‌ها و کنترلر/دروازه/SidecarPlane بدون خطا.
+- مرورگر لید R11 روی `http://127.0.0.1:8088/settings/ai`: `dir=rtl`، `lang=fa-IR`. وضعیت «تنظیم نشده؛ آماده نیست». نود و lease و توکن خالی صادق. ساخت `R11LEAD2 once` متن کامل `aiw_` را یک‌بار نشان داد. reload فقط پیشوند `aiw_2aca5680…` و تاریخ جلالی `۱۴۰۵/۱۰/۱۱ ۱۵:۳۷:۲۶` را نشان داد. لغو وضعیت را «غیرفعال» کرد. عرض ۳۹۰ `scrollWidth=390`.
+- مرورگر لید R12: `/sales-docs` شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی»، INV-1 تاریخ ۱۴۰۵/۱۰/۰۷، sidecar با «زمینه صفحه: /sales-docs». ارسال «وضعیت R12LEAD2» کار `#402` و `conversation_id=364` ساخت. رفتن SPA به `/parties` مقدار C-100/S-200 را نشان داد، تاریخچه ماند، زمینه `/parties` شد. `@C-100` پیشنهاد «طرف‌حساب C-100 · مشتری سپهر» و پاسخ «جستجوی قطعی @ برای «C-100»: 1 ردیف» با کار `#403`. `@` خالی و `@NO-SUCH-R12LEAD2` خالی صادق ماندند. reload تاریخچه را نگه داشت. عرض ۳۹۰ `scrollWidth=390`، برگه پایین `bottom:0` و `width:390.4px`. jobهای ۴۰۲ و ۴۰۳ به‌ترتیب `page=/sales-docs` و `/parties` با `accepted=true` بودند و آرگومان ابزار نداشتند.
+- وضعیت: R11 و R12 پس از شاهد مستقل همین لید پذیرفته ماندند. اصلاح پاکسازی آزمون توکن جدا commit می‌شود چون شکست آزمون قبلی ردیف موقت را روی پایگاه زنده می‌گذاشت و فهرست پس از ۴۰۳ به کاربر درخواست وابسته بود.
+- fixtureها ماندند. پیشنهاد ۱ `proposed` ماند. توکن و نود زنده پس از پاکسازی صفر شد. گفتگو ۳۶۴ و کارهای ۴۰۲/۴۰۳ پاک شدند.
+
 
 

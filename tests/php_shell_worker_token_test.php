@@ -15,8 +15,15 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Users\Models\User;
 
+/** @var callable|null */
+$tokenCleanup = null;
+
 function token_fail(string $msg): void
 {
+    global $tokenCleanup;
+    if (is_callable($tokenCleanup)) {
+        $tokenCleanup();
+    }
     fwrite(STDERR, "FAIL: $msg\n");
     exit(1);
 }
@@ -48,7 +55,10 @@ $api = function (User $user, string $method, string $uri, array $data = []) use 
         'CONTENT_TYPE' => 'application/json',
         'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
     ], $data ? json_encode($data) : null);
+    $request->setUserResolver(static fn () => $user);
+    $app->instance('request', $request);
     $response = $kernel->handle($request);
+    $kernel->terminate($request, $response);
 
     return [$response->getStatusCode(), json_decode((string) $response->getContent(), true) ?: [], (string) $response->getContent()];
 };
@@ -62,7 +72,13 @@ $proposalBefore = pdo()->query('SELECT id, status, row_version FROM ai_action_pr
 $tokenCountBefore = (int) pdo()->query('SELECT COUNT(*) FROM ai_worker_tokens')->fetchColumn();
 $nodeCountBefore = (int) pdo()->query('SELECT COUNT(*) FROM ai_worker_nodes')->fetchColumn();
 
-$cleanup = static function () use (&$createdUsers, &$createdTokenIds, &$createdNodeIds, &$createdJobIds, $tag): void {
+$tokenIdsBefore = array_map('intval', pdo()->query('SELECT id FROM ai_worker_tokens')->fetchAll(PDO::FETCH_COLUMN) ?: []);
+$nodeIdsBefore = array_map('intval', pdo()->query('SELECT id FROM ai_worker_nodes')->fetchAll(PDO::FETCH_COLUMN) ?: []);
+
+$cleanup = static function () use (&$createdUsers, &$createdTokenIds, &$createdNodeIds, &$createdJobIds, $tag, $tokenIdsBefore, $nodeIdsBefore): void {
+    if (pdo()->inTransaction()) {
+        pdo()->rollBack();
+    }
     foreach ($createdJobIds as $jobId) {
         pdo()->prepare('DELETE FROM ai_jobs WHERE id=?')->execute([(int) $jobId]);
     }
@@ -75,14 +91,28 @@ $cleanup = static function () use (&$createdUsers, &$createdTokenIds, &$createdN
         pdo()->prepare('DELETE FROM ai_worker_tokens WHERE id=?')->execute([(int) $tokenId]);
     }
     $createdTokenIds = [];
-    pdo()->prepare('DELETE FROM ai_worker_tokens WHERE label LIKE ?')->execute([$tag.'%']);
-    pdo()->prepare('DELETE FROM ai_worker_nodes WHERE node_uid LIKE ?')->execute([strtolower($tag).'%']);
     pdo()->prepare('DELETE FROM ai_jobs WHERE prompt LIKE ?')->execute([$tag.'%']);
+    pdo()->prepare('DELETE FROM ai_worker_nodes WHERE node_uid LIKE ? OR node_name LIKE ?')->execute([strtolower($tag).'%', $tag.'%']);
+    pdo()->prepare('DELETE FROM ai_worker_tokens WHERE label LIKE ?')->execute([$tag.'%']);
+    pdo()->exec("DELETE FROM ai_worker_nodes WHERE node_uid LIKE 'r11%' OR node_name LIKE 'R11TOK%' OR node_name LIKE 'R11LEAD%'");
+    pdo()->exec("DELETE FROM ai_worker_tokens WHERE label LIKE 'R11TOK%' OR label LIKE 'R11LEAD%'");
+    foreach (pdo()->query('SELECT id FROM ai_worker_tokens')->fetchAll(PDO::FETCH_COLUMN) ?: [] as $tokenId) {
+        if (! in_array((int) $tokenId, $tokenIdsBefore, true)) {
+            pdo()->prepare('DELETE FROM ai_worker_tokens WHERE id=?')->execute([(int) $tokenId]);
+        }
+    }
+    foreach (pdo()->query('SELECT id FROM ai_worker_nodes')->fetchAll(PDO::FETCH_COLUMN) ?: [] as $nodeId) {
+        if (! in_array((int) $nodeId, $nodeIdsBefore, true)) {
+            pdo()->prepare('DELETE FROM ai_worker_nodes WHERE id=?')->execute([(int) $nodeId]);
+        }
+    }
     foreach ($createdUsers as $uid) {
         User::query()->whereKey($uid)->delete();
     }
     $createdUsers = [];
+    User::query()->where('email', 'like', strtolower($tag).'%')->delete();
 };
+$tokenCleanup = $cleanup;
 register_shutdown_function(static function () use ($cleanup): void {
     $cleanup();
 });
@@ -163,7 +193,8 @@ try {
             break;
         }
     }
-    token_ok(is_array($listFound), 'subsequent list missing created token');
+    $listedIds = array_map(static fn ($item) => (int) ($item['id'] ?? 0), is_array($listBody['tokens'] ?? null) ? $listBody['tokens'] : []);
+    token_ok(is_array($listFound), 'subsequent list missing created token id '.(int) $stored['id'].' listed='.json_encode($listedIds).' workspace='.(int) ($listBody['workspace_id'] ?? 0));
     token_ok(($listFound['token_prefix'] ?? '') === $stored['token_prefix'], 'subsequent list prefix mismatch');
     token_ok(($listFound['label'] ?? '') === $tag.' Local AI Worker', 'subsequent list label mismatch');
     token_ok(! empty($listFound['active']), 'new token was not listed as active');
@@ -258,7 +289,9 @@ try {
 
 $cleanup();
 token_ok((int) pdo()->query('SELECT COUNT(*) FROM ai_worker_tokens WHERE label LIKE '.pdo()->quote($tag.'%'))->fetchColumn() === 0, 'temporary tokens were not deleted');
+token_ok((int) pdo()->query("SELECT COUNT(*) FROM ai_worker_tokens WHERE label LIKE 'R11TOK%' OR label LIKE 'R11LEAD%'")->fetchColumn() === 0, 'R11TOK/R11LEAD tokens remained');
 token_ok((int) pdo()->query('SELECT COUNT(*) FROM ai_worker_nodes WHERE node_uid LIKE '.pdo()->quote(strtolower($tag).'%'))->fetchColumn() === 0, 'temporary nodes were not deleted');
+token_ok((int) pdo()->query("SELECT COUNT(*) FROM ai_worker_nodes WHERE node_uid LIKE 'r11%' OR node_name LIKE 'R11TOK%' OR node_name LIKE 'R11LEAD%'")->fetchColumn() === 0, 'R11TOK/R11LEAD nodes remained');
 token_ok((int) pdo()->query('SELECT COUNT(*) FROM ai_jobs WHERE prompt LIKE '.pdo()->quote($tag.'%'))->fetchColumn() === 0, 'temporary jobs were not deleted');
 token_ok(User::query()->where('email', 'like', strtolower($tag).'%')->count() === 0, 'temporary users were not cleaned');
 token_ok((int) pdo()->query('SELECT COUNT(*) FROM ai_worker_tokens')->fetchColumn() === $tokenCountBefore, 'live token count changed');
