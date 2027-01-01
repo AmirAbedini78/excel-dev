@@ -375,4 +375,14 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1 با `document_date=2026-12-28`، BNK-1، CHK-100، 1101/4101 ماندند. کاربران R09CAT و R09LEAD صفر ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. شرکت ۱ صفر سند حسابداری ماند.
 - commit: `bd55d6a`. HEAD پس از commit قابلیت `bd55d6a` است.
 
+## R10 — سیاست درگاه مدل — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. دور مدل زنده ادعا نشد. کلید ابر فقط runtime ماند. MCP خاموش ماند.
+- نیازمندی‌ها: ED-AI-014 (بسته)
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_provider_strategy_test.php` → `MISSING KEY/WORKER: honest message, llm_round false` و `SHELL PROVIDER STRATEGY TEST: PASS`. `php_shell_engine_mode_test.php` → `SHELL ENGINE MODE TEST: PASS`. `php_host_api_engine_test.php` → `HOST API ENGINE TEST: PASS`. `php_shell_chat_contract_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT CONTRACT TEST: PASS` و `KEYWORD REGRESSION`. `python tests/test_provider_gateway.py` → ۸ آزمون OK. آزمون ذخیره چهار سیاست، پیش‌فرض `local_first`، رد مقدار نامعتبر، ۴۰۳ غیرمدیر، بستن ابر با `local_only`، و نبود کلید در JSON را پوشش داد.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/settings/ai` با `dir=rtl` و `lang=fa-IR` چهار سیاست و پیش‌فرض `local_first` را نشان داد. ذخیره `local_only` مقدار «سیاست ذخیره‌شده: local_only» و «سیاست فقط‌محلی مسیر ابر را بسته است» داد. DB و `AiHostApiEngine::configuredProviderStrategy()` همان `local_only` را خواندند و `chat(gemini)` با `provider_blocked_by_local_only_policy` بسته شد. ذخیره `cloud_only` پیام «سیاست ابری است اما کلید ابر در runtime تنظیم نشده؛ آماده نیست.» داد. Gemini و xAI فقط «تنظیم‌نشده» بودند و کلید در صفحه نبود. سیاست به `local_first` برگشت. عرض ۳۹۰ روی `/settings/ai` مقدار `scrollWidth=390` بود. `/assistant` پس از نگاشت شرکت «موسسه شهر کتاب مرکزی» مهارت و ابزار را نشان داد و `llm_round` را فقط پس از دور واقعی صادق دانست.
+- باقیمانده غیرمسدودکننده: تصویر کارگر زنده `erpsmart-gemini-worker-worker-1` بازسازی نشد؛ overlay کارگر با منبع و آزمون پایتون ثابت شد. ارائه‌دهنده نمایشی صفحه وقتی کلید نیست هنوز از ترجیح workspace می‌آید. ذخیره گاهی چند ثانیه طول کشید.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` ماند. `ai_engine_mode` روی `auto` ماند. سیاست زنده پس از راستی‌آزمایی `local_first` شد.
+- commit: `80bbb29`. HEAD پس از commit قابلیت `80bbb29` است.
+
 
