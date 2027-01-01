@@ -1031,4 +1031,23 @@ abstract class SorReadResource extends Resource implements Exportable
                     ->appends($attribute);
             });
     }
+
+    /**
+     * Domain-computed dates are not physical SoR columns.
+     * Canonical value stays Gregorian Y-m-d; Date field display uses Jalali.
+     */
+    protected function computedDate(string $attribute, string $label): Date
+    {
+        if (! preg_match('/^[a-z_]+$/', $attribute)) {
+            throw new \InvalidArgumentException('computed_attribute_invalid');
+        }
+
+        return Date::make($attribute, $label)
+            ->searchable(false)
+            ->tapIndexColumn(function (Column $column) use ($attribute) {
+                $column->queryAs(DB::raw('NULL as `'.$attribute.'`'))
+                    ->sortable(false)
+                    ->appends($attribute);
+            });
+    }
 }

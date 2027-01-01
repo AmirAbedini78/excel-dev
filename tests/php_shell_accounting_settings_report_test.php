@@ -16,6 +16,9 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Session;
+use Modules\AiBridge\Support\ShellCompanyScope;
+use Modules\Core\Support\JalaliDates;
 use Modules\Users\Models\User;
 
 function p10_fail(string $msg): void
@@ -401,6 +404,158 @@ try {
     ]);
     p10_ok($status === 403 && ($denyReport['error'] ?? '') === 'erpsmart_permission_denied', 'missing report permission error '.($denyReport['error'] ?? (string) $status));
 
+    app()->setLocale('fa_IR');
+    JalaliDates::boot();
+    $tehranToday = Jalali::todayGregorian();
+    p10_ok(preg_match('/^\d{4}-\d{2}-\d{2}$/', $tehranToday) === 1, 'Tehran as-of date is not canonical Y-m-d');
+    $jalaliAsOf = (string) JalaliDates::display($tehranToday);
+    p10_ok($jalaliAsOf !== '' && $jalaliAsOf !== $tehranToday, 'Jalali display helper did not convert the as-of date');
+    p10_ok(preg_match('/[۰-۹]/u', $jalaliAsOf) === 1, 'Jalali as-of display is missing Persian digits');
+
+    $bindScope();
+    $trialPayload = $gateway->read('trial_balance', [], [
+        'erpsmart_user_id' => (int) $admin->id,
+        'workspace_id' => $wid,
+        'company_id' => $cid,
+        'excel_user_id' => $uid,
+        'permissions' => $permissions,
+    ]);
+    $trialRows = (array) ($trialPayload['result'] ?? []);
+    p10_ok($trialRows !== [], 'trial_balance payload was empty for mapped company');
+    $trialCodes = [];
+    foreach ($trialRows as $trialRow) {
+        p10_ok(is_array($trialRow), 'trial_balance row is not an array');
+        p10_ok(($trialRow['as_of_date'] ?? '') === $tehranToday, 'trial_balance row as_of_date is not Tehran today');
+        p10_ok(preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($trialRow['as_of_date'] ?? '')) === 1, 'trial_balance as_of_date is not canonical');
+        $trialCodes[] = (string) ($trialRow['code'] ?? '');
+    }
+    p10_ok(in_array('1101', $trialCodes, true) && in_array('4101', $trialCodes, true), 'trial_balance payload omitted 1101 or 4101');
+
+    [$status, $noCompanyTrial] = $api($admin, 'GET', '/aibridge/operations/trial-balance');
+    p10_ok($status === 422 && ($noCompanyTrial['error'] ?? '') === 'scope_required', 'trial balance without company stayed open: '.$status);
+
+    $app['auth']->forgetGuards();
+    $app['auth']->guard('web')->setUser($admin);
+    $app['auth']->guard('sanctum')->setUser($admin);
+    Session::put(ShellCompanyScope::SESSION_WORKSPACE, $wid);
+    Session::put(ShellCompanyScope::SESSION_COMPANY, $cid);
+    request()->attributes->remove('shell.scope.memo');
+
+    [$status, $trialTable, $trialTableRaw] = $api($admin, 'GET', '/trial-balance-lines/table', [
+        'per_page' => 100,
+    ]);
+    p10_ok($status === 200, "trial-balance table returned $status");
+    $tableRows = [];
+    if (isset($trialTable['data']) && is_array($trialTable['data']) && array_is_list($trialTable['data'])) {
+        $tableRows = $trialTable['data'];
+    } elseif (isset($trialTable['data']['data']) && is_array($trialTable['data']['data'])) {
+        $tableRows = $trialTable['data']['data'];
+    }
+    p10_ok($tableRows !== [], 'trial-balance table had no rows: '.$trialTableRaw);
+    $tableCodes = [];
+    $tableIds = [];
+    foreach ($tableRows as $tableRow) {
+        p10_ok(is_array($tableRow), 'trial-balance table row is not an array');
+        $tableCodes[] = (string) ($tableRow['code'] ?? '');
+        $tableIds[] = (int) ($tableRow['id'] ?? 0);
+        $asOf = (string) ($tableRow['as_of_date'] ?? '');
+        p10_ok($asOf === $tehranToday, 'trial-balance table as_of_date is not Tehran today: '.$asOf);
+        p10_ok(preg_match('/^\d{4}-\d{2}-\d{2}$/', $asOf) === 1, 'trial-balance table stored a non-canonical date');
+    }
+    p10_ok(in_array('1101', $tableCodes, true) && in_array('4101', $tableCodes, true), 'trial-balance table omitted 1101 or 4101');
+    foreach ($tableIds as $tableId) {
+        if ($tableId < 1) {
+            continue;
+        }
+        $owned = (int) $db->query('SELECT COUNT(*) FROM acc_accounts WHERE id='.(int) $tableId.' AND workspace_id='.(int) $wid.' AND company_id='.(int) $cid)->fetchColumn();
+        p10_ok($owned === 1, 'trial-balance table leaked account '.$tableId.' outside the active company');
+    }
+
+    $resource = Modules\Core\Facades\Innoclapps::resourceByName('trial-balance-lines');
+    p10_ok($resource !== null, 'trial-balance-lines resource missing');
+    $fieldRequest = app(Modules\Core\Http\Requests\ResourceRequest::class);
+    $fieldNames = [];
+    $asOfField = null;
+    foreach ($resource->fields($fieldRequest) as $field) {
+        $fieldNames[] = (string) $field->attribute;
+        if ((string) $field->attribute === 'as_of_date') {
+            $asOfField = $field;
+        }
+    }
+    p10_ok(in_array('as_of_date', $fieldNames, true), 'trial-balance resource fields omitted as_of_date');
+    p10_ok($asOfField !== null, 'as_of_date field missing');
+    p10_ok((string) $asOfField->label === 'تا تاریخ', 'as_of_date label is not Persian as-of');
+
+    [$status, $line1101] = $api($admin, 'GET', '/trial-balance-lines/'.$acc1101);
+    p10_ok($status === 200, "trial-balance detail returned $status");
+    p10_ok((string) ($line1101['as_of_date'] ?? '') === $tehranToday, 'trial-balance detail as_of_date mismatch');
+    p10_ok((string) ($line1101['code'] ?? '') === '1101', 'trial-balance detail was not 1101');
+
+    [$status, $otherTrial] = $api($admin, 'GET', '/aibridge/operations/trial-balance', [
+        'workspace_id' => $wid,
+        'company_id' => $otherCompany,
+    ]);
+    p10_ok(in_array($status, [403, 422], true), "other company trial balance returned $status");
+    p10_ok(($otherTrial['ok'] ?? true) !== true, 'other company trial balance succeeded');
+
+    $otherMapped = User::query()->create([
+        'name' => $tag.' otherco',
+        'email' => strtolower($tag).'.otherco@example.test',
+        'password' => bcrypt('P10Test!234'),
+        'timezone' => 'Asia/Tehran',
+        'date_format' => 'Y-m-d',
+        'time_format' => 'H:i',
+        'locale' => 'fa_IR',
+        'super_admin' => true,
+        'access_api' => true,
+    ]);
+    $createdUsers[] = (int) $otherMapped->id;
+    $db->prepare('INSERT INTO shell_actor_bindings (erpsmart_user_id, excel_user_id, workspace_id, company_id, status, created_at, updated_at) VALUES (?,?,?,?,?,NOW(),NOW())')
+        ->execute([(int) $otherMapped->id, $uid, $wid, $otherCompany, 'active']);
+    $createdBindings[] = (int) $db->lastInsertId();
+    [$status, $otherTable, $otherTableRaw] = $api($otherMapped, 'GET', '/trial-balance-lines/table', [
+        'per_page' => 100,
+    ]);
+    p10_ok(in_array($status, [200, 403], true), "other company trial-balance table returned $status");
+    p10_ok(! str_contains($otherTableRaw, '"id":'.$acc1101) && ! str_contains($otherTableRaw, '"id": '.$acc1101), 'other company trial-balance table leaked company 1 account 1101');
+    p10_ok(! str_contains($otherTableRaw, '"id":'.$acc4101) && ! str_contains($otherTableRaw, '"id": '.$acc4101), 'other company trial-balance table leaked company 1 account 4101');
+
+    $twoScope = User::query()->create([
+        'name' => $tag.' noscope',
+        'email' => strtolower($tag).'.noscope@example.test',
+        'password' => bcrypt('P10Test!234'),
+        'timezone' => 'Asia/Tehran',
+        'date_format' => 'Y-m-d',
+        'time_format' => 'H:i',
+        'locale' => 'fa_IR',
+        'super_admin' => true,
+        'access_api' => true,
+    ]);
+    $createdUsers[] = (int) $twoScope->id;
+    $db->prepare('INSERT INTO shell_actor_bindings (erpsmart_user_id, excel_user_id, workspace_id, company_id, status, created_at, updated_at) VALUES (?,?,?,?,?,NOW(),NOW())')
+        ->execute([(int) $twoScope->id, $uid, $wid, $cid, 'active']);
+    $createdBindings[] = (int) $db->lastInsertId();
+    $db->prepare('INSERT INTO shell_actor_bindings (erpsmart_user_id, excel_user_id, workspace_id, company_id, status, created_at, updated_at) VALUES (?,?,?,?,?,NOW(),NOW())')
+        ->execute([(int) $twoScope->id, $uid, $wid, $otherCompany, 'active']);
+    $createdBindings[] = (int) $db->lastInsertId();
+    Session::flush();
+    request()->attributes->remove('shell.scope.memo');
+    [$status, $noCompanyCaps, $noCompanyCapsRaw] = $api($twoScope, 'GET', '/aibridge/sor/trial-balance-lines/capabilities');
+    p10_ok($status === 200, "trial-balance capabilities without company returned $status");
+    p10_ok(($noCompanyCaps['view'] ?? true) === false, 'trial-balance stayed open without company');
+    p10_ok(($noCompanyCaps['denial'] ?? '') === 'scope_required', 'trial-balance no-company denial '.($noCompanyCaps['denial'] ?? ''));
+    p10_ok(($noCompanyCaps['message'] ?? '') === 'برای دیدن رکوردها یک شرکت نگاشت‌شده انتخاب کنید.', 'trial-balance no-company message changed: '.($noCompanyCaps['message'] ?? $noCompanyCapsRaw));
+    [$status, $noCompanyTable, $noCompanyTableRaw] = $api($twoScope, 'GET', '/trial-balance-lines/table');
+    p10_ok(in_array($status, [200, 403], true), "trial-balance table without company returned $status");
+    p10_ok(! str_contains($noCompanyTableRaw, '1101') && ! str_contains($noCompanyTableRaw, '4101'), 'trial-balance table without company leaked fixture accounts');
+
+    [$status, $denyTrialCaps] = $api($denied, 'GET', '/aibridge/sor/trial-balance-lines/capabilities');
+    p10_ok(($denyTrialCaps['view'] ?? true) === false, 'denied user could view trial balance');
+    p10_ok(($denyTrialCaps['denial'] ?? '') === 'erpsmart_permission_denied', 'missing trial-balance permission error '.($denyTrialCaps['denial'] ?? (string) $status));
+    [$status, , $denyTrialRaw] = $api($denied, 'GET', '/trial-balance-lines/table');
+    p10_ok(in_array($status, [200, 403], true), "denied trial-balance table returned $status");
+    p10_ok(! str_contains($denyTrialRaw, '1101') && ! str_contains($denyTrialRaw, '4101'), 'denied trial-balance table leaked fixture accounts');
+
     $cleanup();
     $GLOBALS['p10_cleanup'] = null;
 
@@ -426,6 +581,7 @@ try {
     echo "P10 accounting settings and purchase-by-party PASS\n";
     echo "voucher_balance_control original=$originalBalance restored\n";
     echo "error rejects unbalanced save/post; none and warn allow as VoucherDomain does\n";
+    echo "R04 trial-balance as-of {$tehranToday} Jalali {$jalaliAsOf} PASS\n";
 } catch (Throwable $e) {
     p10_fail($e->getMessage());
 }

@@ -19,6 +19,7 @@ return [
         'active' => 'فعال',
         'allow_posting' => 'قابل ثبت',
         'amount' => 'مبلغ',
+        'as_of_date' => 'تا تاریخ',
         'asset_group' => 'گروه',
         'asset_id' => 'دارایی',
         'asset_no' => 'شماره',

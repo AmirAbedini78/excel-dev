@@ -16,6 +16,7 @@ const fields = [
   { key: 'account_type', label: 'نوع' },
   { key: 'debit', label: 'بدهکار' },
   { key: 'credit', label: 'بستانکار' },
-  { key: 'balance', label: 'مانده' }
+  { key: 'balance', label: 'مانده' },
+  { key: 'as_of_date', label: 'تا تاریخ' }
 ]
 </script>

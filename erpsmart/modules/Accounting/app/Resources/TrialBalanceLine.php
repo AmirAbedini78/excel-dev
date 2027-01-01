@@ -56,6 +56,7 @@ class TrialBalanceLine extends SorReadResource implements Tableable, WithResourc
             $this->computedNumeric('debit', __('accounting::accounting.fields.debit')),
             $this->computedNumeric('credit', __('accounting::accounting.fields.credit')),
             $this->computedNumeric('balance', __('accounting::accounting.fields.balance')),
+            $this->computedDate('as_of_date', __('accounting::accounting.fields.as_of_date')),
             CreatedAt::make()->hidden(),
             UpdatedAt::make()->hidden(),
         ];

@@ -300,5 +300,15 @@
 - آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_voucher_draft_edit_test.php` → `SHELL VOUCHER DRAFT EDIT TEST: PASS`؛ `php_shell_sales_purchase_draft_test.php` → `SHELL SALES PURCHASE DRAFT TEST: PASS`؛ `php_voucher_domain_extract_test.php` → `VOUCHER DOMAIN EXTRACT TEST: PASS`.
 - مرورگر لید روی `http://127.0.0.1:8088`: `/vouchers` حالت خالی «هنوز رکوردی برای این شرکت ثبت نشده است.» ایجاد پیش‌نویس R03LEAD با تاریخ ۱۴۰۵/۱۰/۱۱، 1101 بدهکار ۱۰۰۰ و 4101 بستانکار ۱۰۰۰ روی `/vouchers/431` وضعیت draft. ویرایش شرح به «R03LEAD edited» و مبلغ ۱۵۰۰ ذخیره شد؛ DB مقدار `2027-01-01` و `1500.00` ماند. تاریخ ۱۴۰۲/۱۲/۳۰ پیام «تاریخ معتبر نیست.» داد و ردیف عوض نشد. نامتراز ۱۵۰۰/۴۰ پیام «سند حسابداری بالانس نیست.» داد و مانده ۱۵۰۰ ماند. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. پیش‌نویس R03LEAD پس از راستی‌آزمایی حذف شد.
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند. شرکت موقت آزمون R03V نماند.
+- commit: `5eb9868`. HEAD و origin پس از push هر دو `5eb9868` بودند.
+
+## R04 — ستون تاریخ تراز آزمایشی — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. تاریخ نمایش جلالی است و مقدار canonical `Y-m-d` ماند.
+- نیازمندی‌ها: ED-ACC-005 (بسته)
+- آزمون لید: `php -l` روی منبع تراز بدون خطا. داخل `erpsmart_e_php`: `php_shell_accounting_settings_report_test.php` → `P10 accounting settings and purchase-by-party PASS` و `R04 trial-balance as-of 2027-01-01 Jalali ۱۴۰۵/۱۰/۱۱ PASS`. `voucher_balance_control` شرکت ۱ روی `error` ماند.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/trial-balance-lines` ستون «تا تاریخ» و ردیف‌های 1101 صندوق و 4101 فروش با ۱۴۰۵/۱۰/۱۱. `/purchase-by-party` پیام «برای این شرکت سند خریدی ثبت نشده است.» عرض ۳۹۰ روی تراز `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- باقیمانده غیرمسدودکننده: تاریخ تراز مهر as-of امروز تهران است و فیلتر دوره نیست. نوع حساب هنوز `asset`/`income` انگلیسی است.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 
 
