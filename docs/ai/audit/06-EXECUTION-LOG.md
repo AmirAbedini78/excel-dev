@@ -385,4 +385,14 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` ماند. `ai_engine_mode` روی `auto` ماند. سیاست زنده پس از راستی‌آزمایی `local_first` شد.
 - commit: `80bbb29`. HEAD پس از commit قابلیت `80bbb29` است.
 
+## R11 — توکن و lease کارگر — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. کارگر زنده ادعا نشد. توکن در git نرفت. MCP خاموش ماند.
+- نیازمندی‌ها: ED-AI-009 (بسته)
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_worker_token_test.php` → `WORKER URL EMPTY: not configured / not ready` و `SHELL WORKER TOKEN TEST: PASS`. آزمون ساخت توکن یک‌بار، hash، پیشوند، ۴۰۳ غیرمدیر، نشت نکردن heartbeat فضای دیگر، فهرست lease بدون `lease_hash`، و لغو را پوشش داد. پروب مستقل شرکت غلط ۴۰۳ `scope_unmapped` داد. readiness بدون workspace `worker_heartbeat_at=null` ماند.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/settings/ai` بخش «کارگرها» با `dir=rtl`، `lang=fa-IR` و عرض ۳۹۰ `scrollWidth=390`. وضعیت «تنظیم نشده؛ آماده نیست». نود و lease و توکن خالی صادق. ساخت توکن `R11LEAD once` متن کامل `aiw_` را یک‌بار نشان داد. reload فقط پیشوند `aiw_44b5afa4…` و تاریخ جلالی `۱۴۰۵/۱۰/۱۱ ۱۴:۳۸:۰۹` را نشان داد و متن کامل برنگشت. لغو وضعیت را «غیرفعال» کرد. توکن موقت پس از راستی‌آزمایی از DB پاک شد.
+- باقیمانده غیرمسدودکننده: کارگر زنده ادعا نشد چون URL خالی است. فهرست مدل صفحه تنظیمات هنوز کاتالوگ نمایشی است.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. شمار توکن و نود زنده صفر شد.
+- commit: `1bd1e9f`. HEAD پس از commit قابلیت `1bd1e9f` است.
+
 
