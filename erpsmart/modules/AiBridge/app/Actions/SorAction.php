@@ -8,6 +8,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\AiBridge\Fields\SorSelect;
 use Modules\AiBridge\Support\SorForms;
 use Modules\AiBridge\Support\SorModules;
+use Modules\AiBridge\Support\SorPostingProposeInput;
 use Modules\AiBridge\Support\SorWriter;
 use Modules\Core\Actions\Action;
 use Modules\Core\Actions\ActionFields;
@@ -109,9 +110,16 @@ class SorAction extends Action
             abort_if($effect !== null && ! SorWriter::can($effect), 403, 'دسترسی لازم برای این عملیات وجود ندارد.');
         }
         try {
-            $out = SorWriter::run(fn (int $wid, int $cid, int $uid) => \ShellFormDomain::action(
-                $this->action, $this->entity, $wid, $cid, $uid, (int) $model->getKey(), $input
-            ));
+            $out = SorWriter::run(function (int $wid, int $cid, int $uid) use ($model, $input) {
+                $recordId = (int) $model->getKey();
+                if ($this->action === 'posting.propose' && $this->entity !== '') {
+                    $input = SorPostingProposeInput::normalize($this->entity, $input, $wid, $cid, $recordId);
+                }
+
+                return \ShellFormDomain::action(
+                    $this->action, $this->entity, $wid, $cid, $uid, $recordId, $input
+                );
+            });
         } catch (ValidationException $e) {
             return static::error((string) collect($e->errors())->flatten()->first());
         }

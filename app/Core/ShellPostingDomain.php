@@ -505,8 +505,26 @@ final class ShellPostingDomain
         switch ($tool) {
             case 'shell_inventory_receipt':
                 $lines = [];
-                foreach (InventoryDomain::purchasePipeline($wid, $cid, ['purchase_doc_id' => $id, 'limit' => 300])['rows'] as $l) {
-                    $lines[] = ['purchase_line_id' => (int) $l['purchase_line_id'], 'accepted_qty' => number_format((float) $l['expected_inbound'], 4, '.', ''), 'rejected_qty' => '0'];
+                if (! empty($in['lines']) && is_array($in['lines'])) {
+                    foreach ($in['lines'] as $raw) {
+                        if (! is_array($raw)) {
+                            continue;
+                        }
+                        $lineId = (int) ($raw['purchase_line_id'] ?? 0);
+                        if ($lineId < 1) {
+                            throw new RuntimeException('ردیف خرید برای این سند معتبر نیست.');
+                        }
+                        $accepted = number_format(max(0, (float) ($raw['accepted_qty'] ?? 0)), 4, '.', '');
+                        $rejected = number_format(max(0, (float) ($raw['rejected_qty'] ?? 0)), 4, '.', '');
+                        if ((float) $accepted + (float) $rejected <= 0) {
+                            continue;
+                        }
+                        $lines[] = ['purchase_line_id' => $lineId, 'accepted_qty' => $accepted, 'rejected_qty' => $rejected];
+                    }
+                } else {
+                    foreach (InventoryDomain::purchasePipeline($wid, $cid, ['purchase_doc_id' => $id, 'limit' => 300])['rows'] as $l) {
+                        $lines[] = ['purchase_line_id' => (int) $l['purchase_line_id'], 'accepted_qty' => number_format((float) $l['expected_inbound'], 4, '.', ''), 'rejected_qty' => '0'];
+                    }
                 }
                 if (!$lines) {
                     throw new RuntimeException('ردیف دریافت‌نشده‌ای برای این سند خرید وجود ندارد.');
@@ -515,6 +533,36 @@ final class ShellPostingDomain
                 InventoryDomain::validateReceiptArgs($wid, $cid, ['purchase_doc_id' => $id] + $data);
 
                 return $data;
+            case 'shell_p2p_submit_bill':
+                $invoiceNo = $S::text($in['invoice_no'] ?? '', 120, true, 'شماره فاکتور تأمین‌کننده');
+                $invoiceDate = $S::date(($in['invoice_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ فاکتور');
+                $lines = [];
+                if (! empty($in['lines']) && is_array($in['lines'])) {
+                    foreach ($in['lines'] as $lineId => $spec) {
+                        if (! is_array($spec)) {
+                            continue;
+                        }
+                        $lid = is_int($lineId) ? $lineId : (int) $lineId;
+                        if ($lid < 1) {
+                            throw new RuntimeException('ردیف سفارش برای صورتحساب معتبر نیست.');
+                        }
+                        $lines[$lid] = [
+                            'quantity' => (string) $spec['quantity'],
+                            'unit_price' => (string) $spec['unit_price'],
+                        ];
+                    }
+                } else {
+                    foreach (PurchaseMatchingDomain::preview($wid, $cid, $id)['lines'] as $line) {
+                        if ((float) $line['invoiceable_qty'] > 0) {
+                            $lines[(int) $line['id']] = ['quantity' => (string) $line['invoiceable_qty'], 'unit_price' => (string) $line['unit_price']];
+                        }
+                    }
+                }
+                if (!$lines) {
+                    throw new RuntimeException('مقدار دریافت‌شده صورتحساب‌نشده‌ای برای این سفارش وجود ندارد.');
+                }
+
+                return ['invoice_no' => $invoiceNo, 'invoice_date' => $invoiceDate, 'lines' => $lines];
             case 'shell_reserve_sales_stock':
             case 'shell_deliver_sales_stock':
                 $wh = $warehouse();
@@ -538,20 +586,6 @@ final class ShellPostingDomain
                 }
 
                 return $data;
-            case 'shell_p2p_submit_bill':
-                $invoiceNo = $S::text($in['invoice_no'] ?? '', 120, true, 'شماره فاکتور تأمین‌کننده');
-                $invoiceDate = $S::date(($in['invoice_date'] ?? '') ?: date('Y-m-d'), true, 'تاریخ فاکتور');
-                $lines = [];
-                foreach (PurchaseMatchingDomain::preview($wid, $cid, $id)['lines'] as $line) {
-                    if ((float) $line['invoiceable_qty'] > 0) {
-                        $lines[(int) $line['id']] = ['quantity' => (string) $line['invoiceable_qty'], 'unit_price' => (string) $line['unit_price']];
-                    }
-                }
-                if (!$lines) {
-                    throw new RuntimeException('مقدار دریافت‌شده صورتحساب‌نشده‌ای برای این سفارش وجود ندارد.');
-                }
-
-                return ['invoice_no' => $invoiceNo, 'invoice_date' => $invoiceDate, 'lines' => $lines];
             case 'shell_p2p_reject_bill':
                 return ['reason' => $S::text($in['reason'] ?? '', 1000, true, 'دلیل رد')];
             case 'shell_p2p_amend_bill':

@@ -715,13 +715,24 @@ abstract class SorReadResource extends Resource implements Exportable
                 ]) : null;
             }
             if (! $record || in_array($type, ['purchase_order_goods', 'purchase_invoice_goods'], true)) {
-                $actions[] = $propose('shell_inventory_receipt', ['warehouse_id' => $warehouse, 'receipt_date' => ['date', 'تاریخ رسید', $today], 'notes' => ['text', 'شرح', []]], 'inventory.view');
+                $actions[] = $propose('shell_inventory_receipt', [
+                    'warehouse_id' => $warehouse,
+                    'receipt_date' => ['date', 'تاریخ رسید', $today],
+                    'purchase_line_id' => ['int', 'شناسه ردیف خرید', ['help' => 'اختیاری؛ برای سفارش تک‌ردیفی خالی بگذارید.']],
+                    'accepted_qty' => ['number', 'مقدار پذیرفته‌شده', ['help' => 'اختیاری؛ خالی یعنی کل مانده دریافت.']],
+                    'rejected_qty' => ['number', 'مقدار رد‌شده', ['help' => 'اختیاری؛ پیش‌فرض ۰.']],
+                    'lines' => ['textarea', 'ردیف‌های دریافت (JSON)', ['help' => 'اختیاری؛ جایگزین مقادیر بالا. نمونه: [{"purchase_line_id":1,"accepted_qty":"6.0000","rejected_qty":"0"}]']],
+                    'notes' => ['text', 'شرح', []],
+                ], 'inventory.view');
             }
             if (! $record || $type === 'purchase_order_goods') {
                 $actions[] = (! $record || $status === 'draft') ? $propose('shell_p2p_approve_order') : null;
                 $actions[] = (! $record || in_array($status, ['approved', 'final'], true)) ? $propose('shell_p2p_submit_bill', [
                     'invoice_no' => ['text', 'شماره فاکتور تأمین‌کننده', ['required' => true, 'max' => 120]],
                     'invoice_date' => ['date', 'تاریخ فاکتور', $today],
+                    'purchase_line_id' => ['int', 'شناسه ردیف خرید', ['help' => 'اختیاری؛ برای سفارش تک‌ردیفی خالی بگذارید.']],
+                    'bill_line_quantity' => ['number', 'مقدار صورتحساب این ردیف', ['help' => 'اختیاری؛ خالی یعنی کل مقدار صورتحساب‌نشده.']],
+                    'lines' => ['textarea', 'ردیف‌های صورتحساب (JSON)', ['help' => 'اختیاری؛ نمونه: {"12":{"quantity":"4.0000","unit_price":"1000.00"}}']],
                 ]) : null;
             }
         } elseif ($table === 'erp_p2p_vendor_bills') {

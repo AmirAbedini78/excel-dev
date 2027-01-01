@@ -243,4 +243,15 @@
 - باقیمانده: فعال‌سازی SaaS و کنسول platform پوسته انجام نشد. `GET /api/tenants` در این محیط ۲۰۰ با فهرست خالی داد؛ درگاه UI مستأجر همچنان ۴۰۳ است.
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. P23 هنوز پذیرفته نشده است.
 
+## P23 — RC1 روی مسیر پوسته — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. P23 به پاسخ مالک وابسته نبود. MF-1 و SYS-1 و OPS-1 و استقرار تولید ادعا نشد.
+- نیازمندی‌ها: ED-RC1-001 (ناقص ماند؛ TR-1/TR-2 مسیر پوسته آمد)
+- نوبت اول لید به‌خاطر PASS روی `exceldev_sor`، شکست prepare با `accounting.settings.manage`، و نبود فیلد مقدار جزئی در فرم پوسته رد شد. پس از prepare با نشست maker روی `exceldev_p23_rc1` و فیلدهای `accepted_qty` / `bill_line_quantity` دوباره آزموده شد.
+- آزمون لید: `php -l` روی PHPهای تغییریافته بدون خطا. کلون یک‌بارمصرف `tables=187` سپس prepare → `database=exceldev_p23_rc1`. `php_shell_rc1_tr_path_test.php` → `PASS: TR-1 shell path outstanding_after_ap=6000.00 outstanding_final=0.00 stock_movements=1 receipt_gl_vouchers=0`؛ `PASS: TR-2 shell path invoice_net=1000.00 outstanding_final=0.00`؛ `PASS: approval_without_execute proven on TR-1 GR`؛ `PASS: php_shell_rc1_tr_path_test.php database=exceldev_p23_rc1`. آزمون `exceldev_sor` را رد می‌کند.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/purchase-docs` خالی فارسی. سفارش موقت P23LEAD-PO با S-200، WH-1، SKU-1 مقدار ۱۰ و فی ۱۰۰۰ ذخیره `۱۰۰۰۰.۰۰ ریال` و تاریخ `۱۴۰۵/۱۰/۱۱` داد. فرم رسید فیلدهای مقدار پذیرفته/رد و JSON داشت. پیشنهاد مقدار ۶ پس از تأیید وضعیت `approved` ماند و رسید/حرکت صفر ماند. اجرا رسید `RCV-…` با پذیرفته `6.0000` و تاریخ `۱۴۰۵/۱۰/۱۱` ساخت. پس از رسید، فرم صورتحساب فیلد «مقدار صورتحساب این ردیف» را نشان داد. فهرست‌های صورتحساب، رسید، پرداخت، حواله و دریافت خالی فارسی بودند. `/sales-docs` مقدار INV-1 را با `۱۴۰۵/۱۰/۰۷` نشان داد. `/ai-proposals` متن «تأیید اجرا نیست» داشت. عرض ۳۹۰ روی این صفحه‌ها `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. زمان پیشنهاد هنوز میلادی است.
+- fixture موقت P23LEAD پس از راستی‌آزمایی پاک شد. شرکت ۱ دوباره صفر سند خرید، صفر رسید و صفر حرکت داشت. C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin شرکت ۱ ماندند. پروفایل نمایش IRR ماند.
+- رگرسیون ثبت: `php_shell_posting_proposal_test.php` یک‌بار با `FAIL` سیاست Fail-Closed فاکتور کالایی شکست. علت کد P23 نبود؛ ماژول `p2p` زنده `enabled=1` مانده بود در حالی که پیش‌فرض `ModuleRegistry` برای `p2p` برابر `false` است. پس از بازگرداندن `enabled=0`، همان آزمون → `SHELL POSTING PROPOSAL TEST: PASS`. شرکت ۱ صفر سند خرید، صفر رسید و صفر حرکت ماند.
+- باقیمانده: MF-1، SYS-1، OPS-1، استقرار تولید.
+
 

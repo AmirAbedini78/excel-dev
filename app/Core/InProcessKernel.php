@@ -32,11 +32,19 @@ final class InProcessKernel
         }
         global $CONFIG;
         // A BOM in the local config file would otherwise be sent before the shell's HTTP headers.
+        $configFile = getenv('EXCELDEV_CONFIG_PATH') ?: APP_ROOT.'/app/config.php';
+        if (! is_file($configFile)) {
+            throw new RuntimeException('root_config_missing');
+        }
         ob_start();
         try {
-            $CONFIG = require APP_ROOT.'/app/config.php';
+            $CONFIG = require $configFile;
         } finally {
             ob_end_clean();
+        }
+        $dbOverride = getenv('EXCELDEV_DB_DATABASE');
+        if (is_string($dbOverride) && $dbOverride !== '') {
+            $CONFIG['db']['database'] = $dbOverride;
         }
         date_default_timezone_set($CONFIG['timezone'] ?? 'Asia/Tehran');
 
