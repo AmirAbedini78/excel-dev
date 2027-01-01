@@ -312,4 +312,15 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند.
 - commit: `61f5a14`. HEAD و origin پس از push هر دو `61f5a14` بودند.
 
+## R05 — صفحه access اعضای workspace ریشه — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده؛ پیش‌فرض Q8 اعمال شد. نگاشت صریح ماند. SSO و ادغام جداول کاربر شروع نشد. ساخت workspace از پوسته انجام نشد.
+- نیازمندی‌ها: ED-TEN-003 (بسته)، ED-TEN-004 (پیاده نشده ماند)
+- کار ناتمام قبلی متعلق به R05 بود و دور ریخته نشد. نوبت اول لید به‌خاطر نمایش تاریخ عضویت با رقم لاتین `1405/10/07` رد شد. پس از `faDigits` روی همان مقدار جلالی دوباره آزموده شد. ذخیره `joined_at` میلادی ماند.
+- آزمون لید: `php -l` روی `ShellWorkspaceAccess.php`، کنترلر، دروازه و آزمون بدون خطا. داخل `erpsmart_e_php`: `php_shell_workspace_access_test.php` → `SHELL WORKSPACE ACCESS TEST: PASS`. غیرمدیر ۴۰۳؛ تغییر نقش فقط `workspace_members`؛ حذف خود `access_self_remove_forbidden`؛ دعوت workspace اصلی `access_main_invite_locked`؛ بی‌نگاشت `scope_unmapped` و بدون C-100؛ `shell_actor_bindings` و کاربران ErpSmart پس از نوشتن عوض نشدند. فضای کاری یک‌بارمصرف پاک شد.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/settings/workspace-access` عنوان «دسترسی اعضای محیط کاری»، عضو Admin مالک محیط، وضعیت فعال، عضویت ۱۴۰۵/۱۰/۰۷، پیام قفل محیط کاری اصلی، فرم دعوت پنهان، دکمه «حذف عضویت» غیرفعال. POST حذف عضو ۱ مقدار ۴۲۲ و `access_main_remove_locked` داد و عضویت فعال ماند. POST دعوت روی workspace اصلی ۴۲۲ و `access_main_invite_locked` داد و `r05lead@example.test` ساخته نشد. `/settings/shell-mapping` ردیف Admin به موسسه شهر کتاب مرکزی فعال ماند. `/parties` مقدار C-100 و S-200 را نشان داد. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- باقیمانده غیرمسدودکننده: روی workspace اصلی زنده فقط یک عضو هست؛ حذف خود در آزمون روی فضای کاری یک‌بارمصرف ثابت شد. ساخت workspace همچنان ED-TEN-004 است.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند.
+- commit: `4603c52`. HEAD و origin پس از push هر دو `4603c52` بودند.
+
 
