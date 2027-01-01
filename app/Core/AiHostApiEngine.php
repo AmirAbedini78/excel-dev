@@ -13,10 +13,22 @@ final class AiHostApiEngine
     /** @var ?callable(array):array */
     private static $httpTransport = null;
 
+    /** @var ?string */
+    private static $strategyOverride = null;
+
+    public const PROVIDER_STRATEGIES = ['local_only', 'local_first', 'cloud_first', 'cloud_only'];
+
+    public const DEFAULT_PROVIDER_STRATEGY = 'local_first';
+
     public static function setTestHooks(?callable $envGet = null, ?callable $httpTransport = null): void
     {
         self::$envGet = $envGet;
         self::$httpTransport = $httpTransport;
+    }
+
+    public static function setStrategyTestHook(?string $strategy): void
+    {
+        self::$strategyOverride = $strategy;
     }
 
     public static function env(string $key, string $default = ''): string
@@ -80,13 +92,117 @@ final class AiHostApiEngine
         };
     }
 
+    public static function normalizeProviderStrategy(string $strategy): string
+    {
+        $strategy = strtolower(trim($strategy));
+        $strategy = str_replace('-', '_', $strategy);
+        if (!in_array($strategy, self::PROVIDER_STRATEGIES, true)) {
+            throw new InvalidArgumentException('ai_provider_strategy_invalid');
+        }
+        return $strategy;
+    }
+
+    public static function isValidProviderStrategy(string $strategy): bool
+    {
+        try {
+            self::normalizeProviderStrategy($strategy);
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    public static function configuredProviderStrategy(): string
+    {
+        if (self::$strategyOverride !== null) {
+            $override = trim((string)self::$strategyOverride);
+            if ($override !== '' && self::isValidProviderStrategy($override)) {
+                return self::normalizeProviderStrategy($override);
+            }
+            return self::DEFAULT_PROVIDER_STRATEGY;
+        }
+        if (function_exists('setting')) {
+            $fromSetting = setting('ai_provider_strategy', '');
+            if (is_string($fromSetting) && trim($fromSetting) !== '' && self::isValidProviderStrategy($fromSetting)) {
+                return self::normalizeProviderStrategy($fromSetting);
+            }
+        }
+        $cfg = function_exists('app_config') ? (app_config()['ai_provider_strategy'] ?? null) : null;
+        if (is_string($cfg) && trim($cfg) !== '' && self::isValidProviderStrategy($cfg)) {
+            return self::normalizeProviderStrategy($cfg);
+        }
+        return self::DEFAULT_PROVIDER_STRATEGY;
+    }
+
+    public static function storeProviderStrategy(string $strategy): string
+    {
+        $normalized = self::normalizeProviderStrategy($strategy);
+        if (!function_exists('setting_set')) {
+            throw new RuntimeException('root_setting_unavailable');
+        }
+        setting_set('ai_provider_strategy', $normalized, 0);
+        return $normalized;
+    }
+
+    public static function cloudClosedByPolicy(): bool
+    {
+        return self::configuredProviderStrategy() === 'local_only';
+    }
+
+    /** Ollama/local inference is never available inside the cPanel PHP host (ED-AI-008). */
+    public static function hostLocalInferenceAvailable(): bool
+    {
+        return false;
+    }
+
+    public static function localStatusMessage(): string
+    {
+        return 'مدل محلی (Ollama) روی میزبان PHP اجرا نمی‌شود.';
+    }
+
+    public static function runtimeCloudKeyPresent(): bool
+    {
+        return trim(self::apiKeyForProvider('gemini')) !== '' || trim(self::apiKeyForProvider('grok')) !== '';
+    }
+
+    public static function cloudPathReady(): bool
+    {
+        if (self::cloudClosedByPolicy()) {
+            return false;
+        }
+        return self::runtimeCloudKeyPresent();
+    }
+
+    public static function cloudStatusMessage(): string
+    {
+        $strategy = self::configuredProviderStrategy();
+        $local = self::localStatusMessage();
+        if ($strategy === 'local_only') {
+            return 'سیاست فقط‌محلی مسیر ابر را بسته است. '.$local.' دور مدل زنده اجرا نمی‌شود.';
+        }
+        if (in_array($strategy, ['cloud_first', 'cloud_only'], true) && !self::runtimeCloudKeyPresent()) {
+            return 'سیاست ابری است اما کلید ابر در runtime تنظیم نشده؛ آماده نیست. '.$local;
+        }
+        if (!self::runtimeCloudKeyPresent()) {
+            return 'کلید ابر در runtime تنظیم نشده است؛ مسیر ابر آماده نیست. '.$local;
+        }
+        return 'کلید ابر در runtime دیده شد؛ آمادگی مدل فقط پس از دور واقعی اعلام می‌شود. '.$local;
+    }
+
     public static function hasHostApiCredentials(): bool
     {
+        if (self::cloudClosedByPolicy()) {
+            return false;
+        }
         return self::providerReady('gemini') || self::providerReady('grok');
     }
 
     public static function providerReady(string $provider): bool
     {
+        $provider = $provider === 'xai' ? 'grok' : $provider;
+        if (self::cloudClosedByPolicy() && in_array($provider, ['gemini', 'grok', 'cursor', 'cloud'], true)) {
+            return false;
+        }
         $key = self::apiKeyForProvider($provider);
         return $key !== '';
     }
@@ -117,6 +233,10 @@ final class AiHostApiEngine
     {
         $override = self::workspaceModeOverride($workspaceId);
         $raw = $override ?? self::configuredModeRaw();
+        // local_only closes cloud Host API even when engine mode is host_api.
+        if (self::cloudClosedByPolicy()) {
+            return 'remote_worker';
+        }
         if ($raw !== 'auto') {
             return $raw;
         }
@@ -128,6 +248,9 @@ final class AiHostApiEngine
 
     public static function isHostApiActive(?int $workspaceId = null): bool
     {
+        if (self::cloudClosedByPolicy()) {
+            return false;
+        }
         return self::resolveMode($workspaceId) === 'host_api';
     }
 
@@ -139,6 +262,15 @@ final class AiHostApiEngine
 
     public static function assertProviderAllowed(string $provider): void
     {
+        $provider = $provider === 'xai' ? 'grok' : $provider;
+        if (self::cloudClosedByPolicy()) {
+            if (in_array($provider, ['gemini', 'grok', 'cursor', 'cloud'], true)) {
+                throw new RuntimeException('provider_blocked_by_local_only_policy');
+            }
+            if ($provider === 'ollama') {
+                return;
+            }
+        }
         if ($provider === 'ollama') {
             throw new RuntimeException('ai_engine_host_api_blocks_ollama');
         }
@@ -193,6 +325,9 @@ final class AiHostApiEngine
             return ['status' => 'unavailable', 'transport_error' => 'curl_missing'];
         }
         $provider = $provider === 'xai' ? 'grok' : $provider;
+        if (self::cloudClosedByPolicy() && in_array($provider, ['gemini', 'grok', 'cursor', 'cloud'], true)) {
+            return ['status' => 'blocked', 'transport_error' => 'provider_blocked_by_local_only_policy'];
+        }
         if ($provider === 'ollama') {
             return ['status' => 'rejected', 'transport_error' => 'local_llm_forbidden_on_host'];
         }
@@ -343,7 +478,7 @@ final class AiHostApiEngine
      */
     public static function drainQueuedJobs(int $limit = 2, ?int $workspaceId = null): int
     {
-        if (!class_exists('AiRepository') || self::resolveMode($workspaceId) !== 'host_api') {
+        if (!class_exists('AiRepository') || self::cloudClosedByPolicy() || self::resolveMode($workspaceId) !== 'host_api') {
             return 0;
         }
         $limit = max(1, min(10, $limit));

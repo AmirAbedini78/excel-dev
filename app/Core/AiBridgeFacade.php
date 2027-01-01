@@ -237,6 +237,9 @@ final class AiBridgeFacade
         if ($message === '') {
             return ['ok' => false, 'error' => 'message_required', 'mutation' => false];
         }
+        if (class_exists('AiHostApiEngine') && AiHostApiEngine::cloudClosedByPolicy()) {
+            return ['ok' => false, 'error' => 'provider_blocked_by_local_only_policy', 'mutation' => false];
+        }
         if (!class_exists('AiHostApiEngine') || !AiHostApiEngine::hasHostApiCredentials()) {
             return ['ok' => false, 'error' => 'host_api_unconfigured', 'mutation' => false];
         }

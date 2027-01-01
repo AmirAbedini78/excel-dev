@@ -80,6 +80,26 @@ $cap = AiHostApiEngine::requiredCapabilityForSelection(['provider' => 'gemini', 
 AiHostApiEngine::setTestHooks(static fn(string $key, string $default = '') => $key === 'GEMINI_API_KEY' ? 'k' : '', null);
 host_assert($cap === AiHostApiEngine::CAPABILITY || AiHostApiEngine::resolveMode(null) !== 'host_api', 'capability host when host_api');
 
+host_assert(AiHostApiEngine::configuredProviderStrategy() === 'local_first', 'default provider strategy is local_first');
+AiHostApiEngine::setStrategyTestHook('local_only');
+AiHostApiEngine::setTestHooks(
+    static fn(string $key, string $default = '') => $key === 'GEMINI_API_KEY' ? 'k' : '',
+    static fn(array $req): array => ['http_code' => 200, 'body' => '{"candidates":[{"content":{"parts":[{"text":"blocked"}]}}]}']
+);
+host_assert(AiHostApiEngine::cloudClosedByPolicy(), 'local_only closes cloud');
+host_assert(!AiHostApiEngine::providerReady('gemini'), 'local_only gemini not ready');
+$blocked = AiHostApiEngine::chat('gemini', 'gemini-3.5-flash-lite', 's', 'u');
+host_assert(($blocked['status'] ?? '') === 'blocked', 'local_only chat blocked');
+host_assert(($blocked['transport_error'] ?? '') === 'provider_blocked_by_local_only_policy', 'local_only chat reason');
+try {
+    AiHostApiEngine::assertProviderAllowed('gemini');
+    host_assert(false, 'local_only should block gemini');
+} catch (RuntimeException $e) {
+    host_assert($e->getMessage() === 'provider_blocked_by_local_only_policy', 'local_only assert');
+}
+AiHostApiEngine::assertProviderAllowed('ollama');
+AiHostApiEngine::setStrategyTestHook(null);
 AiHostApiEngine::setTestHooks(null, null);
+host_assert(AiHostApiEngine::configuredProviderStrategy() === 'local_first', 'strategy hook reset to default');
 
 echo "HOST API ENGINE TEST: PASS\n";

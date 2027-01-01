@@ -23,6 +23,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 from local_inference import LocalInference, InferenceError
+from provider_gateway import apply_control_plane_strategy, strategy_from_control_plane
 
 ROOT = Path(__file__).resolve().parent
 
@@ -184,8 +185,14 @@ class Worker:
         self.current_progress: dict[str, Any] = {}
         self.current_trace: list[dict[str, Any]] = []
 
+    def apply_control_plane_policy(self, payload: dict[str, Any] | None) -> None:
+        strategy = strategy_from_control_plane(payload)
+        if strategy:
+            apply_control_plane_strategy(self, strategy)
+
     def register(self) -> None:
         out = self.api.post("register", self.base_payload, 30)
+        self.apply_control_plane_policy(out)
         print(f"[registered] {self.node_name} uid={self.uid} caps={out['node'].get('capabilities')} models={self.models}")
 
     def heartbeat_loop(self, job: dict[str, Any]) -> None:
@@ -209,7 +216,7 @@ class Worker:
                         **progress,
                         "trace": list(self.current_trace[-30:]),
                     }
-                self.api.post("heartbeat", payload, 30)
+                self.apply_control_plane_policy(self.api.post("heartbeat", payload, 30))
             except Exception as e:
                 print(f"[heartbeat warning] {e}", file=sys.stderr, flush=True)
 
@@ -230,7 +237,12 @@ class Worker:
     def lease(self) -> dict[str, Any] | None:
         payload = dict(self.base_payload)
         payload.update({"lease_seconds": int(self.cfg.get("lease_seconds", 900)), "idle_seconds": int(self.cfg.get("poll_seconds", 8))})
-        return self.api.post("lease", payload, 45).get("job")
+        out = self.api.post("lease", payload, 45)
+        self.apply_control_plane_policy(out)
+        job = out.get("job")
+        if isinstance(job, dict):
+            self.apply_control_plane_policy(job)
+        return job
 
     def model_for(self, role: str) -> str:
         defaults = {
@@ -949,7 +961,10 @@ class Worker:
         while True:
             try:
                 leased = self.api.post("lease", {**self.base_payload, "lease_seconds": int(self.cfg.get("lease_seconds", 900)), "idle_seconds": idle}, 45)
+                self.apply_control_plane_policy(leased)
                 job = leased.get("job")
+                if isinstance(job, dict):
+                    self.apply_control_plane_policy(job)
                 if job:
                     self.run_job(job, leased.get("tools") or [])
                     if once: return

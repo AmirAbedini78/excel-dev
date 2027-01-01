@@ -34,6 +34,7 @@ final class AiRepository
         if($pageContext)$context['page_context']=$pageContext;
         $selection=self::queueEngineSelection($engine,$model);$context['engine_selection']=$selection;
         $context['execution_plane']=class_exists('AiHostApiEngine')?AiHostApiEngine::resolveMode($wid):'remote_worker';
+        $context['provider_strategy']=class_exists('AiHostApiEngine')?AiHostApiEngine::configuredProviderStrategy():'local_first';
         $capability=class_exists('AiHostApiEngine')?AiHostApiEngine::requiredCapabilityForSelection($selection,$wid):self::requiredCapabilityForProvider((string)($selection['provider']??''));
         $st=pdo()->prepare("INSERT INTO ai_jobs (workspace_id,company_id,conversation_id,requested_by,job_type,prompt,status,priority,required_capability,context_json,created_at,updated_at)
             VALUES (?,?,?,?, 'agent_chat',?,'queued',100,?,?,NOW(),NOW())");
@@ -71,6 +72,7 @@ final class AiRepository
         if($history)$context['conversation_history']=$history;
         $selection=self::queueEngineSelection($engine,$model);$context['engine_selection']=$selection;
         $context['execution_plane']=class_exists('AiHostApiEngine')?AiHostApiEngine::resolveMode($wid):'remote_worker';
+        $context['provider_strategy']=class_exists('AiHostApiEngine')?AiHostApiEngine::configuredProviderStrategy():'local_first';
         $capability=class_exists('AiHostApiEngine')?AiHostApiEngine::requiredCapabilityForSelection($selection,$wid):self::requiredCapabilityForProvider((string)($selection['provider']??''));
 
         $legacy=AiContextEnvelope::legacyPageContext($envelope);if($legacy)$context['page_context']=$legacy;
@@ -289,14 +291,28 @@ final class AiRepository
     private static function queueEngineSelection(?string $engine,?string $model): array
     {
         $wid=Tenant::id();
+        $localOnly=class_exists('AiHostApiEngine')&&AiHostApiEngine::cloudClosedByPolicy();
         $hostActive=class_exists('AiHostApiEngine')&&AiHostApiEngine::resolveMode($wid)==='host_api';
         try{
             $selection=AiEnginePreferences::choice($engine,$model);
         }catch(RuntimeException $e){
-            if(!$hostActive||$e->getMessage()!=='ai_engine_host_api_blocks_ollama')throw $e;
-            $selection=AiHostApiEngine::fallbackWhenOllamaBlocked();
+            if($localOnly&&$e->getMessage()==='provider_blocked_by_local_only_policy'){
+                $ollama=AiEnginePreferences::allModelsCatalog()['ollama']??['qwen3.5:0.8b'];
+                $selection=['provider'=>'ollama','model'=>(string)($ollama[0]??'qwen3.5:0.8b')];
+            }elseif(!$hostActive||$e->getMessage()!=='ai_engine_host_api_blocks_ollama'){
+                throw $e;
+            }else{
+                $selection=AiHostApiEngine::fallbackWhenOllamaBlocked();
+            }
         }
         $provider=(string)($selection['provider']??'');
+        if($localOnly){
+            if($provider!=='ollama'){
+                $ollama=AiEnginePreferences::allModelsCatalog()['ollama']??['qwen3.5:0.8b'];
+                $selection=['provider'=>'ollama','model'=>(string)($ollama[0]??'qwen3.5:0.8b')];
+            }
+            return $selection;
+        }
         if($hostActive&&$provider==='ollama')$selection=AiHostApiEngine::fallbackWhenOllamaBlocked();
         if($hostActive)return $selection;
         if($provider!=='ollama'||self::workspaceHasOnlineCapability('llm'))return$selection;
@@ -326,7 +342,7 @@ final class AiRepository
     /** Host cPanel plane: complete simple agent_chat jobs without a Python worker. */
     public static function processHostApiQueuedJobs(int $limit=2,?int $workspaceId=null): int
     {
-        if(!class_exists('AiHostApiEngine'))return 0;
+        if(!class_exists('AiHostApiEngine')||AiHostApiEngine::cloudClosedByPolicy())return 0;
         $limit=max(1,min(10,$limit));$done=0;
         $pdo=pdo();
         for($i=0;$i<$limit;$i++){

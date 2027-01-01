@@ -404,9 +404,15 @@ class RootAppGateway
     public function engineReadiness(?int $workspaceId = null): array
     {
         $this->bootKernel();
-        $hasKey = class_exists('AiHostApiEngine') && \AiHostApiEngine::hasHostApiCredentials();
+        $hasKey = class_exists('AiHostApiEngine') && \AiHostApiEngine::runtimeCloudKeyPresent();
+        $cloudReady = class_exists('AiHostApiEngine') && \AiHostApiEngine::cloudPathReady();
         $mode = class_exists('AiHostApiEngine') ? \AiHostApiEngine::configuredModeRaw() : 'auto';
         $resolved = class_exists('AiHostApiEngine') ? \AiHostApiEngine::resolveMode($workspaceId) : 'remote_worker';
+        $strategy = class_exists('AiHostApiEngine') ? \AiHostApiEngine::configuredProviderStrategy() : 'local_first';
+        $cloudClosed = class_exists('AiHostApiEngine') && \AiHostApiEngine::cloudClosedByPolicy();
+        $cloudStatus = class_exists('AiHostApiEngine') ? \AiHostApiEngine::cloudStatusMessage() : 'کلید ابر در runtime تنظیم نشده است؛ مسیر ابر آماده نیست.';
+        $localAvailable = class_exists('AiHostApiEngine') && \AiHostApiEngine::hostLocalInferenceAvailable();
+        $localStatus = class_exists('AiHostApiEngine') ? \AiHostApiEngine::localStatusMessage() : 'مدل محلی (Ollama) روی میزبان PHP اجرا نمی‌شود.';
         $worker = class_exists('AiHostApiEngine') && \AiHostApiEngine::workerHealthy($workspaceId);
         $workerUrl = trim((string) config('aibridge.worker_url', env('EXCELDEV_AI_WORKER_URL', '')));
         $urlConfigured = $workerUrl !== '';
@@ -415,6 +421,12 @@ class RootAppGateway
         return [
             'configured_mode' => $mode,
             'resolved_mode' => $resolved,
+            'provider_strategy' => $strategy,
+            'cloud_closed' => $cloudClosed,
+            'cloud_ready' => $cloudReady,
+            'cloud_status' => $cloudStatus,
+            'local_available' => $localAvailable,
+            'local_status' => $localStatus,
             'host_api_credentials' => $hasKey,
             'worker_url_configured' => $urlConfigured,
             'worker_healthy' => $worker,
@@ -432,6 +444,19 @@ class RootAppGateway
                 throw new RuntimeException('root_setting_unavailable');
             }
             setting_set('ai_engine_mode', $mode, 0);
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
+    public function storeProviderStrategy(string $strategy): void
+    {
+        $this->bootKernel();
+        try {
+            if (! class_exists('AiHostApiEngine')) {
+                throw new RuntimeException('root_setting_unavailable');
+            }
+            \AiHostApiEngine::storeProviderStrategy($strategy);
         } finally {
             \InProcessKernel::clearScope();
         }

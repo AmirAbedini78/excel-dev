@@ -22,6 +22,10 @@ final class AiEnginePreferences
     public static function models(): array
     {
         $models=self::allModelsCatalog();
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::cloudClosedByPolicy()){
+            unset($models['gemini'],$models['grok'],$models['cursor']);
+            return $models;
+        }
         if(class_exists('AiHostApiEngine')&&AiHostApiEngine::isHostApiActive(class_exists('Tenant')?Tenant::id():null)){
             unset($models['ollama']);
         }
@@ -35,13 +39,26 @@ final class AiEnginePreferences
         $st->execute([Tenant::id()]);
         $data=json_decode((string)$st->fetchColumn(),true);
         $saved=is_array($data)?($data['ai_engine']??null):null;
-        if(!is_array($saved))return $defaults;
+        if(!is_array($saved))return self::defaultsForPolicy($defaults);
         try{return self::validated((string)($saved['provider']??''),(string)($saved['model']??''));}
-        catch(Throwable $e){return $defaults;}
+        catch(Throwable $e){return self::defaultsForPolicy($defaults);}
+    }
+
+    /** @param array{provider:string,model:string} $cloudDefaults */
+    private static function defaultsForPolicy(array $cloudDefaults): array
+    {
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::cloudClosedByPolicy()){
+            $ollama=self::allModelsCatalog()['ollama']??['qwen3.5:0.8b'];
+            return ['provider'=>'ollama','model'=>(string)($ollama[0]??'qwen3.5:0.8b')];
+        }
+        return $cloudDefaults;
     }
 
     public static function validated(string $provider,string $model): array
     {
+        if(class_exists('AiHostApiEngine')&&AiHostApiEngine::cloudClosedByPolicy()){
+            AiHostApiEngine::assertProviderAllowed($provider);
+        }
         if(class_exists('AiHostApiEngine')&&AiHostApiEngine::isHostApiActive(class_exists('Tenant')?Tenant::id():null)){
             AiHostApiEngine::assertProviderAllowed($provider);
         }

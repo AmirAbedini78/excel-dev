@@ -33,9 +33,18 @@ class AiBridgeChatService
     public function connection(): array
     {
         $stored = $this->storedMode();
+        $storedStrategy = $this->storedProviderStrategy();
         $readiness = [
             'configured_mode' => $stored,
             'resolved_mode' => $stored,
+            'provider_strategy' => $storedStrategy,
+            'cloud_closed' => $storedStrategy === 'local_only',
+            'cloud_ready' => false,
+            'cloud_status' => $storedStrategy === 'local_only'
+                ? 'سیاست فقط‌محلی مسیر ابر را بسته است. مدل محلی (Ollama) روی میزبان PHP اجرا نمی‌شود. دور مدل زنده اجرا نمی‌شود.'
+                : 'کلید ابر در runtime تنظیم نشده است؛ مسیر ابر آماده نیست. مدل محلی (Ollama) روی میزبان PHP اجرا نمی‌شود.',
+            'local_available' => false,
+            'local_status' => 'مدل محلی (Ollama) روی میزبان PHP اجرا نمی‌شود.',
             'host_api_credentials' => $this->secretPresent('GEMINI_API_KEY') || $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY'),
             'worker_url_configured' => $this->workerUrlConfigured(),
             'worker_healthy' => false,
@@ -56,6 +65,20 @@ class AiBridgeChatService
         $urlConfigured = ! empty($readiness['worker_url_configured']);
         $healthy = ! empty($readiness['worker_healthy']);
         $ready = $urlConfigured && $healthy;
+        $strategy = (string) ($readiness['provider_strategy'] ?? $storedStrategy);
+        $keyPresent = $this->secretPresent('GEMINI_API_KEY') || $this->secretPresent('XAI_API_KEY') || $this->secretPresent('GROK_API_KEY');
+        $cloudClosed = $strategy === 'local_only' || ! empty($readiness['cloud_closed']);
+        $cloudReady = ! $cloudClosed && $keyPresent && ! empty($readiness['cloud_ready'] ?? $keyPresent);
+        $localStatus = (string) ($readiness['local_status'] ?? 'مدل محلی (Ollama) روی میزبان PHP اجرا نمی‌شود.');
+        if ($cloudClosed) {
+            $cloudStatus = 'سیاست فقط‌محلی مسیر ابر را بسته است. '.$localStatus.' دور مدل زنده اجرا نمی‌شود.';
+        } elseif (in_array($strategy, ['cloud_first', 'cloud_only'], true) && ! $keyPresent) {
+            $cloudStatus = 'سیاست ابری است اما کلید ابر در runtime تنظیم نشده؛ آماده نیست. '.$localStatus;
+        } elseif (! $keyPresent) {
+            $cloudStatus = 'کلید ابر در runtime تنظیم نشده است؛ مسیر ابر آماده نیست. '.$localStatus;
+        } else {
+            $cloudStatus = (string) ($readiness['cloud_status'] ?? 'کلید ابر در runtime دیده شد؛ آمادگی مدل فقط پس از دور واقعی اعلام می‌شود. '.$localStatus);
+        }
 
         return [
             'engine_mode' => $configured,
@@ -63,6 +86,14 @@ class AiBridgeChatService
             'configured_mode' => $configured,
             'resolved_mode' => $resolved,
             'modes' => ['host_api', 'remote_worker', 'auto'],
+            'provider_strategy' => $strategy,
+            'stored_provider_strategy' => $storedStrategy,
+            'provider_strategies' => ['local_only', 'local_first', 'cloud_first', 'cloud_only'],
+            'cloud_closed' => $cloudClosed,
+            'cloud_ready' => $cloudReady,
+            'cloud_status' => $cloudStatus,
+            'local_available' => false,
+            'local_status' => $localStatus,
             'providers' => [
                 [
                     'id' => 'gemini',
@@ -132,6 +163,18 @@ class AiBridgeChatService
         }
 
         $this->root->storeEngineMode($mode);
+    }
+
+    public function storeProviderStrategy(string $strategy): void
+    {
+        if (! in_array($strategy, ['local_only', 'local_first', 'cloud_first', 'cloud_only'], true)) {
+            throw new \InvalidArgumentException('ai_provider_strategy_invalid');
+        }
+        if (! $this->root->available()) {
+            throw new \RuntimeException('root_not_mounted');
+        }
+
+        $this->root->storeProviderStrategy($strategy);
     }
 
     /**
@@ -339,9 +382,12 @@ class AiBridgeChatService
     public function greeting(array $connection, array $tools): string
     {
         $names = implode('، ', array_map(static fn (array $tool): string => (string) $tool['name'], $tools));
-        $ready = ! empty($connection['host_api_credentials'])
-            ? 'کلید Host API در فرایند PHP دیده شد.'
-            : 'کلید ارائه‌دهنده در فرایند PHP تنظیم نشده است؛ دور مدل زنده تا وجود کلید یا worker سالم اجرا نمی‌شود.';
+        $ready = (string) ($connection['cloud_status'] ?? '');
+        if ($ready === '') {
+            $ready = ! empty($connection['host_api_credentials'])
+                ? 'کلید Host API در فرایند PHP دیده شد.'
+                : 'کلید ارائه‌دهنده در فرایند PHP تنظیم نشده است؛ دور مدل زنده تا وجود کلید یا worker سالم اجرا نمی‌شود.';
+        }
 
         return "دستیار به صف ai_jobs و موتور ریشه وصل است.\n"
             .$this->describeConnection($connection)
@@ -367,11 +413,14 @@ class AiBridgeChatService
                 ? 'هسته درون‌فرایندی پیدا نشد؛ خواندن از مسیر HTTP انجام می‌شود.'
                 : 'هسته ریشه پیدا نشد. مسیر app/Core کنار پوسته یا مونت /opt/excel-dev لازم است.');
 
+        $strategy = (string) ($connection['provider_strategy'] ?? 'local_first');
+
         return 'حالت موتور: '.$connection['engine_mode']
             .' (host_api / remote_worker / auto)'
             .(isset($connection['resolved_mode']) && $connection['resolved_mode'] !== $connection['engine_mode']
                 ? '؛ مؤثر: '.$connection['resolved_mode']
                 : '')
+            .'. سیاست درگاه: '.$strategy
             .'. '
             .implode('؛ ', $providers)
             .'. کارگر راه دور: '.$this->describeWorker($connection)
@@ -499,9 +548,11 @@ class AiBridgeChatService
             return 'کار #'.$jobId.' ناموفق بود: '.$this->honestEngineError($error !== '' ? $error : 'failed');
         }
         if (in_array($status, ['queued', 'leased', 'running', ''], true) && $jobId > 0) {
-            $why = empty($connection['host_api_credentials']) && empty($connection['worker_ready'])
-                ? 'کلید Host API در PHP نیست و worker سالم ثبت نشده است.'
-                : 'کار هنوز در صف است.';
+            $why = ! empty($connection['cloud_closed'])
+                ? (string) ($connection['cloud_status'] ?? 'سیاست فقط‌محلی مسیر ابر را بسته است.')
+                : (empty($connection['host_api_credentials']) && empty($connection['worker_ready'])
+                    ? 'کلید Host API در PHP نیست و worker سالم ثبت نشده است.'
+                    : 'کار هنوز در صف است.');
 
             return "درخواست در ai_jobs ثبت شد (کار #{$jobId}، حالت {$mode}، وضعیت ".($status !== '' ? $status : 'queued')."). {$why} دور مدل زنده اجرا نشد.";
         }
@@ -523,6 +574,12 @@ class AiBridgeChatService
         }
         if (str_contains($error, 'forbidden')) {
             return 'ارائه‌دهنده دسترسی را رد کرد. دور مدل زنده اجرا نشد.';
+        }
+        if (str_contains($error, 'local_only') || str_contains($error, 'blocked')) {
+            return 'سیاست فقط‌محلی مسیر ابر را بسته است. مدل محلی روی میزبان PHP اجرا نمی‌شود. دور مدل زنده اجرا نشد.';
+        }
+        if (str_contains($error, 'local_llm_forbidden')) {
+            return 'مدل محلی روی میزبان PHP اجرا نمی‌شود. دور مدل زنده اجرا نشد.';
         }
 
         return 'موتور پاسخ مدل نداد ('.$error.'). دور مدل زنده اجرا نشد.';
@@ -1349,6 +1406,28 @@ class AiBridgeChatService
                     }
                     if (class_exists('AiHostApiEngine')) {
                         return \AiHostApiEngine::configuredModeRaw();
+                    }
+                }
+            } catch (Throwable) {
+            }
+        }
+
+        return $fallback;
+    }
+
+    private function storedProviderStrategy(): string
+    {
+        $fallback = 'local_first';
+        if ($this->root->available()) {
+            try {
+                $this->root->kernel();
+                if (class_exists('AiHostApiEngine')) {
+                    return \AiHostApiEngine::configuredProviderStrategy();
+                }
+                if (function_exists('setting')) {
+                    $stored = setting('ai_provider_strategy', '');
+                    if (is_string($stored) && in_array($stored, ['local_only', 'local_first', 'cloud_first', 'cloud_only'], true)) {
+                        return $stored;
                     }
                 }
             } catch (Throwable) {

@@ -267,13 +267,29 @@ class AiBridgeController extends Controller
 
     public function updateConnection(Request $request, AiBridgeChatService $chat): JsonResponse
     {
-        $validated = $request->validate([
-            'engine_mode' => 'required|string|in:host_api,remote_worker,auto',
-        ]);
-
         abort_unless($request->user()?->isSuperAdmin(), 403);
+
+        $validated = $request->validate([
+            'engine_mode' => 'nullable|string|in:host_api,remote_worker,auto',
+            'provider_strategy' => 'nullable|string|in:local_only,local_first,cloud_first,cloud_only',
+        ]);
+        $mode = trim((string) ($validated['engine_mode'] ?? ''));
+        $strategy = trim((string) ($validated['provider_strategy'] ?? ''));
+        if ($mode === '' && $strategy === '') {
+            return response()->json([
+                'ok' => false,
+                'error' => 'engine_mode_or_provider_strategy_required',
+                'mutation' => false,
+            ], 422);
+        }
+
         try {
-            $chat->storeMode($validated['engine_mode']);
+            if ($mode !== '') {
+                $chat->storeMode($mode);
+            }
+            if ($strategy !== '') {
+                $chat->storeProviderStrategy($strategy);
+            }
         } catch (Throwable $e) {
             return $this->kernelError($e);
         }

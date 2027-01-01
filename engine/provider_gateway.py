@@ -960,6 +960,78 @@ def build_qualification_report(
     }
 
 
+def apply_control_plane_strategy(worker: Any, strategy: str) -> str:
+    """Apply the control-plane provider policy without touching runtime keys.
+
+    Keys stay in worker local config / environment. A shell save of
+    local_only|local_first|cloud_first|cloud_only changes the value the engine uses.
+    """
+    normalized = str(strategy or "").strip().lower().replace("-", "_")
+    current = str(getattr(worker, "_provider_strategy", None) or (getattr(worker, "cfg", {}) or {}).get("provider_strategy") or "local_first").strip().lower()
+    if normalized not in VALID_STRATEGIES:
+        return current if current in VALID_STRATEGIES else "local_first"
+
+    worker._provider_strategy = normalized
+    cfg = dict(getattr(worker, "cfg", {}) or {})
+    if getattr(worker, "_cloud_cfg", None):
+        cfg["cloud_provider"] = worker._cloud_cfg
+    if getattr(worker, "_cursor_cfg", None):
+        cfg["cursor_cloud_agent"] = worker._cursor_cfg
+    if getattr(worker, "_xai_cfg", None):
+        cfg["xai_provider"] = worker._xai_cfg
+
+    local_models = list(getattr(worker, "_local_models", None) or [])
+    if not local_models:
+        local_models = [m for m in list(getattr(worker, "models", []) or []) if m]
+        worker._local_models = local_models
+
+    worker._cursor_available = _cursor_agent_enabled(cfg) and normalized != "local_only"
+    worker._xai_available = _xai_enabled(cfg) and normalized != "local_only"
+    worker._local_available = bool(local_models) and normalized != "cloud_only"
+    worker._cloud_available = _cloud_enabled(cfg) and normalized != "local_only"
+
+    cloud_models = [m for m in (getattr(worker, "_cloud_role_models", {}) or {}).values() if m] if worker._cloud_available else []
+    cursor_models: list[str] = []
+    if worker._cursor_available:
+        cc = getattr(worker, "_cursor_cfg", {}) or {}
+        cursor_models = [str(x).strip() for x in (cc.get("allowed_models") or []) if str(x).strip()]
+        dm = str(cc.get("default_model") or "").strip()
+        if dm and dm not in cursor_models:
+            cursor_models.insert(0, dm)
+    xai_models: list[str] = []
+    if worker._xai_available:
+        xai_models = [str(x).strip() for x in ((getattr(worker, "_xai_cfg", {}) or {}).get("allowed_models") or []) if str(x).strip()]
+        for rm in (getattr(worker, "_xai_role_models", {}) or {}).values():
+            s = str(rm or "").strip()
+            if s and s not in xai_models:
+                xai_models.append(s)
+    advertised_local = local_models if normalized != "cloud_only" else []
+    worker.models = list(dict.fromkeys([*advertised_local, *cloud_models, *cursor_models, *xai_models]))
+    payload = getattr(worker, "base_payload", None)
+    if isinstance(payload, dict):
+        payload["models"] = list(worker.models)
+        meta = dict(payload.get("metadata") or {})
+        meta["provider_strategy"] = normalized
+        payload["metadata"] = meta
+    cfg_live = getattr(worker, "cfg", None)
+    if isinstance(cfg_live, dict):
+        cfg_live["provider_strategy"] = normalized
+    return normalized
+
+
+def strategy_from_control_plane(payload: dict[str, Any] | None) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    raw = payload.get("provider_strategy")
+    if not raw and isinstance(payload.get("job"), dict):
+        ctx = payload["job"].get("context")
+        if isinstance(ctx, dict):
+            raw = ctx.get("provider_strategy")
+    if not raw and isinstance(payload.get("context"), dict):
+        raw = payload["context"].get("provider_strategy")
+    return str(raw or "").strip().lower().replace("-", "_")
+
+
 def install_provider_gateway(worker_cls: type) -> None:
     if getattr(worker_cls, "_provider_gateway_v1_installed", False):
         return
@@ -1108,6 +1180,9 @@ def install_provider_gateway(worker_cls: type) -> None:
         response_format: Any | None = None,
         think_override: bool | None = None,
     ) -> dict[str, Any]:
+        job_ctx = job.get("context") if isinstance(job, dict) else None
+        if isinstance(job_ctx, dict) and job_ctx.get("provider_strategy"):
+            apply_control_plane_strategy(self, str(job_ctx.get("provider_strategy")))
         requested_model = str(model or provider_model_for(self, "fast" if fast else "fallback"))
         role = _infer_role(self.cfg, requested_model, self._provider_role_hint)
         self._provider_role_hint = None
