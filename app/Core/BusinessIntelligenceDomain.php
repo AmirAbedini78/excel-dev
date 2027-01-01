@@ -146,9 +146,9 @@ final class BusinessIntelligenceDomain
         $caseOpen=[];foreach($purchaseItems as $pi){$iid=(int)$pi['item_id'];$caseOpen[$iid]=($caseOpen[$iid]??0)+max(0,(float)$pi['ordered_qty']-(float)$pi['accepted_qty']);}
         $positions=[];foreach($itemIds as $iid){$p=InventoryDomain::inventoryPosition($wid,$cid,['item_id'=>$iid,'limit'=>1]);$positions[$iid]=($p['rows'][0]??[]);}
         $ph=implode(',',array_fill(0,count($itemIds),'?'));$params=array_merge([$wid,$cid],array_values($itemIds));
-        $st=pdo()->prepare("SELECT DISTINCT d.id FROM acc_sales_docs d JOIN acc_sales_lines l ON l.sales_doc_id=d.id AND l.workspace_id=d.workspace_id
+        $st=pdo()->prepare("SELECT d.id FROM acc_sales_docs d JOIN acc_sales_lines l ON l.sales_doc_id=d.id AND l.workspace_id=d.workspace_id
             WHERE d.workspace_id=? AND d.company_id=? AND d.doc_type IN ('invoice','preinvoice') AND d.workflow_status IN ('approved','final') AND l.item_id IN ($ph)
-            ORDER BY d.document_date,d.id LIMIT ".$limit);
+            GROUP BY d.id,d.document_date ORDER BY d.document_date,d.id LIMIT ".$limit);
         $st->execute($params);$docIds=array_map('intval',array_column($st->fetchAll(),'id'));
 
         $affected=[];$perItem=[];$customers=[];

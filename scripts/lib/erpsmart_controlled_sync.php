@@ -49,11 +49,24 @@ final class ErpsmartControlledSync
     ];
 
     /** @var list<string> */
-    public const DIR_ALLOWLIST = ['app', 'assets', 'sample_import'];
+    public const DIR_ALLOWLIST = ['app', 'assets', 'sample_import', 'erpsmart'];
+
+    /** Laravel vendor/ is host-installed via composer — never sync from package. */
+    public const ERPSMART_VENDOR_POLICY = 'EXCLUDED_HOST_COMPOSER_INSTALL';
+
+    public const ERPSMART_PUBLIC_VENDOR_PREFIX = 'erpsmart/public/vendor/';
+
+    /** @var list<string> */
+    private const ERPSMART_EXCLUDE_PREFIXES = [
+        'erpsmart/vendor/',
+        'erpsmart/node_modules/',
+        'erpsmart/storage/',
+    ];
 
     /** @var array<string, true> */
     public const PRESERVE_EXACT = [
         'app/config.php' => true,
+        'erpsmart/.env' => true,
     ];
 
     /** @var list<string> */
@@ -127,17 +140,69 @@ final class ErpsmartControlledSync
             'config.php', '.env', 'config.json', 'config.cloud.json',
             'config.gemini.json', '.pem', '.key', '.pfx', '.sql',
         ];
+        if (basename($low) === '.env') {
+            return true;
+        }
         foreach ($hints as $hint) {
             if (!str_contains($low, $hint) || str_ends_with($low, '.htaccess')) {
                 continue;
             }
-            if (in_array($hint, ['.sql', '.pem', '.key', '.pfx', '.env'], true)) {
+            if (in_array($hint, ['.sql', '.pem', '.key', '.pfx'], true)) {
                 return true;
+            }
+            if ($hint === '.env') {
+                continue;
             }
             if (str_starts_with($hint, 'config.') && str_contains($low, 'engine/')) {
                 return true;
             }
         }
+        return false;
+    }
+
+    public static function isErpsmartComposerVendorRel(string $rel): bool
+    {
+        $norm = str_replace('\\', '/', $rel);
+        if (!str_starts_with($norm, 'erpsmart/')) {
+            return false;
+        }
+        if (str_starts_with($norm, self::ERPSMART_PUBLIC_VENDOR_PREFIX)
+            || $norm === rtrim(self::ERPSMART_PUBLIC_VENDOR_PREFIX, '/')) {
+            return false;
+        }
+        return in_array('vendor', explode('/', $norm), true);
+    }
+
+    public static function shouldSkipPackageTreeRel(string $rel): bool
+    {
+        $norm = str_replace('\\', '/', $rel);
+
+        if ($norm === 'erpsmart/.env') {
+            return true;
+        }
+
+        foreach (self::ERPSMART_EXCLUDE_PREFIXES as $prefix) {
+            if (str_starts_with($norm, $prefix) || $norm === rtrim($prefix, '/')) {
+                return true;
+            }
+        }
+
+        if (str_starts_with($norm, 'erpsmart/') && in_array('node_modules', explode('/', $norm), true)) {
+            return true;
+        }
+
+        if (self::isErpsmartComposerVendorRel($norm)) {
+            return true;
+        }
+
+        if (strtolower(pathinfo($norm, PATHINFO_EXTENSION)) === 'log') {
+            return true;
+        }
+
+        if (str_starts_with($norm, 'erpsmart/scripts/_')) {
+            return true;
+        }
+
         return false;
     }
 
@@ -166,7 +231,8 @@ final class ErpsmartControlledSync
                     break;
                 }
             }
-            if ($skip || self::isSecretish($rel) || isset(self::PRESERVE_EXACT[$rel])) {
+            if ($skip || self::isSecretish($rel) || isset(self::PRESERVE_EXACT[str_replace('\\', '/', $rel)])
+                || self::shouldSkipPackageTreeRel($rel)) {
                 continue;
             }
             $out[] = $file->getPathname();
@@ -308,6 +374,13 @@ final class ErpsmartControlledSync
                 'reason' => 'storage_user_data_byte_for_byte_out_of_scope',
             ];
         }
+        $ops[] = [
+            'op' => 'skip_preserve',
+            'rel' => 'erpsmart/storage',
+            'src_sha256' => null,
+            'dst_sha256' => null,
+            'reason' => 'erpsmart_laravel_storage_user_data_out_of_scope',
+        ];
         return $ops;
     }
 

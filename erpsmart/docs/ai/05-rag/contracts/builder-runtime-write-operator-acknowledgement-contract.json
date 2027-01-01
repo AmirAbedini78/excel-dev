@@ -1,0 +1,38 @@
+{
+  "name": "ERPSMART Builder Runtime Write Operator Acknowledgement Contract",
+  "current_implementation_status": "operator_acknowledgement_persistence_mvp",
+  "operator_acknowledgement_persistence_implemented": true,
+  "operator_acknowledgement_endpoint_implemented": true,
+  "allowed_statuses": [
+    "requested",
+    "acknowledged",
+    "revoked",
+    "invalidated",
+    "expired"
+  ],
+  "binds_to": [
+    "builder_definition_id",
+    "builder_publish_execution_id",
+    "definition_checksum",
+    "runtime_write_plan_path",
+    "post_backup_readiness_path",
+    "kill_switch_guard_path",
+    "backup_manifest_path",
+    "rollback_manifest_path",
+    "runbook_version",
+    "checklist_json"
+  ],
+  "acknowledgement_does_not_publish": true,
+  "acknowledgement_does_not_write_runtime": true,
+  "acknowledgement_does_not_override_kill_switch": true,
+  "future_runtime_write_requires_acknowledged_operator_runbook": true,
+  "runtime_write_requires_acknowledged_operator_runbook": true,
+  "acknowledgement_itself_is_not_execution": true,
+  "runtime_writes_performed": 0,
+  "publish_executed": false,
+  "copy_to_runtime_executed": false,
+  "ai_may_acknowledge_operator_runbook": false,
+  "mcp_may_acknowledge_operator_runbook": false,
+  "agent_may_execute_runtime_write": false,
+  "mcp_may_execute_runtime_write": false
+}

@@ -1,0 +1,12 @@
+{
+    "name": "Workflow",
+    "alias": "workflow",
+    "version": "1.0.0",
+    "description": "Read-only workflow studio. Lifecycle is separate from proposal approve/execute and Builder publish.",
+    "keywords": [],
+    "priority": 49,
+    "providers": [
+        "Modules\\Workflow\\Providers\\WorkflowServiceProvider"
+    ],
+    "files": []
+}

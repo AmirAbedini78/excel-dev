@@ -1,0 +1,1292 @@
+{
+  "meta": {
+    "title": "الزامات اصلی دو محصول پیش از ادغام",
+    "audit_head": "2741f51",
+    "excel_dev_baseline": "origin/main f78bae5",
+    "erpsmart_baseline": "E:\\\\Projects\\\\ErpSmart HEAD 67500e5 (committed, not dirty RTL working tree)",
+    "unified_ui": "http://127.0.0.1:8088 ErpSmart shell",
+    "note": "اسناد docs/ai/merge الزام اصلی نیستند. درخت کثیف RTL روی E: الزام اصلی ErpSmart نیست."
+  },
+  "requirements": [
+    {
+      "id": "ED-PLT-001",
+      "source_product": "excel-dev",
+      "area": "deploy",
+      "requirement": "اجرا روی PHP و MySQL میزبانی اشتراکی cPanel/Git؛ worker/engine جدا و روی cPanel مستقر نمی‌شود.",
+      "detailed_states": "مسیر شاد: Git pull و استقرار کنترل‌شده. لبه: تغییر Document Root نیاز به اصلاح مسیر دارد. مجوز: app/config.php هرگز commit نشود. خالی/خطا: مستند نیست. RTL/موبایل: برای این ردیف مشخص نشده.",
+      "evidence": "README_FA.md; INSTALL_CPanel_FA.md; DEPLOY_GIT_CPanel_FA.md; engine/README_FA.md; commit ce0496c",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PLT-002",
+      "source_product": "excel-dev",
+      "area": "security",
+      "requirement": "پیکربندی پایگاه در app/config.php هنگام نصب ساخته می‌شود؛ .htaccess دسترسی مستقیم را می‌بندد؛ رمز پرتال در Git ذخیره نمی‌شود.",
+      "detailed_states": "شاد: نصب config را می‌سازد. لبه: فایل حساس نباید از وب خوانده شود. مجوز: فقط نصب‌کننده. خطا: دسترسی مستقیم رد شود.",
+      "evidence": "ce0496c:README_FA.md; README_FA.md; scripts/release_gate.py secret scan",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PLT-003",
+      "source_product": "excel-dev",
+      "area": "schema",
+      "requirement": "پس از استقرار، پایگاه با migrate_v2.php / دروازه schema مهاجرت شود و در phpMyAdmin دستی ویرایش نشود.",
+      "detailed_states": "شاد: مهاجرت idempotent. لبه: ستون‌های INFORMATION_SCHEMA. خطا: مهاجرت ناقص نباید UI را خراب کند.",
+      "evidence": "README_FA.md; docs/AI_PHASE1_DEPLOY_FA.md; RC1 OPS-1",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PLT-004",
+      "source_product": "excel-dev",
+      "area": "identity",
+      "requirement": "ورود ایمیل/رمز؛ ثبت/ورود Google OAuth؛ خروج ممیزی‌شده؛ خطای فارسی روی صفحه ورود.",
+      "detailed_states": "شاد: ورود موفق. لبه: اعتبار نامعتبر همان صفحه با خطای فارسی. مجوز: مهمان. CSRF روی خروج. RTL: lang=fa dir=rtl.",
+      "evidence": "README اولیه; index.php login/logout; tests/staging_uat/specs/auth.spec.ts",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PLT-005",
+      "source_product": "excel-dev",
+      "area": "api",
+      "requirement": "API V1 با توکن Bearer acct_live_ و API V2 محدود به workspace با توکن یک‌بارمصرف.",
+      "detailed_states": "شاد: scope خواندن/نوشتن. لبه: نرخ پیش‌فرض ۱۲۰. مجوز: توکن از اختیار کاربر بیشتر نیست.",
+      "evidence": "API_GUIDE_FA.md; API_V2_SAAS_FA.md; commits 2fb8745, 999c3ac; openapi.json; openapi-v2.json",
+      "priority": "should"
+    },
+    {
+      "id": "ED-PLT-006",
+      "source_product": "excel-dev",
+      "area": "modules",
+      "requirement": "ماژول غیرفعال نباید منو، مسیر، ابزار AI یا job پس‌زمینه نشان دهد. مرکز ماژول هسته را قفل می‌کند.",
+      "detailed_states": "شاد: toggle پلتفرم‌ادمین. لبه: ماژول planned قابل toggle نیست. مجوز: platform admin.",
+      "evidence": "docs/ai/10-MODULAR-PILOT-PLATFORM.md; ModuleCenterModule; ModuleRegistry::pageEnabled",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PLT-007",
+      "source_product": "excel-dev",
+      "area": "settings",
+      "requirement": "تنظیمات پلتفرم فقط برای ادمین: SMTP، Ghasedak، Google OAuth، TTL کش، API داخلی، مهاجرت، cron.",
+      "detailed_states": "شاد: ذخیره تنظیمات. مجوز: platform admin. خطا: دسترسی غیرمجاز رد.",
+      "evidence": "index.php render_settings; README V1/V3",
+      "priority": "should"
+    },
+    {
+      "id": "ED-PLT-008",
+      "source_product": "excel-dev",
+      "area": "security",
+      "requirement": "جهش‌های احرازشده CSRF می‌خواهند؛ نشست پس از ورود regenerate می‌شود؛ نصب‌کننده ریشه CSRF ندارد.",
+      "detailed_states": "شاد: POST با توکن. لبه: بدون توکن ۴۱۹. ضعف شناخته‌شده نصب‌کننده حفظ شده.",
+      "evidence": "index.php verify_csrf; tests/staging_uat/specs/csrf-guard.spec.ts",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PLT-009",
+      "source_product": "excel-dev",
+      "area": "security",
+      "requirement": "جهش‌های SoR در audit_logs با workspace، actor، action، موجودیت، before/after اختیاری، IP و UA ثبت شوند. شکست درج ممیزی در اصل بی‌صدا بلعیده می‌شد. صفحه ممیزی واحد الزام اصل نبود.",
+      "detailed_states": "شاد: ثبت جهش دامنه. لبه: بدون workspace_id درج نمی‌شود. ضعف: catch خالی.",
+      "evidence": "app/Core/Audit.php; docs/ai/51-IRAN-FIRST-ARCHITECTURE-1021.md Full auditability; docs/ai/00-GOVERNANCE.md Approval/Audit",
+      "priority": "must"
+    },
+    {
+      "id": "ED-IR-001",
+      "source_product": "excel-dev",
+      "area": "i18n",
+      "requirement": "پوسته فارسی RTL با html lang=fa dir=rtl.",
+      "detailed_states": "شاد: ورود و پوسته RTL. موبایل: README V3 ادعا کرده. لبه: توکن LTR برای کد.",
+      "evidence": "index.php ~631; docs/ai/51-IRAN-FIRST-ARCHITECTURE-1021.md; tests/staging_uat/specs/localization.spec.ts",
+      "priority": "must"
+    },
+    {
+      "id": "ED-IR-002",
+      "source_product": "excel-dev",
+      "area": "i18n",
+      "requirement": "نمایش و ورود تاریخ جلالی؛ ذخیره canonical میلادی Y-m-d. اسفند کبیسه، ارقام فارسی، رد datetime با TZ.",
+      "detailed_states": "شاد: رفت‌وبرگشت جلالی. لبه: ۳۰ اسفند غیرکبیسه رد. خالی: تاریخ امروز جلالی.",
+      "evidence": "docs/ai/51-IRAN-FIRST; T4-HANDOFF; tests/php_iran_localization_rc1_test.php; Jalali.php; AccountingRepository::faDate",
+      "priority": "must"
+    },
+    {
+      "id": "ED-IR-003",
+      "source_product": "excel-dev",
+      "area": "money",
+      "requirement": "ارز دفتر IRR؛ تومان فقط نمایش/ورود با ضریب ۱۰؛ تبدیل خاموش در ثبت ممنوع؛ مقیاس مقدار ۴ و پول ۲.",
+      "detailed_states": "شاد: مبالغ دفتر ریال. لبه: پروفایل نمایش TOMAN. ممنوع: ضرب/تقسیم خاموش در posting.",
+      "evidence": "docs/ai/RC1-SHARED-CONTRACTS.md §§5–6; php_iran_localization_rc1_test.php; AccountingPostingDomain::CURRENCY='IRR'",
+      "priority": "must"
+    },
+    {
+      "id": "ED-IR-004",
+      "source_product": "excel-dev",
+      "area": "i18n",
+      "requirement": "زمان مدنی excel-dev منطقه Asia/Tehran است و «امروز» جلالی به آن وابسته است.",
+      "detailed_states": "شاد: install و config.sample تهران. لبه: تاریخ تقویمی نباید با TZ جابه‌جا شود.",
+      "evidence": "config.sample.php; install.php timezone Asia/Tehran",
+      "priority": "must"
+    },
+    {
+      "id": "ED-IR-005",
+      "source_product": "excel-dev",
+      "area": "regulatory",
+      "requirement": "نرخ VAT، سامانه مؤدیان، صیاد، قانون حقوق و مغایرت بانکی جعل نشود. پروفایل کسب‌وکار فقط پیش‌فرض را هدایت کند.",
+      "detailed_states": "شاد: برچسب صادقانه. ممنوع: ادعای قانونی بدون منبع.",
+      "evidence": "docs/ai/51-IRAN-FIRST; docs/ai/53-REGULATORY-GAP-MATRIX-1021.md; docs/ai/agentic-next/21-DOMAIN-GAPS-BLOCKED.md",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TEN-001",
+      "source_product": "excel-dev",
+      "area": "tenancy",
+      "requirement": "جداسازی چند workspace؛ هر جهش workspace_id و actor می‌خواهد؛ دید UI مجوز نیست.",
+      "detailed_states": "شاد: خواندن/نوشتن scoped. لبه: شناسه workspace دیگر رد. مجوز: RBAC مستأجر.",
+      "evidence": "commit 999c3ac; f4cd3c1 isolation fix; API_V2_SAAS_FA.md; RC1 contracts §1",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TEN-002",
+      "source_product": "excel-dev",
+      "area": "tenancy",
+      "requirement": "ردیف‌های حسابداری workspace_id+company_id هستند و شرکت دیگر نباید نشت کند.",
+      "detailed_states": "شاد: شرکت فعال لازم است. خالی: کارت «شرکتی تعریف نشده». لبه: شناسه شرکت دیگر رد.",
+      "evidence": "AccountingRepository; index.php company picker; RC1 contracts",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TEN-003",
+      "source_product": "excel-dev",
+      "area": "access",
+      "requirement": "صفحه access اعضا، نقش‌ها و مجوزهای workspace را مدیریت می‌کند. مالک قابل حذف خود نیست.",
+      "detailed_states": "شاد: دعوت/نقش. لبه: عضویت workspace اصلی قفل. مجوز: members.manage.",
+      "evidence": "V4Module::renderAccess; commit 999c3ac",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TEN-004",
+      "source_product": "excel-dev",
+      "area": "platform",
+      "requirement": "صفحه platform فقط برای ادمین پلتفرم workspace می‌سازد و وارد می‌شود.",
+      "detailed_states": "شاد: ایجاد workspace. مجوز: platform admin.",
+      "evidence": "V4Module::renderPlatform",
+      "priority": "could"
+    },
+    {
+      "id": "ED-WB-001",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "خانه حسابدار تقویم ماهانه جلالی کار است، نه داشبورد KPI. کار روزانه و مهلت ماهانه روی روز دیده می‌شود.",
+      "detailed_states": "شاد: کلیک روز مودال. خالی: روز بدون کار. RTL ضمنی. موبایل ادعا شده.",
+      "evidence": "README_FA.md; commits 4297d51, 2bab287, 13480ea; index.php dashboard calendar",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-002",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "مستر شرکت با فیلدهای هویتی؛ ویرایش ردیف تا دکمه ویرایش قفل است؛ ایجاد شرکت با companies.create.",
+      "detailed_states": "شاد: ایجاد و ویرایش. لبه: قفل ویرایش. مجوز: companies.create/update.",
+      "evidence": "README_FA.md; index.php handle_save_company",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-003",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "سامانه‌ها ماتریس شرکت×پرتال با نام کاربری و رمز رمزنگاری‌شده؛ مشاهده پس از احراز.",
+      "detailed_states": "شاد: ذخیره رمز. لبه: رمز خالی مقدار قبلی را نگه دارد. مجوز: systems.view/update.",
+      "evidence": "README_FA.md; index.php save_system_credentials",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-004",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "برنامه روزانه و ماهانه CRUD کامل با تاریخ جلالی.",
+      "detailed_states": "شاد: ایجاد/ویرایش/حذف. لبه: V3.2 فیلد مکان روزانه را از UI برداشت.",
+      "evidence": "README_FA.md; accounting_v3_2_patch/README.md",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-005",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "کانبان برنامه ماهانه با کشیدن کارت بین ستون وضعیت و شمارش ستون.",
+      "detailed_states": "شاد: drag و persist. خالی: ستون خالی.",
+      "evidence": "UPGRADE_V3_1_FA.md; commit 2bab287",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-006",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "فیلدهای سفارشی کاربر و مجموعه‌های choice.",
+      "detailed_states": "شاد: تعریف فیلد. مجوز: custom_fields.manage.",
+      "evidence": "README_FA.md; ChoiceModule; index.php custom_fields",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-007",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "طراحی کم‌اسکرول، واکنش‌گرا، ذخیره پیش‌نویس LocalStorage، فیلتر فهرست، ترجیح ستون کاربر.",
+      "detailed_states": "شاد: ذخیره ترتیب ستون. موبایل ادعا شده.",
+      "evidence": "README_FA.md; assets/app.js; UPGRADE_V3_1_FA.md user_table_preferences",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-008",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "حذف گروهی، ورود/خروج CSV/XLSX، قالب، پیوند تقویم به ردیف، ایجاد سریع از تقویم.",
+      "detailed_states": "شاد: export انتخاب‌شده. لبه: قالب خالی.",
+      "evidence": "accounting_v3_2_patch/README.md; commit 13480ea",
+      "priority": "should"
+    },
+    {
+      "id": "ED-WB-009",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "یادداشت، دفترتلفن و کتابخانه با CRUD و پیوست.",
+      "detailed_states": "شاد: ایجاد یادداشت. مجوز: notes.* / phonebook.view.",
+      "evidence": "V4Module; V5Module; index.php notes/phonebook/library",
+      "priority": "could"
+    },
+    {
+      "id": "ED-WB-010",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "اشتراک workspace با کد؛ اشتراک برنامه و دفترتلفن؛ ابطال.",
+      "detailed_states": "شاد: ایجاد و revoke. مجوز: shares.view.",
+      "evidence": "V5Module::renderSharing",
+      "priority": "could"
+    },
+    {
+      "id": "ED-WB-011",
+      "source_product": "excel-dev",
+      "area": "practice",
+      "requirement": "صفحه performance برای مدیریت کش فایل.",
+      "detailed_states": "شاد: پاک/گرم کردن کش. مجوز: پلتفرم.",
+      "evidence": "V5Module::renderPerformance; RuntimeCache",
+      "priority": "could"
+    },
+    {
+      "id": "ED-WB-012",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "پروفایل کسب‌وکار trading/manufacturing/retail/service/hybrid با ارز دفتر IRR و نمایش تومان.",
+      "detailed_states": "شاد: ذخیره پروفایل. پیش‌فرض hybrid/IRR.",
+      "evidence": "BusinessProfileDomain; industrial settings",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-001",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "داده‌های پایه: طرف‌حساب، کالا، گروه، واحد، مرکز هزینه، پروژه، انبار حسابداری، سرفصل، سال مالی با قوانین دفتر.",
+      "detailed_states": "شاد: ایجاد/ویرایش/بایگانی نرم. لبه: حساب استفاده‌شده فقط نام؛ سال بسته غیرقابل ویرایش؛ همپوشانی سال و دور والد رد. خالی: بدون شرکت عملیات بسته. مجوز: accounting.master.manage.",
+      "evidence": "MasterDataDomain::saveForm/archiveForm/ledgerRules; AccountingIndustrialModule master",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-002",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "پروفایل مالیاتی/هویتی شرکت؛ کلید خصوصی خالی مقدار قبلی رمز را نگه می‌دارد.",
+      "detailed_states": "شاد: ذخیره. مجوز: master.manage؛ کلید مالیات در UI اصلی taxkeys.manage. راز پنهان.",
+      "evidence": "CompanyProfileDomain::save; AccountingIndustrialModule profile",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-003",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "اسناد دستی: پیش‌نویس، تراز، حذف فقط پیش‌نویس، ثبت نهایی. تاریخ جلالی. خطوط نامعتبر رد.",
+      "detailed_states": "شاد: پیش‌نویس متوازن. لبه: نامتراز وقتی کنترل error است رد. حذف فقط draft. ثبت ایدمپوتنت.",
+      "evidence": "VoucherDomain; acc_save_voucher/acc_delete_voucher; php_voucher_domain_extract_test.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-004",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "بستن سال مالی باز؛ رد اگر پیش‌نویس در بازه باشد؛ ثبت نیازمند دوره باز.",
+      "detailed_states": "شاد: بستن. لبه: پیش‌نویس باز مانع. مجوز: accounting.settings.manage.",
+      "evidence": "FiscalYearDomain::close; AccountingPostingDomain::assertFiscalOpen",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-005",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "گزارش تراز آزمایشی و خرید به تفکیک طرف‌حساب.",
+      "detailed_states": "شاد: تراز بدهکار/بستانکار. خالی: شرکت فعال لازم. مجوز: accounting.reports.view.",
+      "evidence": "AccountingIndustrialModule::reports",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-006",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "پیش‌نویس فروش تأییدشده نیست. پاسخ باید محدوده سند را بگوید. تراز بودن برابر سلامت کامل نیست. سود و جریان نقد نباید حدس زده شود.",
+      "detailed_states": "شاد: برچسب محدوده. ممنوع: حدس سود/ورشکستگی.",
+      "evidence": "docs/ai/02-domains/accounting-financial.md; docs/ai/02-CURRENT-STATE.md",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-007",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "منبع حقیقت دفتر acc_vouchers و خطوط است. بدهکار=بستانکار. برگشت سند معکوس صریح است نه حذف خاموش.",
+      "detailed_states": "شاد: ثبت متوازن. لبه: دوره بسته رد. یک رویداد یک هویت ثبت.",
+      "evidence": "RC1 shared contracts §3; AR/AP kernels",
+      "priority": "must"
+    },
+    {
+      "id": "ED-ACC-008",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "تنظیمات ماژول حسابداری در acc_module_settings شامل voucher_balance_control.",
+      "detailed_states": "شاد: ذخیره value_text. مجوز: accounting.settings.manage.",
+      "evidence": "AccountingIndustrialModule::settings/saveSettings",
+      "priority": "should"
+    },
+    {
+      "id": "ED-ACC-009",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "فهرست اجرای حقوق، خطوط حقوق، ارسال مالیات و بستن دوره به‌عنوان schema موجود.",
+      "detailed_states": "خواندن فهرست. ثبت قانونی حقوق BLOCKED است.",
+      "evidence": "AccountingExtendedSchema; industrial settings titles",
+      "priority": "could"
+    },
+    {
+      "id": "ED-INV-001",
+      "source_product": "excel-dev",
+      "area": "inventory",
+      "requirement": "موجودی: on_hand از حرکت ثبت‌شده، reserved از رزرو فعال، available=on_hand−reserved. رزرو کالا را جابه‌جا نمی‌کند.",
+      "detailed_states": "شاد: موقعیت موجودی. خالی: پیام pipeline خالی. مجوز: inventory.view.",
+      "evidence": "docs/ai/14-INVENTORY-PROCUREMENT-MVP.md; InventoryDomain::inventoryPosition",
+      "priority": "must"
+    },
+    {
+      "id": "ED-INV-002",
+      "source_product": "excel-dev",
+      "area": "inventory",
+      "requirement": "رسید خرید انبار فقط مقدار پذیرفته را موجودی می‌کند و سند دفتر نمی‌زند.",
+      "detailed_states": "شاد: رسید. لبه: بیش از باقیمانده رد. مجوز: inventory.manage.",
+      "evidence": "InventoryDomain::createReceipt; inv_post_receipt; RC1 TR-1 receipt_gl_vouchers==0",
+      "priority": "must"
+    },
+    {
+      "id": "ED-INV-003",
+      "source_product": "excel-dev",
+      "area": "inventory",
+      "requirement": "برگشت حرکت موجودی از InventoryDomain::reverseMovement.",
+      "detailed_states": "شاد: برگشت کنترل‌شده. ممنوع: ثبت خاموش.",
+      "evidence": "InventoryDomain::reverseMovement; WarehouseStockApi; test_wms_stock_php_e2e_rc1.py",
+      "priority": "should"
+    },
+    {
+      "id": "ED-P2P-001",
+      "source_product": "excel-dev",
+      "area": "purchasing",
+      "requirement": "تطبیق سه‌طرفه سفارش+رسید پذیرفته+صورتحساب تأمین‌کننده فقط پیش‌نویس فاکتور کالا می‌سازد. سازنده≠تأییدکننده.",
+      "detailed_states": "شاد: match. لبه: مقدار از min سفارش/پذیرفته بیشتر نشود؛ شماره فاکتور تأمین یکتا؛ همان payload ایدمپوتنت. ماژول p2p پیش‌فرض خاموش.",
+      "evidence": "docs/ai/36-P2P-THREE-WAY-MATCHING-1016.md; php_p2p_contract_test.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AP-001",
+      "source_product": "excel-dev",
+      "area": "purchasing",
+      "requirement": "بدهی مبتنی بر فاکتور است نه GRNI. رسید کالا فقط موجودی است. چرخه validate→approve→post→reverse.",
+      "detailed_states": "شاد: ثبت بدهی. لبه: ایجادکننده نمی‌تواند validate کند. مالیات فقط اگر حساب VAT نگاشت شده.",
+      "evidence": "docs/ai/55-AP-POSTING-ARCHITECTURE-1022.md; ApPostingDomain",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AP-002",
+      "source_product": "excel-dev",
+      "area": "purchasing",
+      "requirement": "نگاشت حساب‌های پرداختنی/خرید/تسویه/VAT ورودی/PPV شرکت.",
+      "detailed_states": "شاد: ذخیره نگاشت. مجوز تنظیمات.",
+      "evidence": "ApPostingDomain::setCompanyMap; acc_ap_set_map",
+      "priority": "must"
+    },
+    {
+      "id": "ED-PUR-001",
+      "source_product": "excel-dev",
+      "area": "purchasing",
+      "requirement": "پیش‌نویس سند خرید با ده نوع کالا/خدمت: پیش‌فاکتور، قرارداد، سفارش، فاکتور، برگشت. انبار برای کالا، مرکز هزینه، پروژه. حذف فقط پیش‌نویس. سیاست P2P فاکتور کالای دستی را می‌بندد.",
+      "detailed_states": "شاد: پیش‌نویس. لبه: وقتی P2P اجباری است فاکتور کالای دستی رد مگر استثنا. اصل وضعیت گردش و مودیان را روی ایجاد می‌گذاشت.",
+      "evidence": "AccountingIndustrialModule::purchaseForm/savePurchase/deletePurchase",
+      "priority": "must"
+    },
+    {
+      "id": "ED-SAL-001",
+      "source_product": "excel-dev",
+      "area": "sales",
+      "requirement": "سند فروش جدید همیشه پیش‌نویس است. انواع پیش‌فاکتور/فاکتور/برگشت. انبار، مرکز هزینه، پروژه. وضعیت مودیان. حذف/ابطال پیش‌نویس با نگهبان O2C.",
+      "detailed_states": "شاد: ایجاد پیش‌نویس. لبه: حذف سند پیوندخورده رد. مجوز: accounting.sales.manage. اصل وضعیت مودیان را روی فرم می‌گذاشت.",
+      "evidence": "AccountingIndustrialModule::saveSale/deleteSale; OrderToCashDomain::deleteOrCancelSalesDraft",
+      "priority": "must"
+    },
+    {
+      "id": "ED-O2C-001",
+      "source_product": "excel-dev",
+      "area": "sales",
+      "requirement": "تأیید سفارش سازنده≠تأییدکننده، رزرو بدون حرکت موجودی، تحویل خروج موجودی، پیش‌نویس فاکتور از تحویل. تحویل فاکتور را نهایی یا دفتر را ثبت نمی‌کند.",
+      "detailed_states": "شاد: چرخه O2C. لبه: رزرو جزئی. حاشیه با بهای landed.",
+      "evidence": "docs/ai/40-O2C-ARCHITECTURE-1018.md; docs/ai/16-SALES-FULFILLMENT-MARGIN.md; SalesDomain",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AR-001",
+      "source_product": "excel-dev",
+      "area": "sales",
+      "requirement": "ثبت فاکتور مشتری در دفتر از AccountingPostingDomain::postCustomerInvoice با نگاشت AR و دوره باز.",
+      "detailed_states": "شاد: سند نهایی. لبه: فقط doc_type=invoice. ایدمپوتنت.",
+      "evidence": "AccountingPostingDomain; test_ar_php_e2e_1019.py",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AR-002",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "رسید مشتری: پیش‌نویس→تأیید سازنده≠تأییدکننده→ثبت→برگشت. روش نقد/حواله/POS. تاریخ جلالی.",
+      "detailed_states": "شاد: چرخه. لبه: بدون نگاشت GL صندوق رد. خالی: پیام migrate.",
+      "evidence": "ArSettlementDomain; treasury UI; test_ar_settlement_contracts_1020.py",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AR-003",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "تخصیص رسید ثبت‌شده به فاکتور ثبت‌شده با سقف مانده تخصیص‌نیافته.",
+      "detailed_states": "شاد: allocate. لبه: مبلغ بیش از باز رد. مجوز: accounting.treasury.manage.",
+      "evidence": "ArSettlementDomain::allocate; industrial acc_ar_allocate",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AR-004",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "نگاشت حساب‌های دریافتنی/درآمد/مالیات/صندوق شرکت.",
+      "detailed_states": "شاد: ذخیره نگاشت.",
+      "evidence": "AccountingPostingDomain::setCompanyMap",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TRS-001",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "ایجاد حساب صندوق/بانک/POS با نوع، کد، نام، بانک، شماره، شبا، مانده افتتاحیه.",
+      "detailed_states": "شاد: ایجاد. مجوز: accounting.treasury.manage ایجاد؛ view مشاهده.",
+      "evidence": "AccountingIndustrialModule::treasury; acc_save_cash",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TRS-002",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "نگاشت GL هر حساب صندوق و نگاشت پیش‌فرض صندوق شرکت.",
+      "detailed_states": "شاد: نگاشت. لبه: رسید بدون نگاشت رد می‌شود.",
+      "evidence": "acc_ar_set_cash_account_gl; acc_ar_set_cash_gl; ArSettlementDomain::resolveCashGl",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TRS-003",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "پرداخت تأمین‌کننده: پیش‌نویس، تأیید، ثبت، تخصیص به فاکتور خرید.",
+      "detailed_states": "شاد: چرخه پرداخت و allocate.",
+      "evidence": "ApSettlementDomain; acc_ap_payment_*; acc_ap_allocate",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TRS-004",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "ثبت چک دریافتی/پرداختی با جهت، شماره، مبلغ، سررسید، طرف، حساب، وضعیت چرخه.",
+      "detailed_states": "شاد: ایجاد چک. لبه: وضعیت bounced/canceled.",
+      "evidence": "acc_save_check; AccountingIndustrialModule treasury",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TRS-005",
+      "source_product": "excel-dev",
+      "area": "treasury",
+      "requirement": "گردش صندوق/بانک به‌عنوان اثر تسویه؛ داشبورد جریان نقد و هشدار سررسید در نقشه راه. مغایرت بانکی BLOCKED.",
+      "detailed_states": "شاد: مشاهده گردش. ممنوع: ادعای BANK_RECONCILED.",
+      "evidence": "ACCOUNTING_PRODUCT_ROADMAP_FA treasury; 21-DOMAIN-GAPS-BLOCKED bank recon",
+      "priority": "should"
+    },
+    {
+      "id": "ED-TRD-001",
+      "source_product": "excel-dev",
+      "area": "trade",
+      "requirement": "پرونده تجارت خارجی: پرونده از سند خرید، حمل با ETA≥ETD، هزینه با FX به IRR، ترخیص، نقطه عطف. ثبت دفتر ارز/گمرک در این نسخه نیست.",
+      "detailed_states": "شاد: ایجاد پرونده. لبه: شماره حمل یکتا. مجوز: trade.view/manage. تاریخ جلالی parse.",
+      "evidence": "TradeDomain; TradeModule; test_trade_logistics.py",
+      "priority": "must"
+    },
+    {
+      "id": "ED-TRD-002",
+      "source_product": "excel-dev",
+      "area": "trade",
+      "requirement": "میز بازرگانی فقط‌خواندنی TR-1: شمارش سفارش، در انتظار رسید/تطبیق/بدهی/پرداخت/تخصیص. جهش ممنوع. برچسب PAID از پرداخت تخصیص‌نیافته ممنوع.",
+      "detailed_states": "شاد: شمارنده‌ها. خالی: بدون شرکت. مجوز: procurement.view.",
+      "evidence": "UiCockpitModule; TradingCockpitDomain; test_trading_cockpit_php_e2e_rc1.py; T6 matrix",
+      "priority": "must"
+    },
+    {
+      "id": "ED-BI-001",
+      "source_product": "excel-dev",
+      "area": "bi",
+      "requirement": "هوش تجاری: عملکرد تأمین‌کننده و اثر تعهد حمل بدون ادعای تأخیر علّی.",
+      "detailed_states": "خالی: no_confirmed_purchase_history.",
+      "evidence": "BusinessIntelligenceDomain",
+      "priority": "should"
+    },
+    {
+      "id": "ED-MF-001",
+      "source_product": "excel-dev",
+      "area": "manufacturing",
+      "requirement": "BOM، تأیید سازنده≠تأییدکننده، تغییرناپذیری پس از تأیید، برنامه و پیش‌نمایش نیاز.",
+      "detailed_states": "شاد: ایجاد BOM. مجوز: production.manage. بدون GL WIP.",
+      "evidence": "ProductionDomain; ProductionModule; test_manufacturing_mf1_php_e2e.py",
+      "priority": "must"
+    },
+    {
+      "id": "ED-MF-002",
+      "source_product": "excel-dev",
+      "area": "manufacturing",
+      "requirement": "چرخه سفارش تولید تا بسته شدن: صدور مواد، QC، ضایعات، رسید محصول، عملیات کار. همزمانی صدور fail-closed.",
+      "detailed_states": "شاد: چرخه. لبه: صدور همزمان رد. cockpit حق ثبت موجودی ندارد.",
+      "evidence": "ManufacturingExecutionDomain; RC1 MF-1",
+      "priority": "must"
+    },
+    {
+      "id": "ED-MF-003",
+      "source_product": "excel-dev",
+      "area": "manufacturing",
+      "requirement": "BOM و سفارش تولید صنعتی جدا از SoR تولید.",
+      "detailed_states": "شاد: ذخیره. مجوز: accounting.production.manage.",
+      "evidence": "IndustrialAccountingDomain; php_industrial_accounting_extract_test.php",
+      "priority": "should"
+    },
+    {
+      "id": "ED-MF-004",
+      "source_product": "excel-dev",
+      "area": "costing",
+      "requirement": "بهای تمام‌شده: سیاست WIP/FG GL برابر BLOCKED. کلاس ارزش UNVALUED مجاز. UI نباید ارزش‌گذاری کامل ادعا کند.",
+      "detailed_states": "شاد: گزارش مسدود صادقانه. ممنوع: سند خودکار WIP.",
+      "evidence": "CostingAccountingDomain; T5-VALUATION-DECISION; 21-DOMAIN-GAPS-BLOCKED",
+      "priority": "must"
+    },
+    {
+      "id": "ED-MF-005",
+      "source_product": "excel-dev",
+      "area": "manufacturing",
+      "requirement": "میز تولید فقط‌خواندنی؛ ارزش‌گذاری BLOCKED نشان داده شود.",
+      "detailed_states": "شاد: خواندن. ممنوع: ثبت از cockpit.",
+      "evidence": "ProductionModule cockpit; T6",
+      "priority": "should"
+    },
+    {
+      "id": "ED-BLK-001",
+      "source_product": "excel-dev",
+      "area": "blocked",
+      "requirement": "مغایرت بانکی، حقوق قانونی، و ثبت WIP/FG نباید جعل شود.",
+      "detailed_states": "صادقانه BLOCKED بماند تا تصمیم مالک.",
+      "evidence": "docs/ai/agentic-next/21-DOMAIN-GAPS-BLOCKED.md",
+      "priority": "must"
+    },
+    {
+      "id": "ED-OPS-001",
+      "source_product": "excel-dev",
+      "area": "suite",
+      "requirement": "مجموعه عملیات اختیاری HR/پروژه/POS/خدمت/دارایی/هزینه. پیش‌فرض خاموش. POS فقط پیش‌فاکتور پیش‌نویس. تأیید مرخصی حقوق یا دفتر نمی‌سازد.",
+      "detailed_states": "شاد: CRUD. مجوز: view/manage/approve هر ماژول.",
+      "evidence": "docs/ai/33-ERP-OPERATIONS-SUITE-MVP.md; php_erp_suite_contract_test.php",
+      "priority": "should"
+    },
+    {
+      "id": "ED-OPS-002",
+      "source_product": "excel-dev",
+      "area": "workflow",
+      "requirement": "استودیو گردش‌کار پیش‌فرض خاموش. تعریف draft→active→retired، حداکثر ۱۲ مرحله. سازنده پرونده خودش را حتی به‌عنوان ادمین تأیید نمی‌کند. رد نیاز به دلیل دارد. گردش‌کار سند دامنه را عوض نمی‌کند.",
+      "detailed_states": "شاد: تعریف و تصمیم. مجوز: workflow.manage در برابر approve.",
+      "evidence": "docs/ai/34-ERP-COMPLETE-CAPABILITY-AND-BPM.md; php_workflow_contract_test.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-OPS-003",
+      "source_product": "excel-dev",
+      "area": "enterprise",
+      "requirement": "هشت گروه و ۳۹ نوع رکورد سازمانی با قفل نسخه، ماشین حالت، بایگانی. گذار موجودی/دفتر/حقوق نمی‌سازد.",
+      "detailed_states": "شاد: ایجاد و گذار. لبه: رکورد ریسک از پیش‌نویس مستقیم فعال نشود.",
+      "evidence": "docs/ai/35-ENTERPRISE-CAPABILITY-MATRIX-1015.md; php_enterprise_suite_contract_test.php",
+      "priority": "could"
+    },
+    {
+      "id": "ED-CRM-001",
+      "source_product": "excel-dev",
+      "area": "crm",
+      "requirement": "CRM طرف‌حساب روی acc_parties: مشتری ۳۶۰ با مانده/فروش/مخاطب/فرصت/فعالیت، خط لوله، صف پیگیری. CRM جداگانه هویت موازی نسازد.",
+      "detailed_states": "شاد: ۳۶۰. خالی: پیام جستجوی مشتری خالی. مجوز: crm.view/manage.",
+      "evidence": "CrmDomain::customer360/pipelineSummary/followupQueue; CrmModule; docs/ai/17-CRM-LITE",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-001",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "هویت محصول: سیستم عامل کسب‌وکار AI-بومی. ERP منبع حقیقت است. ممنوع: چت تزئینی و عامل خودمختار آزاد.",
+      "detailed_states": "شاد: دستیار محافظت‌شده. ممنوع: دکمه Ask-AI تزئینی در هر صفحه به‌عنوان جایگزین.",
+      "evidence": "docs/ai/01-NORTH-STAR.md; ADR-026",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-002",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "مدل SQL آزاد، اعتبار پایگاه، شناسه جعلی، مبلغ حدسی و ثبت مستقیم ندارد. واقعیت جاری از ابزار قطعی است.",
+      "detailed_states": "ممنوع: SQL مدل.",
+      "evidence": "ADR-003/004/009/012; governance",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-003",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "جهش پرریسک: پیشنهاد → تأیید انسان → اجرای قطعی → ممیزی. تأیید خودکار نیست. ثبت/حذف/برگشت به‌عنوان ابزار LLM ممنوع.",
+      "detailed_states": "شاد: پیشنهاد. مجوز: ai.actions.approve برای پیش‌نویس فروش/سند.",
+      "evidence": "docs/ai/09-COMMERCIAL-MVP-RELEASE.md; RC1 contracts §7",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-004",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "گفتگو در ai_jobs صف می‌شود و worker یا host_api آن را تمام می‌کند؛ پیشرفت زنده SSE/poll.",
+      "detailed_states": "شاد: صف و پاسخ. لبه: شکست job. خالی: بدون کلید پیام صادق.",
+      "evidence": "AiModule ai_queue_chat; engine/worker.py; docs/AI_ACCOUNTING_ARCHITECTURE_FA.md",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-005",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "رجیستری ابزار تایپ‌شده با ده‌ها توصیف‌گر خواندن و پیشنهاد. worker خواندن را اجرا می‌کند؛ جهش پیشنهاد می‌شود.",
+      "detailed_states": "شاد: کاتالوگ. ممنوع: ابزار نوشتنی بدون پیشنهاد.",
+      "evidence": "AiToolRegistry; docs/AI_ACCOUNTING_ARCHITECTURE_FA.md §4",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-006",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "کاتالوگ مهارت AiCapabilityRegistry فیلترشده با مجوز.",
+      "detailed_states": "شاد: فهرست مهارت. مجوز: ai.use.",
+      "evidence": "AiCapabilityRegistry.php",
+      "priority": "should"
+    },
+    {
+      "id": "ED-AI-007",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "تأیید انسانی روی صفحه AI اصلی «تأیید و اجرا» را با هم انجام می‌داد.",
+      "detailed_states": "شاد: یک کلیک تأیید و اجرا پس از انسان.",
+      "evidence": "AiModule; AiRepository::approveProposal",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-008",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "موتور Host API از PHP روی HTTPS به ارائه‌دهنده ابری؛ کلید فقط env؛ کار host_api بدون Python تخلیه می‌شود.",
+      "detailed_states": "شاد: پاسخ مدل. لبه: کلید غایب پیام صادق. Ollama روی هاست ممنوع.",
+      "evidence": "AiHostApiEngine; php_host_api_engine_test.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-009",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "worker پایتون با توکن aiw_، lease خروجی، ابزار و نتیجه. cPanel کنترل‌پلین است.",
+      "detailed_states": "شاد: worker آنلاین. لبه: worker قطع. توکن یک‌بار نمایش.",
+      "evidence": "engine/worker.py; engine/README_FA.md; ai_api.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-010",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "خواندن مالی grounded: عکس فوری، فروش/خرید، تراز، دفتر طرف، تحلیل جلالی. سؤال مانده فارسی باید search_parties سپس party_ledger برود.",
+      "detailed_states": "شاد: پاسخ با محدوده سند. لبه: موفقیت job بدون درستی کسب‌وکار پذیرش نیست.",
+      "evidence": "ADR-021; docs/ai/12-FINANCE-CAPABILITY-MATRIX.md; tests/test_party_balance_routing.py",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-011",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "نوشتن اثبات‌شده AI: پیش‌نویس فاکتور فروش؛ رسید grounded به پیش‌نویس سند متوازن. حساب مبهم fail-closed. تأیید فقط پیش‌نویس می‌سازد.",
+      "detailed_states": "شاد: پیشنهاد. لبه: retry همزمان همان شناسه پیشنهاد.",
+      "evidence": "v8.3/v8.9/v9.3 live jobs; ADR-016",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-012",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "معیار و یافته قطعی، پیش‌بینی فقط ماه جلالی کامل، توصیه پیش‌دستانه با proposal_created=false.",
+      "detailed_states": "شاد: یافته با شدت. ممنوع: مدل یافته جدید اختراع کند.",
+      "evidence": "docs/ai/04-ROADMAP.md; Jobs #45–#48",
+      "priority": "should"
+    },
+    {
+      "id": "ED-AI-013",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "هر نتیجه mode، model، ابزار، trace پالوده، ریسک، وضعیت پیشنهاد و تأخیر را نشان دهد. مرورگر نباید آرگومان ابزار بگیرد.",
+      "detailed_states": "شاد: مشاهده‌پذیری. ممنوع: نشت آرگومان.",
+      "evidence": "ADR-017/018; php_live_observability_test.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-014",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "درگاه ارائه‌دهنده local_only|local_first|cloud_first|cloud_only. پیش‌فرض local-first. کلید ابر فقط runtime.",
+      "detailed_states": "شاد: انتخاب سیاست. لبه: قطع PC با worker cloud_only دوم.",
+      "evidence": "docs/ai/11-MODEL-PROVIDER-GATEWAY.md; ADR-020",
+      "priority": "should"
+    },
+    {
+      "id": "ED-AI-015",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "نوار کناری سراسری روی صفحات احرازشده؛ گفتگو بین ناوبری بماند؛ @ جستجوی قطعی؛ صفحه جاری زمینه است.",
+      "detailed_states": "شاد: sidecar. موبایل: برگه پایین. RTL: لبه مناسب بدون پوشاندن جدول.",
+      "evidence": "ADR-027/028; docs/ai/20; BusinessCopilot.php; assets/business-copilot.js",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-016",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "حلقه عامل محدود: مدل فقط action_id مات انتخاب کند؛ سرور ابزار و آرگومان را بسازد. حداکثر ۴ ابزار خواندن.",
+      "detailed_states": "شاد: انتخاب شناسه. DEGRADED موفقیت مدل نیست.",
+      "evidence": "docs/ai/26-AGENT-INTELLIGENCE-KERNEL.md; ADR-031/032",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-017",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "RAG برای اسناد مالیات/قرارداد/راهنما؛ هرگز برای مانده جاری. ACL فضای کار→شرکت→سند→نقش.",
+      "detailed_states": "شاد: استناد DOCUMENT_EVIDENCE جدا از LIVE_ERP_FACT.",
+      "evidence": "docs/ai/02-domains/rag-knowledge.md; php_enterprise_rag_acl_test.php",
+      "priority": "should"
+    },
+    {
+      "id": "ED-AI-018",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "نمای MCP پیش‌فرض خاموش؛ فقط mcp_enabled=1 روشن کند؛ تأیید/اجرا از MCP ممنوع؛ وقتی خاموش HTTP 503.",
+      "detailed_states": "شاد: خاموش پیش‌فرض. ممنوع: SQL/فایل.",
+      "evidence": "docs/ai/agentic-next/07-MCP-SECURITY-AND-CONTRACT.md; php_mcp_security_test.php",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-019",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "عامل جهانی فارسی فقط از AiToolRegistry؛ نوشتن فقط propose_erp_operation پس از تأیید.",
+      "detailed_states": "شاد: خواندن کاتالوگ. ممنوع: CRUD عمومی دفتر.",
+      "evidence": "ADR-033; php_universal_ai_agent_contract_test.php; master status UNIVERSAL_ERP_AGENT_BLOCKED",
+      "priority": "should"
+    },
+    {
+      "id": "ED-AI-020",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "مسیرهای معنایی lookup/remember، بازخورد، صف کار، ممیزی صف و توکن worker.",
+      "detailed_states": "شاد: تاریخچه کار. بازخورد نوشتن در کد اصلی PHP یافت نشد.",
+      "evidence": "AiSchema ai_semantic_routes/ai_feedback/ai_jobs; Audit.php",
+      "priority": "should"
+    },
+    {
+      "id": "ED-AI-021",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "حالت‌های host_api / remote_worker / auto با دلیل انتخاب. URL worker به‌تنهایی آمادگی نیست.",
+      "detailed_states": "شاد: حالت مؤثر نمایش داده شود. auto وقتی کلید هست و worker ناسالم host را ترجیح دهد.",
+      "evidence": "AiHostApiEngine::resolveMode; engine README",
+      "priority": "must"
+    },
+    {
+      "id": "ED-AI-022",
+      "source_product": "excel-dev",
+      "area": "ai",
+      "requirement": "چهار نقش Business Copilot: Assistant، Analyst، Operator محافظت‌شده، و Supervisor خودمختار بعدی. نقش تجربه مجوز نمی‌دهد. MVP C خانه هوشمند / Role Brief پس از پذیرش معنایی MVP-B آمده بود و در اسناد اصلی هنوز NEXT مانده است.",
+      "detailed_states": "شاد: P0 برابر Assistant+Analyst+Operator محافظت‌شده. لبه: خودمختاری بعداً. ممنوع: نقش UI اختیار اضافه کند. خانه هوشمند تا پذیرش معنایی بسته نشود.",
+      "evidence": "docs/ai/01-NORTH-STAR.md; docs/ai/04-ROADMAP.md; docs/ai/00-START-HERE.md",
+      "priority": "should"
+    },
+    {
+      "id": "ED-RC1-001",
+      "source_product": "excel-dev",
+      "area": "release",
+      "requirement": "پذیرش RC1: TR-1 خرید داخلی تا تسویه صفر، TR-2 فروش، MF-1 تولید با GL_BLOCKED، SYS-1 بومی‌سازی، OPS-1 مهاجرت.",
+      "detailed_states": "شاد: دروازه MySQL. تولید هنوز NOT_DEPLOYED. CI تجاری به‌تنهایی کافی نیست.",
+      "evidence": "tests/rc1/*; rc1_acceptance_gate.py; .github/workflows/rc1-mysql-php-gate.yml",
+      "priority": "must"
+    },
+    {
+      "id": "ED-REL-001",
+      "source_product": "excel-dev",
+      "area": "release",
+      "requirement": "صداقت انتشار: Done بدون سطح اعتبارسنجی ممنوع. تولید/cPanel بدون GO مالک مجاز نیست.",
+      "detailed_states": "واژگان IMPLEMENTED تا NOT_DEPLOYED.",
+      "evidence": "docs/ai/00-GOVERNANCE.md; 00-START-HERE.md",
+      "priority": "must"
+    },
+    {
+      "id": "ED-V1-001",
+      "source_product": "excel-dev",
+      "area": "historical",
+      "requirement": "اقلام README اول: داشبورد KPI، پیامک قاصدک، مغایرت بانکی به‌عنوان قابلیت V1.",
+      "detailed_states": "V3 داشبورد را با تقویم عوض کرد. مغایرت بعداً BLOCKED شد.",
+      "evidence": "git show ce0496c:README_FA.md vs README_FA.md V3 vs 53/21",
+      "priority": "could"
+    },
+    {
+      "id": "ED-ACC-010",
+      "source_product": "excel-dev",
+      "area": "accounting",
+      "requirement": "هسته حسابداری موجود بستر MVP بود: شرکت، سرفصل، طرف، کالا، فروش، خرید، اسناد، تراز، دفتر طرف. تکمیل کامل حقوق/دارایی/مالیات بعداً deferred یا جزئی شد.",
+      "detailed_states": "شاد: عملیات روزمره دفتر. لبه: موارد deferred نباید جعل شوند.",
+      "evidence": "docs/ai/02-domains/accounting-financial.md; ADR-015",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-001",
+      "source_product": "ErpSmart",
+      "area": "platform",
+      "requirement": "CRM ماژولار خودمیزبان Laravel 11 + Vue 3 با ماژول‌های nWidart. SPA از app.js ماژول‌ها بوت شود.",
+      "detailed_states": "شاد: بوت SPA. لبه: import غایب → ۴۰۴. مجوز: Sanctum. خطا: Vite/hot. موبایل: CHANGELOG کاملاً واکنش‌گرا.",
+      "evidence": "E:\\Projects\\ErpSmart composer.json package.json; 43caaed resources/js/app.js; HEAD imports through Builder",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-002",
+      "source_product": "ErpSmart",
+      "area": "platform",
+      "requirement": "Vue سراسری از public/vendor/vue سرو شود نه unpkg.",
+      "detailed_states": "شاد: بوت آفلاین. خطا: Vue is not defined.",
+      "evidence": "Application::vueSrc(); docs/ai/03-adr/offline-frontend-assets.md",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-003",
+      "source_product": "ErpSmart",
+      "area": "platform",
+      "requirement": "صفحات احرازشده در MainLayout پیچیده شوند.",
+      "detailed_states": "شاد: داشبورد/تنظیمات. لبه: noPadding برای ۴۰۳. موبایل: ردیف اقدام.",
+      "evidence": "modules/Core/resources/js/components/MainLayout.vue",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-004",
+      "source_product": "ErpSmart",
+      "area": "platform",
+      "requirement": "فهرست ResourceTable: نمای ذخیره‌شده، جستجو، فیلتر، سفارشی ستون، اقدام گروهی، صفحه‌بندی.",
+      "detailed_states": "خالی: No data available. جستجوی بی‌نتیجه. بارگذاری. مجوز: اقدامات از authorization.",
+      "evidence": "ResourceTable.vue HEAD; Core lang table.php; CHANGELOG 1.7.0",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-005",
+      "source_product": "ErpSmart",
+      "area": "platform",
+      "requirement": "CRUD منبع از /api/{resource} وقتی WithResourceRoutes؛ جدول، ورود/خروج، رسانه، زباله، کلون، خط زمان.",
+      "detailed_states": "شاد: الگوی Deal/Contact. مجوز: policy. خطا: ۴۰۳.",
+      "evidence": "modules/Core/routes/api.php; entity-lifecycle.md",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-006",
+      "source_product": "ErpSmart",
+      "area": "platform",
+      "requirement": "فیلد سفارشی، نما، داشبورد، جستجوی سراسری، برچسب، برگشت ورود، انتخاب حذف نرم.",
+      "detailed_states": "شاد: تنظیمات فیلد برای Contact/Company/Deal/Product.",
+      "evidence": "CHANGELOG 1.0.0–1.7.0; Core API",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-007",
+      "source_product": "ErpSmart",
+      "area": "i18n",
+      "requirement": "زبان پیش‌فرض en؛ زبان‌ها از lang/ و ماژول. کاربر زبان ترجیحی دارد.",
+      "detailed_states": "اصل HEAD نام locale فارسی را در فهرست داشت؛ بسته ترجمه fa_IR در git HEAD نبود.",
+      "evidence": "E: HEAD config/app.php locale=en; HEAD modules/Core/config/locales.php fa_IR; git ls-tree HEAD lang بدون fa_IR",
+      "priority": "must"
+    },
+    {
+      "id": "ES-PLT-008",
+      "source_product": "ErpSmart",
+      "area": "i18n",
+      "requirement": "استراتژی سازنده اصل: RTL سراسری اجباری نشود؛ کار آینده ممیزی‌شده.",
+      "detailed_states": "HEAD بدون dir و بدون fa_IR در git.",
+      "evidence": "docs/ai/03-architecture/builder-studio-rtl-strategy.md; HEAD app.blade.php",
+      "priority": "could"
+    },
+    {
+      "id": "ES-AUTH-001",
+      "source_product": "ErpSmart",
+      "area": "auth",
+      "requirement": "ورود و بازنشانی رمز؛ ثبت‌نام/تأیید غیرفعال.",
+      "detailed_states": "شاد: ورود. خطا: اعتبار نامعتبر.",
+      "evidence": "modules/Auth/routes/web.php",
+      "priority": "must"
+    },
+    {
+      "id": "ES-USR-001",
+      "source_product": "ErpSmart",
+      "area": "users",
+      "requirement": "دعوت نماینده، تیم، مدیر تیم، منطقه زمانی، پروفایل، اعلان، توکن API اگر access-api.",
+      "detailed_states": "مجوز: دعوت/تیم برای admin. پیش‌فرض API کاربر جدید خاموش.",
+      "evidence": "CHANGELOG 1.0.0; modules/Users/routes",
+      "priority": "must"
+    },
+    {
+      "id": "ES-USR-002",
+      "source_product": "ErpSmart",
+      "area": "users",
+      "requirement": "نقش Spatie؛ مجوز own/all/team؛ میانبر super-admin.",
+      "detailed_states": "شاد: نقش زیرمجموعه. خطا: ۴۰۳. لبه: Warehouse نباید own/team ثبت کند.",
+      "evidence": "config/permission.php; PermissionsProvider; Gate::before",
+      "priority": "must"
+    },
+    {
+      "id": "ES-USR-003",
+      "source_product": "ErpSmart",
+      "area": "users",
+      "requirement": "تنظیمات فقط ادمین: فیلد سفارشی، بارگذاری ماژول، گردش‌کار، قالب نامه، نقش، لاگ.",
+      "detailed_states": "مجوز: middleware admin.",
+      "evidence": "Core/routes/api.php middleware admin",
+      "priority": "must"
+    },
+    {
+      "id": "ES-CRM-001",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "مخاطب و شرکت CRM: CRUD، انجمن، آخرین تماس، برچسب، ورود، پیوند دامنه ایمیل.",
+      "detailed_states": "شاد: /contacts /companies. خالی/خطا: قرارداد جدول.",
+      "evidence": "CHANGELOG; Contacts routes.js",
+      "priority": "must"
+    },
+    {
+      "id": "ES-CRM-002",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "معاملات: خط لوله/مرحله، کانبان، برد/باخت، دلیل باخت، محصول billable، مبلغ منفی.",
+      "detailed_states": "شاد: /deals و /deals/board.",
+      "evidence": "CHANGELOG 1.0.0; Deals routes",
+      "priority": "must"
+    },
+    {
+      "id": "ES-CRM-003",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "فعالیت: وظیفه/تماس/جلسه، یادآور، تقویم، همگام Google/Outlook.",
+      "detailed_states": "شاد: /activities و تقویم. لبه: فیلتر تقویم view_id را جدول اجباری می‌کند.",
+      "evidence": "CHANGELOG; Activities routes",
+      "priority": "must"
+    },
+    {
+      "id": "ES-CRM-004",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "یادداشت روی منابع هسته و نظر روی خط زمان.",
+      "detailed_states": "شاد: افزودن یادداشت/نظر.",
+      "evidence": "CHANGELOG 1.0.0; Notes/Comments modules",
+      "priority": "must"
+    },
+    {
+      "id": "ES-CRM-005",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "گزارش تماس و VoIP داخل برنامه با Twilio.",
+      "detailed_states": "مجوز: use voip.",
+      "evidence": "Calls routes; CHANGELOG",
+      "priority": "should"
+    },
+    {
+      "id": "ES-CRM-006",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "فرم وب عمومی /forms/f/{uuid} برای جذب معامله/سرنخ؛ کلون فرم.",
+      "detailed_states": "شاد: ارسال عمومی. حالت تاریک روی فرم خاموش.",
+      "evidence": "WebForms routes; CHANGELOG 1.5.0",
+      "priority": "should"
+    },
+    {
+      "id": "ES-CRM-007",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "چندبرند برای اسناد و تنظیمات.",
+      "detailed_states": "شاد: برند برای ارسال سند لازم است.",
+      "evidence": "Brands module; CHANGELOG 1.1.7–1.5.0",
+      "priority": "should"
+    },
+    {
+      "id": "ES-CRM-008",
+      "source_product": "ErpSmart",
+      "area": "crm",
+      "requirement": "ThemeStyle و Translator داخل برنامه.",
+      "detailed_states": "ماژول‌ها در HEAD روشن.",
+      "evidence": "modules_statuses.json; CHANGELOG 1.1.8",
+      "priority": "could"
+    },
+    {
+      "id": "ES-MAIL-001",
+      "source_product": "ErpSmart",
+      "area": "mail",
+      "requirement": "صندوق IMAP/Gmail/Outlook؛ شخصی در برابر مشترک؛ همگام، پاسخ، برچسب، ارسال زمان‌بندی، قالب.",
+      "detailed_states": "مجوز: access shared inbox.",
+      "evidence": "MailClient routes; CHANGELOG 1.0.0",
+      "priority": "must"
+    },
+    {
+      "id": "ES-DOC-001",
+      "source_product": "ErpSmart",
+      "area": "documents",
+      "requirement": "اسناد پیشنهاد/قرارداد: قالب، PDF، پیوند عمومی /d/{uuid}، امضا/پذیرش، ارسال زمان‌بندی.",
+      "detailed_states": "شاد: ایجاد/ارسال/امضا. لبه: ارسال بدون برند/حساب نامه. مجوز: UUID عمومی در برابر احراز.",
+      "evidence": "Documents routes; documents lang",
+      "priority": "must"
+    },
+    {
+      "id": "ES-BIL-001",
+      "source_product": "ErpSmart",
+      "area": "billable",
+      "requirement": "کاتالوگ محصول، اقلام خط، مالیات، تخفیف؛ مصرف در معامله و سند.",
+      "detailed_states": "شاد: محصول و خط. لبه: تخفیف ۱۰۰٪.",
+      "evidence": "Billable routes; CHANGELOG",
+      "priority": "must"
+    },
+    {
+      "id": "ES-AUT-001",
+      "source_product": "ErpSmart",
+      "area": "automation",
+      "requirement": "گردش‌کار Concord در تنظیمات: محرک/اقدام، وب‌هوک، مرحله معامله، ایجاد/تکمیل فعالیت.",
+      "detailed_states": "شاد: تعریف گردش. لبه: activity_types خالی UI را می‌شکند.",
+      "evidence": "CHANGELOG; Core workflows API",
+      "priority": "must"
+    },
+    {
+      "id": "ES-INT-001",
+      "source_product": "ErpSmart",
+      "area": "integrations",
+      "requirement": "Zapier، OAuth گوگل/مایکروسافت، Pusher.",
+      "detailed_states": "شاد: اتصال. خطا: بدون اعتبار.",
+      "evidence": "CHANGELOG; Core settings",
+      "priority": "should"
+    },
+    {
+      "id": "ES-WH-001",
+      "source_product": "ErpSmart",
+      "area": "warehouse",
+      "requirement": "انبار به‌عنوان منبع CRM: نام، کد، شرح، فعال. CRUD، جدول، مجوز، فیلد سفارشی، ورود/خروج، کلون، یادداشت، رسانه.",
+      "detailed_states": "شاد: /warehouses. خالی: Create your first warehouse. مجوز: master_data_global؛ بدون view صفر ردیف.",
+      "evidence": "Warehouse resource/policy/lang; HEAD 01-PROJECT-MAP",
+      "priority": "should"
+    },
+    {
+      "id": "ES-WH-002",
+      "source_product": "ErpSmart",
+      "area": "warehouse",
+      "requirement": "انبار CRM موجودی نیست. مکان و حرکت کالا در نقشه اصل کار آینده بود.",
+      "detailed_states": "نباید انبار CRM با دفتر موجودی یکی گرفته شود.",
+      "evidence": "git show 43caaed:docs/ai/01-PROJECT-MAP.md; warehouse empty_state",
+      "priority": "should"
+    },
+    {
+      "id": "ES-BLD-001",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "بارگذاری/فعال ماژول از تنظیمات؛ CLI erpsmart:make-module فقط dry-run/preview؛ --write رد شود.",
+      "detailed_states": "شاد: dry-run. ممنوع: نوشتن واقعی CLI.",
+      "evidence": "ErpsmartMakeModuleCommand.php; Core modules API",
+      "priority": "should"
+    },
+    {
+      "id": "ES-BLD-002",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "استودیو سازنده فقط ادمین: پیش‌نویس JSON، فراداده فیلد/چیدمان، اعتبارسنجی، پیش‌نمایش بدون نوشتن ماژول runtime.",
+      "detailed_states": "شاد: /builder/definitions. مجوز: admin + superAdmin. خالی: صفر تعریف.",
+      "evidence": "routes/api.php; Builder routes.js; builder-studio-ui-shell.md",
+      "priority": "should"
+    },
+    {
+      "id": "ES-BLD-003",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "چرخه تعریف: بایگانی/بازگردانی/حذف فقط پیش‌نویس منتشرنشده.",
+      "detailed_states": "ممنوع: حذف runtime.",
+      "evidence": "builder-definition-lifecycle-mvp.md",
+      "priority": "should"
+    },
+    {
+      "id": "ES-BLD-004",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "زنجیره ایمنی انتشار: آمادگی، dry-run، تصویر نامزد، تأیید انسان، preflight، سابقه اجرا. تأیید ≠ انتشار.",
+      "detailed_states": "شاد: dry-run فایل. ممنوع: انتشار بدون زنجیره.",
+      "evidence": "builder-publish-execution-architecture.md; 2026-07-02 commits",
+      "priority": "should"
+    },
+    {
+      "id": "ES-BLD-005",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "نوشتن runtime محافظت‌شده؛ پیش‌فرض خاموش؛ kill-switch، پشتیبان، تأیید اپراتور.",
+      "detailed_states": "پیش‌فرض BUILDER_RUNTIME_WRITE_ENABLED false.",
+      "evidence": "config/builder.php; HEAD commit 67500e5",
+      "priority": "could"
+    },
+    {
+      "id": "ES-BLD-006",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "اتوماسیون سازنده فقط فراداده است و گردش/ایمیل/وظیفه اجرا نمی‌کند.",
+      "detailed_states": "شاد: ویرایش فراداده.",
+      "evidence": "builder-studio-automation-metadata-editor.md",
+      "priority": "could"
+    },
+    {
+      "id": "ES-BLD-007",
+      "source_product": "ErpSmart",
+      "area": "builder",
+      "requirement": "سازنده AI در اصل فقط معماری بود؛ AI می‌تواند پیش‌نویس بسازد و نباید منتشرشده ادعا کند.",
+      "detailed_states": "MCP آینده.",
+      "evidence": "ai-builder-contract.md",
+      "priority": "could"
+    },
+    {
+      "id": "ES-SAAS-001",
+      "source_product": "ErpSmart",
+      "area": "saas",
+      "requirement": "ماژول SaaS: ثبت مستأجر، فرود، بسته، صفحه، کد فعال‌سازی. اسناد داخلی فعال‌سازی را ناتمام دانسته‌اند.",
+      "detailed_states": "حاضر اما حل‌نشده.",
+      "evidence": "modules/Saas; entity-lifecycle pitfalls; backlog",
+      "priority": "could"
+    },
+    {
+      "id": "ES-INS-001",
+      "source_product": "ErpSmart",
+      "area": "installer",
+      "requirement": "نصب‌کننده: نیازمندی، مجوز، پایگاه، کاربر اول، پایان. نصب دوباره وقتی نصب شده مسدود.",
+      "detailed_states": "شاد: نصب تازه. لبه: نصب‌شده به برنامه برگردد.",
+      "evidence": "Installer routes; InstallController",
+      "priority": "must"
+    },
+    {
+      "id": "ES-UPD-001",
+      "source_product": "ErpSmart",
+      "area": "updater",
+      "requirement": "به‌روزرسانی یک‌کلیکی، وصله، مهاجرت، کلید خرید. میان‌افزار تا پایان به‌روزرسانی برنامه را می‌بندد.",
+      "detailed_states": "شاد: migrate. لبه: نسخه.",
+      "evidence": "Updater routes; CHANGELOG 1.0.0",
+      "priority": "must"
+    },
+    {
+      "id": "ES-IMP-001",
+      "source_product": "ErpSmart",
+      "area": "import",
+      "requirement": "ورود منبع Importable با مراحل بارگذاری، نگاشت، اجرا، برگشت. خروج Exportable.",
+      "detailed_states": "شاد: ورود مخاطب/معامله/انبار/محصول/فعالیت.",
+      "evidence": "ImportController; ContactsIndex import menu",
+      "priority": "must"
+    },
+    {
+      "id": "ES-NOT-001",
+      "source_product": "ErpSmart",
+      "area": "notifications",
+      "requirement": "اعلان نامه/پایگاه/پخش؛ تنظیمات اعلان کاربر؛ /notifications.",
+      "detailed_states": "شاد: فهرست اعلان.",
+      "evidence": "NotificationController; Core routes",
+      "priority": "should"
+    },
+    {
+      "id": "ES-DSH-001",
+      "source_product": "ErpSmart",
+      "area": "dashboards",
+      "requirement": "داشبورد و کارت‌های بینش Core.",
+      "detailed_states": "شاد: /dashboard. ویرایش کارت.",
+      "evidence": "DashboardController; dashboards routes",
+      "priority": "must"
+    },
+    {
+      "id": "ES-ACT-001",
+      "source_product": "ErpSmart",
+      "area": "actions",
+      "requirement": "اجرای اقدام منبع از POST /{resource}/actions/{action}/run شامل حذف/کلون گروهی.",
+      "detailed_states": "شاد: اقدام ردیف.",
+      "evidence": "modules/Core/routes/api.php",
+      "priority": "must"
+    },
+    {
+      "id": "ES-FLT-001",
+      "source_product": "ErpSmart",
+      "area": "filters",
+      "requirement": "قواعد فیلتر منبع و فیلترهای غنی Contact.",
+      "detailed_states": "شاد: فیلتر فهرست.",
+      "evidence": "Resource filters(); Contact filters",
+      "priority": "must"
+    },
+    {
+      "id": "ES-VEW-001",
+      "source_product": "ErpSmart",
+      "area": "views",
+      "requirement": "نمای ذخیره‌شده DataView و /api/views.",
+      "detailed_states": "شاد: ذخیره نما و ماندن آخرین فیلتر.",
+      "evidence": "DataView model; CHANGELOG keep last saved filter",
+      "priority": "must"
+    }
+  ],
+  "unification_constraints_not_original_requirements": [
+    {
+      "id": "UNIFY-001",
+      "source": "Cursor-ErpSmart-excel-dev.md",
+      "text": "ErpSmart مالک پوسته/احراز/نقش/منو/Builder؛ excel-dev مالک دامنه و SoR. بدون dual-write و بدون CRUD سازنده برای دفتر/موجودی."
+    },
+    {
+      "id": "UNIFY-002",
+      "source": "Cursor-ErpSmart-excel-dev.md",
+      "text": "تأیید پیشنهاد و اجرا دو انتقال جدا. confirm دیگر انتقال نیست."
+    },
+    {
+      "id": "UNIFY-003",
+      "source": "Cursor-ErpSmart-excel-dev.md",
+      "text": "نگاشت صریح کاربر به workspace+company+actor. fallback اولین شرکت ممنوع. boot درخواست seed نکند."
+    },
+    {
+      "id": "UNIFY-004",
+      "source": "Cursor-ErpSmart-excel-dev.md",
+      "text": "محصول فارسی RTL کامل روی همان دامنه excel2. استقرار cPanel تا دسترسی fail-closed بماند."
+    }
+  ],
+  "suggestions_neither_product_had": [
+    "ورود یکپارچه SSO بین کاربر ErpSmart و کاربر excel-dev",
+    "نمای ممیزی واحد برای audit_logs ریشه و Changelog CRM",
+    "همگام‌سازی دوطرفه Contacts با acc_parties یا Products با acc_items",
+    "ماتریس RTL روی Firefox علاوه بر Chromium",
+    "ورود CSV برای منابع SoR مشابه Importable CRM"
+  ]
+}

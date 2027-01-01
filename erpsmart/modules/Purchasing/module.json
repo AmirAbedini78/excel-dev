@@ -1,0 +1,12 @@
+{
+    "name": "Purchasing",
+    "alias": "purchasing",
+    "version": "1.0.0",
+    "description": "Read-only purchase documents, three-way match bills, and AP payments. Writes stay on excel-dev.",
+    "keywords": [],
+    "priority": 46,
+    "providers": [
+        "Modules\\Purchasing\\Providers\\PurchasingServiceProvider"
+    ],
+    "files": []
+}

@@ -68,26 +68,29 @@ try {
     $body=ai_body();
     $action=trim((string)($_GET['action'] ?? $body['action'] ?? ''));
 
+    $providerStrategy=class_exists('AiHostApiEngine')?AiHostApiEngine::configuredProviderStrategy():'local_first';
+
     if($action==='register'){
         $node=AiRepository::registerNode($token,$body);
         ai_json(['ok'=>true,'node'=>[
             'id'=>(int)$node['id'],'node_uid'=>$node['node_uid'],'node_name'=>$node['node_name'],
             'capabilities'=>json_decode((string)($node['capabilities_json']??'[]'),true)?:[],
             'current_jobs'=>(int)$node['current_jobs']
-        ],'tools'=>AiToolRegistry::descriptors(),'server_time'=>date(DATE_ATOM)]);
+        ],'tools'=>AiToolRegistry::descriptors(),'provider_strategy'=>$providerStrategy,'server_time'=>date(DATE_ATOM)]);
     }
 
     if($action==='lease'){
         // A lease call doubles as heartbeat/resource refresh, making nodes self-healing.
         $node=AiRepository::registerNode($token,$body);
         $job=AiRepository::leaseJob($token,$node,(int)($body['lease_seconds']??300));
-        if(!$job) ai_json(['ok'=>true,'job'=>null,'poll_after_seconds'=>max(2,min(60,(int)($body['idle_seconds']??8)))]);
+        if(!$job) ai_json(['ok'=>true,'job'=>null,'provider_strategy'=>$providerStrategy,'poll_after_seconds'=>max(2,min(60,(int)($body['idle_seconds']??8)))]);
         $context=json_decode((string)($job['context_json']??'{}'),true);if(!is_array($context))$context=[];
+        $context['provider_strategy']=$providerStrategy;
         ai_json(['ok'=>true,'job'=>[
             'id'=>(int)$job['id'],'job_type'=>$job['job_type'],'company_id'=>$job['company_id']?(int)$job['company_id']:null,
             'conversation_id'=>$job['conversation_id']?(int)$job['conversation_id']:null,'prompt'=>$job['prompt'],
             'context'=>$context,'lease_token'=>$job['lease_token'],'lease_expires_at'=>$job['lease_expires_at']??null
-        ],'tools'=>AiToolRegistry::descriptors()]);
+        ],'tools'=>AiToolRegistry::descriptors(),'provider_strategy'=>$providerStrategy]);
     }
 
     if($action==='heartbeat'){
@@ -96,7 +99,7 @@ try {
             $progress=$body['progress']??[];if(!is_array($progress))$progress=[];
             AiRepository::touchLease($token,$node,(int)$body['job_id'],(string)$body['lease_token'],(int)($body['lease_seconds']??300),$progress);
         }
-        ai_json(['ok'=>true,'server_time'=>date(DATE_ATOM)]);
+        ai_json(['ok'=>true,'provider_strategy'=>$providerStrategy,'server_time'=>date(DATE_ATOM)]);
     }
 
     if($action==='tool'){

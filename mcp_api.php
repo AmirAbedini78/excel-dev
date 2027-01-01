@@ -6,7 +6,10 @@
  * Authenticates via Bearer API token + ai.use permission; company scope is
  * enforced per tools/call. Never exposes shell/SQL/filesystem tools.
  */
+ob_start();
 require __DIR__ . '/app/bootstrap.php';
+// Runtime config may emit a BOM; discard it so disabled MCP can still send HTTP 503.
+ob_end_clean();
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');

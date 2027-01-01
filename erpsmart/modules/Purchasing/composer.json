@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/purchasing",
+    "description": "Read-only purchase documents, three-way match bills, and AP payments.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Purchasing\\": "app/"
+        }
+    }
+}

@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "name": "RootOperations",
+    "namespace": "Modules\\AiBridge",
+    "singularLabel": "عملیات",
+    "pluralLabel": "عملیات",
+    "table": "root_operations_reads",
+    "routeName": "operations-desk",
+    "resourceName": "root-operations",
+    "icon": "OfficeBuilding"
+  },
+  "resource": {
+    "modelClass": "Modules\\AiBridge\\Services\\RootAppGateway",
+    "titleField": "name",
+    "orderBy": "name",
+    "hasDetailView": true,
+    "globalSearchAction": "float"
+  },
+  "fields": [
+    {"name": "name", "type": "text", "label": "نام", "primary": true, "visibility": {"index": true, "detail": true, "create": false, "update": false}},
+    {"name": "code", "type": "text", "label": "کد", "visibility": {"index": true, "detail": true, "create": false, "update": false}},
+    {"name": "kind", "type": "select", "label": "نوع", "options": ["party", "item", "proposal", "snapshot"], "visibility": {"index": true, "detail": true, "create": false, "update": false}}
+  ],
+  "capabilities": {
+    "tableable": true,
+    "hasDetailView": true,
+    "importable": false,
+    "exportable": false,
+    "bulkDelete": false,
+    "softDeletes": false,
+    "approvals": false
+  },
+  "aibridge": {
+    "read_only": true,
+    "in_process": true,
+    "sor_tools": ["company_snapshot", "search_parties", "search_items", "master_data_search", "copilot_capabilities"],
+    "proposal_confirm": "explicit_ui_no_post",
+    "publish_blocked_reason": "Screens read the repository-root kernel. Do not publish a writable table or post GL, stock, or cash."
+  }
+}

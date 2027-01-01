@@ -1,0 +1,184 @@
+{
+  "name": "ERPSMART Builder Studio Component Map",
+  "builder_app_entry": {
+    "file": "modules/Builder/resources/js/app.js",
+    "role": "Registers Builder frontend routes in the application module boot flow.",
+    "edits_definition_json": false,
+    "calls_api": false,
+    "risk_level": "low",
+    "notes": "Should stay narrow and only register Builder Studio UI routes."
+  },
+  "routes_file": {
+    "file": "modules/Builder/resources/js/routes.js",
+    "role": "Defines Builder Studio index and detail routes.",
+    "edits_definition_json": false,
+    "calls_api": false,
+    "risk_level": "low",
+    "notes": "Routes are UI-only and do not expose publish behavior."
+  },
+  "service_file": {
+    "file": "modules/Builder/resources/js/services/builderApi.js",
+    "role": "Thin client for Builder Definition backend Control Plane endpoints.",
+    "edits_definition_json": false,
+    "calls_api": true,
+    "risk_level": "medium",
+    "notes": "Must not add publish/write-capable methods during MVP."
+  },
+  "views": [
+    {
+      "name": "BuilderDefinitionsIndex",
+      "file": "modules/Builder/resources/js/views/BuilderDefinitionsIndex.vue",
+      "role": "Lists definitions and creates a neutral draft.",
+      "edits_definition_json": false,
+      "calls_api": true,
+      "risk_level": "medium",
+      "notes": "Demo entrypoint. Should explain create, edit, validate, and preview flow."
+    },
+    {
+      "name": "BuilderDefinitionView",
+      "file": "modules/Builder/resources/js/views/BuilderDefinitionView.vue",
+      "role": "Coordinates visual definition editing, section navigation, raw JSON synchronization, save, validate, and preview.",
+      "edits_definition_json": true,
+      "calls_api": true,
+      "risk_level": "high",
+      "notes": "Owns definitionJson and definitionText synchronization. Includes demo navigation. Must not expose publish."
+    }
+  ],
+  "components": [
+    {
+      "name": "BuilderDefinitionSummary",
+      "file": "modules/Builder/resources/js/components/BuilderDefinitionSummary.vue",
+      "role": "Sidebar summary for module/entity/resource, field count, relation count, capability count, status, and safety labels.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "low",
+      "notes": "Presentation only. Reinforces Preview-only MVP, No publish, and No runtime writes."
+    },
+    {
+      "name": "BuilderModuleIdentityForm",
+      "file": "modules/Builder/resources/js/components/BuilderModuleIdentityForm.vue",
+      "role": "Visual editor for module and resource identity.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "medium",
+      "notes": "May suggest derived names but must not force overwrite after user edits."
+    },
+    {
+      "name": "BuilderFieldsEditor",
+      "file": "modules/Builder/resources/js/components/BuilderFieldsEditor.vue",
+      "role": "Visual editor for fields, validation rules, visibility, and table metadata.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Must use neutral placeholder field names only and avoid fixed business defaults."
+    },
+    {
+      "name": "BuilderCapabilitiesEditor",
+      "file": "modules/Builder/resources/js/components/BuilderCapabilitiesEditor.vue",
+      "role": "Grouped capability toggles.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Future/warning-only capabilities must be clearly labeled."
+    },
+    {
+      "name": "BuilderFormLayoutEditor",
+      "file": "modules/Builder/resources/js/components/BuilderFormLayoutEditor.vue",
+      "role": "Visual editor for definition_json.formLayout sections, field placement, stepper metadata, and conditional visibility metadata.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "medium",
+      "notes": "Metadata editor only. Runtime renderer and publish remain future work."
+    },
+    {
+      "name": "BuilderAutomationEditor",
+      "file": "modules/Builder/resources/js/components/BuilderAutomationEditor.vue",
+      "role": "Visual editor for definition_json.automation workflows, triggers, conditions, and action metadata.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Metadata only. No runtime workflow, email, task, approval, webhook, or publish execution."
+    },
+    {
+      "name": "BuilderRelationsEditor",
+      "file": "modules/Builder/resources/js/components/BuilderRelationsEditor.vue",
+      "role": "Visual editor for relation declarations.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Only belongsTo and hasMany are MVP relation types. Other relation types are warning-only."
+    },
+    {
+      "name": "BuilderRawJsonEditor",
+      "file": "modules/Builder/resources/js/components/BuilderRawJsonEditor.vue",
+      "role": "Debug and recovery raw JSON editor.",
+      "edits_definition_json": true,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Invalid JSON must not be applied silently."
+    },
+    {
+      "name": "BuilderValidationPreviewPanel",
+      "file": "modules/Builder/resources/js/components/BuilderValidationPreviewPanel.vue",
+      "role": "Displays actions, validation report, warnings, preview status, readiness report, and dry-run review entry.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "medium",
+      "notes": "Emits save, validate, preview, readiness, and dry-run events to the parent view. Must not expose publish."
+    },
+    {
+      "name": "BuilderPublishDryRunReview",
+      "file": "modules/Builder/resources/js/components/BuilderPublishDryRunReview.vue",
+      "role": "Read-only review browser for publish dry-run artifacts, safety checklist, informational approval checklist, next allowed actions, and forbidden actions.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "medium",
+      "notes": "Review only. No approval persistence, publish action, or copy-to-runtime action."
+    },
+    {
+      "name": "BuilderPublishCandidateSnapshot",
+      "file": "modules/Builder/resources/js/components/BuilderPublishCandidateSnapshot.vue",
+      "role": "Read-only browser for control-plane publish candidate snapshots, checklist items, next allowed actions, and forbidden actions.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "medium",
+      "notes": "Snapshot only. No approval persistence, publish action, or copy-to-runtime action."
+    },
+    {
+      "name": "BuilderPublishApprovalRequests",
+      "file": "modules/Builder/resources/js/components/BuilderPublishApprovalRequests.vue",
+      "role": "Displays persisted candidate approval requests, audit events, and human review actions.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Approval does not publish. UI labels must avoid Publish, Deploy, and Copy to runtime actions."
+    },
+    {
+      "name": "BuilderApprovedCandidatePreflight",
+      "file": "modules/Builder/resources/js/components/BuilderApprovedCandidatePreflight.vue",
+      "role": "Displays the read-only approved candidate preflight report, blockers, warnings, checks, and safety flags.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "medium",
+      "notes": "Preflight does not publish and must not expose runtime write actions."
+    },
+    {
+      "name": "BuilderPublishExecutionRecords",
+      "file": "modules/Builder/resources/js/components/BuilderPublishExecutionRecords.vue",
+      "role": "Displays control-plane publish execution preparation records, staged file validation, storage-only runtime write plan artifacts, final confirmation review state, runtime write execution preflight reports, backup artifact reports, post-backup readiness reports, kill-switch guard reports, operator acknowledgement records, guarded runtime write reports, and post-write smoke verification.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "high",
+      "notes": "Guarded runtime write remains gated by safety evidence and destructive typed confirmation. Post-write smoke is enabled only for runtime_write_succeeded and verifies files without modifying them, publishing, migrations, route registration, mark-published, or rollback."
+    },
+    {
+      "name": "BuilderStatusBadge",
+      "file": "modules/Builder/resources/js/components/BuilderStatusBadge.vue",
+      "role": "Consistent status badge rendering.",
+      "edits_definition_json": false,
+      "calls_api": false,
+      "risk_level": "low",
+      "notes": "Presentation only."
+    }
+  ]
+}

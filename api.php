@@ -4,8 +4,6 @@ header('Content-Type: application/json; charset=utf-8');
 
 function out($d,$code=200){ http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; }
 
-try { Schema::migrate(pdo()); } catch(Throwable $e) {}
-
 if (setting('api_enabled','1') !== '1') out(['ok'=>false,'error'=>'API غیرفعال است.'],403);
 
 $token = $_SERVER['HTTP_X_ACCOUNTING_TOKEN'] ?? ($_GET['token'] ?? '');

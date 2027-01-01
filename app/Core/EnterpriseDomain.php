@@ -153,7 +153,7 @@ final class EnterpriseDomain
         ];
     }
 
-    private static function refDef(string $ref): array
+    public static function refDef(string $ref): array
     {
         $list=self::refs();
         if (isset($list[$ref]))return $list[$ref];

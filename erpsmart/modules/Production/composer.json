@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/production",
+    "description": "Read-only manufacturing BOMs, plans, and production orders from excel-dev. No stock mutation.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Production\\": "app/"
+        }
+    }
+}

@@ -1,0 +1,12 @@
+{
+    "name": "PartyCrm",
+    "alias": "partycrm",
+    "version": "1.0.0",
+    "description": "excel-dev party CRM opportunities. Distinct from ErpSmart Deals and Contacts.",
+    "keywords": [],
+    "priority": 50,
+    "providers": [
+        "Modules\\PartyCrm\\Providers\\PartyCrmServiceProvider"
+    ],
+    "files": []
+}

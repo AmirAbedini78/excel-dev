@@ -1,9 +1,12 @@
 <?php
+
+namespace ExcelDev {
+
 class Auth
 {
     public static function user(): ?array
     {
-        if (empty($_SESSION['user_id'])) return null;
+        if (session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['user_id'])) return null;
         static $u = null;
         if ($u && (int)$u['id'] === (int)$_SESSION['user_id']) return $u;
         $st = pdo()->prepare("SELECT * FROM users WHERE id=? AND status='active' LIMIT 1");
@@ -24,4 +27,12 @@ class Auth
     }
     public static function login(int $id): void { session_regenerate_id(true); $_SESSION['user_id'] = $id; }
     public static function logout(): void { unset($_SESSION['user_id']); session_regenerate_id(true); }
+}
+}
+
+namespace {
+    require_once __DIR__.'/SymbolGuard.php';
+    if (!exceldev_global_class_reserved('Auth')) {
+        class_alias(\ExcelDev\Auth::class, 'Auth');
+    }
 }

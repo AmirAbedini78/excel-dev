@@ -110,6 +110,17 @@ final class PurchaseMatchingDomain
         $q->execute([$wid,$cid]);return $q->fetch()?:['enforce_goods_match'=>1,'allow_service_manual'=>1];
     }
 
+    /** Read-only policy snapshot. Missing rows keep the fail-closed defaults and are not inserted. */
+    public static function readPolicy(int $wid,int $cid): array
+    {
+        self::assertCompany($wid,$cid);
+        $q=pdo()->prepare('SELECT enforce_goods_match,allow_service_manual,updated_by,updated_at FROM erp_p2p_company_policy WHERE workspace_id=? AND company_id=? LIMIT 1');
+        $q->execute([$wid,$cid]);
+        $row=$q->fetch()?:['enforce_goods_match'=>1,'allow_service_manual'=>1,'updated_by'=>null,'updated_at'=>null];
+        $row['module_enabled']=class_exists('ModuleRegistry')&&ModuleRegistry::enabled('p2p',$wid)?1:0;
+        return $row;
+    }
+
     /**
      * Domain boundary for all non-P2P goods-invoice writers.
      * $source: accounting_ui | ai_tool | import | api | other

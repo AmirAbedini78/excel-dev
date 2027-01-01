@@ -4,6 +4,8 @@ return [
     'base_url' => 'https://your-subdomain.example.com',
     'timezone' => 'Asia/Tehran',
     'app_key' => 'CHANGE_ME_TO_RANDOM_64_CHARS',
+    // AI execution plane: host_api | remote_worker | auto (see docs/ai/merge/04-HOST-API-ENGINE.md)
+    'ai_engine_mode' => 'auto',
     'db' => [
         'host' => 'localhost',
         'port' => 3306,

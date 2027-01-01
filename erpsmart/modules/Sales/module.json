@@ -1,0 +1,12 @@
+{
+    "name": "Sales",
+    "alias": "sales",
+    "version": "1.0.0",
+    "description": "Read-only sales documents.",
+    "keywords": [],
+    "priority": 44,
+    "providers": [
+        "Modules\\Sales\\Providers\\SalesServiceProvider"
+    ],
+    "files": []
+}

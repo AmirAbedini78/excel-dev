@@ -1,0 +1,353 @@
+{
+  "name": "ERPSMART Builder Publish Safety Contract",
+  "purpose": "Define future publish safety requirements while keeping actual publish forbidden in the current MVP.",
+  "safe_for_agent": false,
+  "agent_may_plan_publish": true,
+  "agent_may_execute_publish": false,
+  "future_publish_phases": [
+    "validate",
+    "publish readiness analyzer",
+    "deep conflict analyzer",
+    "diagnostic plan artifact",
+    "publish dry-run file generator",
+    "dry-run review checklist",
+    "publish candidate snapshot",
+    "human approval gate planning",
+    "approval request persistence",
+    "approved candidate preflight",
+    "publish execution record lock MVP",
+    "staged file validation MVP",
+    "runtime write plan artifact MVP",
+    "runtime write final confirmation persistence MVP",
+    "runtime write execution preflight MVP",
+    "runtime write backup artifact MVP",
+    "post-backup runtime write readiness MVP",
+    "runtime write kill-switch guard MVP",
+    "runtime write operator acknowledgement persistence MVP",
+    "runtime write execution MVP",
+    "runtime write execution final implementation plan",
+    "runtime write execution architecture review",
+    "runtime write final confirmation planning",
+    "runtime write phase planning",
+    "publish execution architecture planning",
+    "rollback manifest planning",
+    "locking and staging planning",
+    "dependency impact analysis",
+    "dry-run file plan",
+    "DB migration plan",
+    "permission/menu/route plan",
+    "backup/snapshot",
+    "publish transaction or staged publish",
+    "post-publish smoke",
+    "rollback point"
+  ],
+  "required_preflight_checks": [
+    "definition schema valid",
+    "publish readiness report generated with writes_performed 0",
+    "diagnostic artifact generated under storage/app/builder-publish-readiness only",
+    "publish dry-run generated under storage/app/builder-publish-dry-runs only",
+    "dry-run review checklist inspected without approval persistence",
+    "candidate snapshot created under storage/app/builder-publish-candidates only",
+    "human approval gate reviewed; approval request persistence exists but does not publish",
+    "approval request persisted without publish execution",
+    "approved candidate preflight confirms checksum and candidate snapshot freshness without publish",
+    "publish execution record creates control-plane record, lock, preflight report, staging root, rollback manifest draft, and audit events without runtime writes",
+    "staged file validation checks storage-only artifacts, path safety, checksums, classifications, and rollback manifest JSON without runtime writes",
+    "runtime write plan artifact maps staged files to future runtime paths, applies the allowlist, plans backups, and writes only under storage/app/builder-runtime-write-plans",
+    "runtime write final confirmation persistence records human review state and audit events without runtime writes",
+    "runtime write execution preflight verifies granted confirmation, plan, staged validation, rollback manifest, allowlist, and backup prerequisites without runtime writes",
+    "runtime write backup artifact copies existing future runtime target files into storage backups only and does not copy staged artifacts to runtime",
+    "post-backup runtime write readiness verifies backup manifests and rollback references without runtime writes",
+    "runtime write kill-switch guard checks default-disabled config and writes only under storage/app/builder-runtime-write-guards without runtime writes",
+    "runtime write operator acknowledgement persistence records human runbook acknowledgement without runtime writes or kill-switch override",
+    "runtime write execution MVP copies staged generated artifacts to allowlisted generated-module paths only after kill-switch, readiness, backup, and operator acknowledgement gates pass",
+    "runtime write execution final implementation plan defines the future execution service, endpoint, statuses, scopes, verifier strategy, and UI safety while actual runtime write remains forbidden",
+    "runtime write execution architecture review defines locks, kill-switches, operator runbook, failure policy, and post-write smoke expectations while actual runtime write remains forbidden",
+    "runtime write final confirmation planning defines the explicit human checkpoint required after plan artifact and before future runtime write",
+    "runtime write phase planning defines allowlists, backups, locks, and rollback manifest updates while actual runtime writes remain forbidden",
+    "future publish execution architecture requires explicit human command and final confirmation",
+    "future rollback manifest must be created before runtime writes",
+    "future publish lock and staging plan must exist before runtime writes",
+    "capability support status valid",
+    "unsupported features acknowledged",
+    "file conflicts checked",
+    "route conflicts checked",
+    "menu conflicts checked",
+    "permission conflicts checked",
+    "table and migration conflicts checked",
+    "dependency graph built",
+    "generated verifier passes",
+    "preview output confirms zero runtime writes before publish"
+  ],
+  "required_snapshots": [
+    "definition version",
+    "publish manifest",
+    "generated file checksum manifest",
+    "migration plan",
+    "rollback manifest",
+    "database backup or table snapshot when destructive or schema-changing work is planned",
+    "RAG manifest update plan"
+  ],
+  "forbidden_current_operations": [
+    "publish generated modules",
+    "write runtime module files",
+    "run generated migrations",
+    "register runtime routes",
+    "rebuild runtime menus as publish",
+    "delete runtime files",
+    "drop tables or data",
+    "execute rollback"
+  ],
+  "current_read_only_preflight": {
+    "name": "BuilderPublishReadinessAnalyzer",
+    "implemented": true,
+    "writes_performed": 0,
+    "diagnostic_artifact_scope": "storage/app/builder-publish-readiness",
+    "runtime_module_effect": "none",
+    "publish_executed": false,
+    "actual_publish_still_forbidden": true
+  },
+  "current_review_checklist": {
+    "implemented": true,
+    "approval_persistence": false,
+    "future_approval_gate_implemented": false,
+    "actual_publish_still_forbidden": true
+  },
+  "current_candidate_snapshot": {
+    "name": "BuilderPublishCandidateSnapshotService",
+    "implemented": true,
+    "write_scope": "storage/app/builder-publish-candidates",
+    "approval_persistence": false,
+    "writes_performed": 0,
+    "runtime_writes_performed": 0,
+    "runtime_module_effect": "none",
+    "publish_executed": false,
+    "actual_publish_still_forbidden": true
+  },
+  "current_human_approval_gate": {
+    "implementation_status": "approval_request_persistence_mvp",
+    "approval_persistence": true,
+    "approval_apis": true,
+    "approval_does_not_publish": true,
+    "actual_publish_still_forbidden": true
+  },
+  "current_approved_candidate_preflight": {
+    "name": "BuilderApprovedCandidatePreflightService",
+    "implemented": true,
+    "read_only": true,
+    "writes_performed": 0,
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "required_input_to_future_publish_execution": true,
+    "actual_publish_still_forbidden": true
+  },
+  "current_publish_execution_architecture_planning": {
+    "implementation_status": "execution_record_lock_mvp",
+    "docs": [
+      "docs/ai/03-architecture/builder-publish-execution-architecture.md",
+      "docs/ai/03-architecture/builder-publish-rollback-manifest-strategy.md",
+      "docs/ai/03-architecture/builder-publish-locking-and-staging-strategy.md"
+    ],
+    "contracts": [
+      "docs/ai/05-rag/contracts/builder-publish-execution-contract.json",
+      "docs/ai/05-rag/contracts/builder-publish-rollback-manifest-contract.json",
+      "docs/ai/05-rag/contracts/builder-publish-locking-contract.json"
+    ],
+    "explicit_human_command_required": true,
+    "final_confirmation_required": true,
+    "rollback_manifest_required_before_runtime_writes": true,
+    "publish_lock_required": true,
+    "staging_required": true,
+    "actual_publish_still_forbidden": true
+  },
+  "current_publish_execution_record_lock_mvp": {
+    "implemented": true,
+    "table": "builder_publish_executions",
+    "write_scope": [
+      "builder_publish_executions control-plane rows",
+      "builder_publish_audit_logs control-plane rows",
+      "storage/app/builder-publish-staging",
+      "storage/app/builder-publish-rollbacks"
+    ],
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "actual_runtime_publish_still_forbidden": true
+  },
+  "current_staged_file_validation_mvp": {
+    "implemented": true,
+    "service": "BuilderPublishStagedFileValidationService",
+    "write_scope": "storage/app/builder-publish-staged-validations",
+    "allowed_read_scopes": [
+      "storage/app/builder-publish-staging",
+      "storage/app/builder-publish-rollbacks"
+    ],
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "actual_runtime_publish_still_forbidden": true
+  },
+  "current_runtime_write_phase_planning": {
+    "implementation_status": "runtime_write_execution_mvp",
+    "runtime_write_plan_artifact_implemented": true,
+    "runtime_write_endpoint_implemented": true,
+    "runtime_write_ui_action_implemented": true,
+    "runtime_writes_currently_allowed_only_after_full_safety_chain": true,
+    "docs": [
+      "docs/ai/03-architecture/builder-runtime-write-phase-plan.md",
+      "docs/ai/03-architecture/builder-runtime-path-allowlist-strategy.md",
+      "docs/ai/03-architecture/builder-runtime-write-backup-strategy.md"
+    ],
+    "contracts": [
+      "docs/ai/05-rag/contracts/builder-runtime-write-phase-contract.json",
+      "docs/ai/05-rag/contracts/builder-runtime-path-allowlist-contract.json",
+      "docs/ai/05-rag/contracts/builder-runtime-write-backup-contract.json"
+    ],
+    "actual_publish_still_forbidden": true
+  },
+  "current_runtime_write_plan_artifact_mvp": {
+    "implemented": true,
+    "service": "BuilderRuntimeWritePlanArtifactService",
+    "write_scope": "storage/app/builder-runtime-write-plans",
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "copy_to_runtime_executed": false,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_runtime_write_final_confirmation_planning": {
+    "implementation_status": "final_confirmation_persistence_mvp",
+    "final_confirmation_persistence_implemented": true,
+    "final_confirmation_endpoint_implemented": true,
+    "required_before_runtime_write": true,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_runtime_write_execution_preflight_mvp": {
+    "implemented": true,
+    "service": "BuilderRuntimeWriteExecutionPreflightService",
+    "write_scope": "storage/app/builder-runtime-write-preflights",
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "copy_to_runtime_executed": false,
+    "ready_for_future_runtime_write_is_not_execution": true,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_runtime_write_backup_artifact_mvp": {
+    "implemented": true,
+    "service": "BuilderRuntimeWriteBackupArtifactService",
+    "write_scope": "storage/app/builder-publish-backups",
+    "existing_runtime_files_may_be_copied_to_backup_storage": true,
+    "staged_files_may_be_copied_to_runtime": false,
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "copy_to_runtime_executed": false,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_post_backup_runtime_write_readiness_mvp": {
+    "implemented": true,
+    "service": "BuilderPostBackupRuntimeWriteReadinessService",
+    "write_scope": "storage/app/builder-runtime-write-readiness",
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "copy_to_runtime_executed": false,
+    "ready_for_runtime_write_execution_is_not_execution": true,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_runtime_write_kill_switch_guard_mvp": {
+    "implemented": true,
+    "service": "BuilderRuntimeWriteKillSwitchGuardService",
+    "config_key": "builder.runtime_write.enabled",
+    "default_enabled": false,
+    "write_scope": "storage/app/builder-runtime-write-guards",
+    "runtime_write_guard_passed_is_not_execution": true,
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "copy_to_runtime_executed": false,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_runtime_write_operator_acknowledgement_persistence_mvp": {
+    "implemented": true,
+    "model": "BuilderRuntimeWriteOperatorAcknowledgement",
+    "service": "BuilderRuntimeWriteOperatorAcknowledgementService",
+    "acknowledgement_does_not_publish": true,
+    "acknowledgement_does_not_write_runtime": true,
+    "acknowledgement_does_not_override_kill_switch": true,
+    "runtime_writes_performed": 0,
+    "publish_executed": false,
+    "copy_to_runtime_executed": false,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "current_runtime_write_execution_mvp": {
+    "implemented": true,
+    "service": "BuilderRuntimeWriteExecutionService",
+    "endpoint": "POST /api/builder/publish-executions/{id}/execute-runtime-write",
+    "runtime_write_guarded_not_publish": true,
+    "actual_publish_still_forbidden": true,
+    "migration_execution_forbidden": true,
+    "routes_registered": false,
+    "module_marked_published": false,
+    "rollback_executed": false
+  },
+  "current_runtime_write_post_write_smoke_mvp": {
+    "implemented": true,
+    "service": "BuilderRuntimeWritePostWriteSmokeService",
+    "endpoint": "POST /api/builder/publish-executions/{id}/post-write-smoke",
+    "write_scope": "storage/app/builder-runtime-write-smoke",
+    "runtime_files_modified": false,
+    "publish_executed": false,
+    "migrations_run": false,
+    "routes_registered": false,
+    "module_marked_published": false,
+    "rollback_executed": false
+  },
+  "current_runtime_write_execution_final_implementation_plan": {
+    "implemented": true,
+    "implementation_status": "runtime_write_execution_mvp",
+    "runtime_write_endpoint_implemented": true,
+    "runtime_write_service_implemented": true,
+    "runtime_write_ui_action_implemented": true,
+    "required_future_execution_status": "runtime_write_operator_acknowledged",
+    "runtime_write_guarded_by_safety_chain": true
+  },
+  "current_runtime_write_execution_architecture_review": {
+    "implemented": true,
+    "implementation_status": "review_only",
+    "runtime_write_endpoint_implemented": false,
+    "copy_to_runtime_endpoint_implemented": false,
+    "publish_endpoint_implemented": false,
+    "rollback_endpoint_implemented": false,
+    "actual_runtime_write_still_forbidden": true
+  },
+  "ai_tool_registry_contract_readiness": {
+    "tool_registry_implemented": false,
+    "mcp_server_implemented": false,
+    "rag_is_knowledge_layer": true,
+    "tool_registry_is_action_layer": true,
+    "mcp_is_future_adapter": true
+  },
+  "current_sandbox_dry_run": {
+    "name": "BuilderPublishDryRunGenerator",
+    "implemented": true,
+    "write_scope": "storage/app/builder-publish-dry-runs",
+    "writes_performed": 0,
+    "runtime_writes_performed": 0,
+    "runtime_module_effect": "none",
+    "publish_executed": false,
+    "actual_publish_still_forbidden": true
+  },
+  "preview_vs_publish_difference": {
+    "preview": "Writes disposable artifacts under storage/app/module-builder-preview and records preview metadata. It does not change the running application.",
+    "publish": "Future operation that writes runtime module files, may run migrations, registers routes/menus/permissions, updates caches, and requires backup plus rollback."
+  },
+  "rollback_requirements": [
+    "rollback manifest created before runtime writes",
+    "file restore plan",
+    "migration rollback or forward-fix plan",
+    "data retention decision",
+    "cache/menu/route/search rebuild plan",
+    "post-rollback smoke",
+    "audit log"
+  ],
+  "agent_notes": [
+    "AI Builder Agent may explain or draft a publish plan.",
+    "AI Builder Agent must not execute publish, migrations, runtime writes, or rollback.",
+    "Publish implementation needs a separate safety-critical task."
+  ]
+}

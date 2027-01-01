@@ -26,11 +26,14 @@ from agentic_controlled_cpanel_sync import (  # noqa: E402
     ALLOWED_DEST_MARKERS,
     CANONICAL_DEST_HINT,
     DIR_ALLOWLIST,
+    ERPSMART_VENDOR_POLICY,
+    PACKAGE_SCOPE,
     PRESERVE_EXACT,
     ROOT_FILE_ALLOWLIST,
     ROOT_FILE_DENYLIST,
     STORAGE_SCAFFOLD_ALLOWLIST,
     build_plan,
+    iter_dir_files,
     sha256_file,
 )
 
@@ -86,19 +89,8 @@ def materialize_package(src: Path, out_dir: Path) -> list[str]:
         copied.append(rel)
 
     for d in DIR_ALLOWLIST:
-        base = src / d
-        if not base.is_dir():
-            continue
-        for p in sorted(base.rglob("*")):
-            if not p.is_file():
-                continue
+        for p in iter_dir_files(src, d):
             rel = p.relative_to(src).as_posix()
-            if rel.replace("\\", "/") in PRESERVE_EXACT:
-                continue
-            low = rel.lower()
-            if any(x in low for x in (".env", "config.php", ".pem", ".key")) and "sample" not in low:
-                if Path(rel).name == "config.php" and rel.startswith("app/"):
-                    continue
             dst = out_dir / rel
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(p, dst)
@@ -123,6 +115,8 @@ def materialize_package(src: Path, out_dir: Path) -> list[str]:
 def write_release_meta(out_dir: Path, sha: str, files: list[str], *, zip_name: str | None = None, zip_sha256: str | None = None, gates: dict | None = None) -> Path:
     meta = {
         "schema": "erpsmart.staging_release.v1",
+        "package_scope": PACKAGE_SCOPE,
+        "erpsmart_vendor_policy": ERPSMART_VENDOR_POLICY,
         "target_host": STAGING_HOST,
         "target_url": STAGING_URL,
         "canonical_dest": CANONICAL_DEST_HINT,

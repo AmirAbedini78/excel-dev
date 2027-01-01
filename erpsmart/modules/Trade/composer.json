@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/trade",
+    "description": "Read-only trade cases, shipments, costs, and milestones. FX/customs GL stays draft.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Trade\\": "app/"
+        }
+    }
+}

@@ -39,23 +39,41 @@ final class FileLibrary
 
     public static function upload(array $file): array
     {
+        return self::storeFromPath((string)($file['tmp_name']??''),(string)($file['name']??''),(int)($file['size']??0),true);
+    }
+
+    /**
+     * Shell/test store. HTTP uploads still require is_uploaded_file.
+     * Local copies are accepted only inside a mapped shell service context.
+     */
+    public static function storeLocal(string $tmp, string $originalName, int $size): array
+    {
+        return self::storeFromPath($tmp, $originalName, $size, false);
+    }
+
+    private static function storeFromPath(string $tmp, string $originalName, int $size, bool $mustUpload): array
+    {
         Tenant::requirePermission('files.upload');self::ensureSchema();
-        if(empty($file['tmp_name'])||!is_uploaded_file($file['tmp_name']))throw new RuntimeException('فایل دریافت نشد.');
+        $uploaded=is_uploaded_file($tmp);
+        if($tmp===''||($mustUpload && !$uploaded)||(!$uploaded && !(Tenant::inServiceContext() && is_file($tmp))))throw new RuntimeException('فایل دریافت نشد.');
         $max=max(1,min(100,(int)setting('library_max_upload_mb','20')))*1024*1024;
-        if((int)$file['size']>$max)throw new RuntimeException('حجم فایل بیشتر از حد مجاز است.');
-        $name=basename((string)$file['name']);$ext=mb_strtolower(pathinfo($name,PATHINFO_EXTENSION));
+        if($size>$max)throw new RuntimeException('حجم فایل بیشتر از حد مجاز است.');
+        $name=basename($originalName);$ext=mb_strtolower(pathinfo($name,PATHINFO_EXTENSION));
         $blocked=['php','phtml','phar','cgi','pl','py','sh','exe','dll','js','html','htm','svg'];
         if(in_array($ext,$blocked,true))throw new RuntimeException('این نوع فایل برای آپلود مجاز نیست.');
-        $mime=(new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name'])?:'application/octet-stream';
+        $mime=(new finfo(FILEINFO_MIME_TYPE))->file($tmp)?:'application/octet-stream';
         $wid=Tenant::id();$dir=APP_ROOT.'/storage/uploads/'.$wid.'/'.date('Y/m');
         if(!is_dir($dir)&&!mkdir($dir,0750,true)&&!is_dir($dir))throw new RuntimeException('ساخت پوشه آپلود ممکن نشد.');
         $safe=bin2hex(random_bytes(18)).($ext?'.'.$ext:'');$dest=$dir.'/'.$safe;
-        if(!move_uploaded_file($file['tmp_name'],$dest))throw new RuntimeException('ذخیره فایل انجام نشد.');
+        $ok=$uploaded?move_uploaded_file($tmp,$dest):copy($tmp,$dest);
+        if(!$ok)throw new RuntimeException('ذخیره فایل انجام نشد.');
         $relative=ltrim(str_replace(APP_ROOT,'',$dest),'/\\');$sha=hash_file('sha256',$dest);
+        $uid=Tenant::actorId();
+        if($uid<1)throw new RuntimeException('scope_required');
         $st=pdo()->prepare("INSERT INTO library_files (workspace_id,uploaded_by,original_name,storage_path,mime_type,extension,size_bytes,sha256,title,status,created_at,updated_at)
             VALUES (?,?,?,?,?,?,?,?,?,'active',NOW(),NOW())");
-        $st->execute([$wid,(int)Auth::user()['id'],$name,$relative,$mime,$ext,(int)$file['size'],$sha,pathinfo($name,PATHINFO_FILENAME)]);
-        $id=(int)pdo()->lastInsertId();Audit::log('file.upload','library_files',$id,'آپلود فایل',null,['name'=>$name,'size'=>(int)$file['size']]);
+        $st->execute([$wid,$uid,$name,$relative,$mime,$ext,$size,$sha,pathinfo($name,PATHINFO_FILENAME)]);
+        $id=(int)pdo()->lastInsertId();Audit::log('file.upload','library_files',$id,'آپلود فایل',null,['name'=>$name,'size'=>$size]);
         return self::get($id)??[];
     }
 
@@ -96,7 +114,7 @@ final class FileLibrary
         if(!in_array($entity,$allowed,true))throw new RuntimeException('اتچ برای این بخش مجاز نیست.');
         $ins=pdo()->prepare("INSERT IGNORE INTO file_attachments (workspace_id,file_id,entity_key,record_id,attached_by,created_at) VALUES (?,?,?,?,?,NOW())");
         foreach(array_unique(array_filter(array_map('intval',$fileIds))) as $fid){
-            if(!self::get($fid))continue;$ins->execute([Tenant::id(),$fid,$entity,$recordId,(int)Auth::user()['id']]);
+            if(!self::get($fid))continue;$ins->execute([Tenant::id(),$fid,$entity,$recordId,Tenant::actorId()]);
         }
         Audit::log('file.attach',$entity,$recordId,'اتچ فایل',null,['file_ids'=>$fileIds]);
     }

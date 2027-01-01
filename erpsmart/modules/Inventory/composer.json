@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/inventory",
+    "description": "Read-only excel-dev warehouses and inventory position. Distinct from ErpSmart Warehouse.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Inventory\\": "app/"
+        }
+    }
+}

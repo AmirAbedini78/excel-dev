@@ -1,0 +1,36 @@
+import AccBomIndex from './views/AccBomIndex.vue'
+import AccBomView from './views/AccBomView.vue'
+import AccBomLineIndex from './views/AccBomLineIndex.vue'
+import AccBomLineView from './views/AccBomLineView.vue'
+import AccProductionOrderIndex from './views/AccProductionOrderIndex.vue'
+import AccProductionOrderView from './views/AccProductionOrderView.vue'
+import ProductionBomIndex from './views/ProductionBomIndex.vue'
+import ProductionBomView from './views/ProductionBomView.vue'
+import ProductionBomLineIndex from './views/ProductionBomLineIndex.vue'
+import ProductionBomLineView from './views/ProductionBomLineView.vue'
+import ProductionPlanIndex from './views/ProductionPlanIndex.vue'
+import ProductionPlanView from './views/ProductionPlanView.vue'
+import MfProductionOrderIndex from './views/MfProductionOrderIndex.vue'
+import MfProductionOrderView from './views/MfProductionOrderView.vue'
+import MfOrderBomSnapshotIndex from './views/MfOrderBomSnapshotIndex.vue'
+import MfOrderBomSnapshotView from './views/MfOrderBomSnapshotView.vue'
+import MfMaterialIssueIndex from './views/MfMaterialIssueIndex.vue'
+import MfMaterialIssueView from './views/MfMaterialIssueView.vue'
+import MfMaterialIssueLineIndex from './views/MfMaterialIssueLineIndex.vue'
+import MfMaterialIssueLineView from './views/MfMaterialIssueLineView.vue'
+import MfFgReceiptIndex from './views/MfFgReceiptIndex.vue'
+import MfFgReceiptView from './views/MfFgReceiptView.vue'
+import MfQcEventIndex from './views/MfQcEventIndex.vue'
+import MfQcEventView from './views/MfQcEventView.vue'
+import MfScrapEventIndex from './views/MfScrapEventIndex.vue'
+import MfScrapEventView from './views/MfScrapEventView.vue'
+import MfWorkOpIndex from './views/MfWorkOpIndex.vue'
+import MfWorkOpView from './views/MfWorkOpView.vue'
+import ManufacturingCockpit from './views/ManufacturingCockpit.vue'
+import routes from './routes'
+
+if (window.Innoclapps) {
+  Innoclapps.booting((app, router) => {
+    routes.forEach(route => router.addRoute(route))
+  })
+}

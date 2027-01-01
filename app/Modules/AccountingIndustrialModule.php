@@ -621,18 +621,7 @@ final class AccountingIndustrialModule
 
         echo '<article class="card"><h2>خرید به تفکیک طرف حساب</h2>';
 
-        $st=pdo()->prepare(
-            "SELECT p.name,COUNT(d.id) doc_count,COALESCE(SUM(d.net_total),0) total
-             FROM acc_purchase_docs d
-             LEFT JOIN acc_parties p ON p.id=d.party_id
-             WHERE d.workspace_id=? AND d.company_id=?
-             GROUP BY d.party_id,p.name
-             ORDER BY total DESC
-             LIMIT 50"
-        );
-        $st->execute([$wid,$cid]);
-
-        foreach($st->fetchAll() as $r){
+        foreach(AccountingReportsDomain::purchaseByParty($wid,$cid) as $r){
             echo '<div class="acc-list-row">'.
                 '<span>'.h($r['name']?:'بدون طرف حساب').'</span>'.
                 '<small>'.number_format((float)$r['total']).' • '.(int)$r['doc_count'].' سند</small>'.
@@ -727,13 +716,9 @@ final class AccountingIndustrialModule
     }
     private static function saveProfile(): void
     {
-        Tenant::requirePermission('accounting.master.manage');$cid=AccountingRepository::companyId();if(!$cid)throw new RuntimeException('شرکت فعال انتخاب نشده است.');
-        $fields=['activity_type','tax_office_code','tax_office_name','tax_case_class','trade_name','business_license_no','fax','mobile','email','messenger','taxpayer_token_type','taxpayer_branch_code','tax_memory_uid','taxpayer_public_key'];$data=[];foreach($fields as $f)$data[$f]=trim((string)($_POST[$f]??''));
-        $st=pdo()->prepare("SELECT taxpayer_private_key_enc FROM acc_company_profiles WHERE workspace_id=? AND company_id=? LIMIT 1");$st->execute([Tenant::id(),$cid]);$old=$st->fetch();$private=trim((string)($_POST['taxpayer_private_key']??''));$enc=$private!==''?encrypt_value($private):($old['taxpayer_private_key_enc']??null);
-        pdo()->prepare("INSERT INTO acc_company_profiles (workspace_id,company_id,activity_type,tax_office_code,tax_office_name,tax_case_class,trade_name,business_license_no,business_license_date,fax,mobile,email,messenger,taxpayer_token_type,taxpayer_branch_code,tax_memory_uid,taxpayer_private_key_enc,taxpayer_public_key,updated_at,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW()) ON DUPLICATE KEY UPDATE activity_type=VALUES(activity_type),tax_office_code=VALUES(tax_office_code),tax_office_name=VALUES(tax_office_name),tax_case_class=VALUES(tax_case_class),trade_name=VALUES(trade_name),business_license_no=VALUES(business_license_no),business_license_date=VALUES(business_license_date),fax=VALUES(fax),mobile=VALUES(mobile),email=VALUES(email),messenger=VALUES(messenger),taxpayer_token_type=VALUES(taxpayer_token_type),taxpayer_branch_code=VALUES(taxpayer_branch_code),tax_memory_uid=VALUES(tax_memory_uid),taxpayer_private_key_enc=VALUES(taxpayer_private_key_enc),taxpayer_public_key=VALUES(taxpayer_public_key),updated_at=NOW()")
-            ->execute([Tenant::id(),$cid,$data['activity_type'],$data['tax_office_code'],$data['tax_office_name'],$data['tax_case_class'],$data['trade_name'],$data['business_license_no'],AccountingRepository::date($_POST['business_license_date']??''),$data['fax'],$data['mobile'],$data['email'],$data['messenger'],$data['taxpayer_token_type'],$data['taxpayer_branch_code'],$data['tax_memory_uid'],$enc,$data['taxpayer_public_key']]);
-        self::audit('acc.profile.save','acc_company_profiles',$cid,'ذخیره پروفایل مالی');self::back('profile');
+        $cid=AccountingRepository::companyId();
+        CompanyProfileDomain::save(Tenant::id(),$cid,(int)Auth::user()['id'],$_POST);
+        self::back('profile');
     }
 
     private static function saveMaster(): void
@@ -788,22 +773,8 @@ final class AccountingIndustrialModule
 
     private static function deletePurchase(): void
     {
-        Tenant::requirePermission('accounting.purchase.manage');$id=(int)($_POST['id']??0);$wid=Tenant::id();$cid=AccountingRepository::companyId();
-        $pdo=pdo();$pdo->beginTransaction();
-        try{
-            $chk=$pdo->prepare('SELECT id,workflow_status FROM acc_purchase_docs WHERE id=? AND workspace_id=? AND company_id=? FOR UPDATE');
-            $chk->execute([$id,$wid,$cid]);$doc=$chk->fetch();
-            if(!$doc)throw new RuntimeException('سند خرید متعلق به شرکت فعال نیست یا وجود ندارد.');
-            if($doc['workflow_status']!=='draft')throw new RuntimeException('برای حفظ سابقه خرید فقط سند موقت قابل حذف است.');
-            $q=$pdo->prepare("SELECT 1 FROM acc_inventory_receipts WHERE workspace_id=? AND company_id=? AND purchase_doc_id=? AND status='posted' LIMIT 1");
-            $q->execute([$wid,$cid,$id]);if($q->fetchColumn())throw new RuntimeException('سند دارای رسید قطعی انبار است و قابل حذف نیست.');
-            $q=$pdo->prepare('SELECT 1 FROM erp_p2p_vendor_bills WHERE workspace_id=? AND company_id=? AND (purchase_order_id=? OR canonical_doc_id=?) LIMIT 1');
-            $q->execute([$wid,$cid,$id,$id]);if($q->fetchColumn())throw new RuntimeException('سند دارای پیوند تطبیق خرید است و قابل حذف نیست.');
-            $pdo->prepare("DELETE FROM acc_purchase_lines WHERE workspace_id=? AND purchase_doc_id=?")->execute([$wid,$id]);
-            $pdo->prepare("DELETE FROM acc_purchase_docs WHERE id=? AND workspace_id=? AND company_id=? AND workflow_status='draft'")->execute([$id,$wid,$cid]);
-            $pdo->commit();
-        }catch(Throwable$e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}
-        self::audit('acc.purchase.delete','acc_purchase_docs',$id,'حذف سند خرید موقت');self::back('purchase');
+        PurchaseDocumentDomain::deleteDraft(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], (int) ($_POST['id'] ?? 0));
+        self::back('purchase');
     }
 
     private static function saveSale(): void
@@ -1084,43 +1055,32 @@ final class AccountingIndustrialModule
 
     private static function saveVoucher(): void
     {
-        Tenant::requirePermission('accounting.vouchers.manage');$cid=AccountingRepository::companyId();$wid=Tenant::id();$no=trim((string)($_POST['voucher_no']??''));$date=AccountingRepository::date($_POST['voucher_date']??'');$lines=$_POST['lines']??[];if(!$no||!$date||!is_array($lines)||!$lines)throw new RuntimeException('شماره، تاریخ و آرتیکل‌ها الزامی است.');
-        $debit=0;$credit=0;$valid=[];foreach($lines as $l){$acc=(int)($l['account_id']??0);$d=max(0,(float)($l['debit']??0));$c=max(0,(float)($l['credit']??0));if(!$acc||($d==0&&$c==0)||($d>0&&$c>0))continue;if(!AccountingRepository::owns('acc_accounts',$acc))throw new RuntimeException('حساب انتخاب‌شده متعلق به شرکت فعال نیست.');$debit+=$d;$credit+=$c;$valid[]=[$l,$d,$c];}
-        if(!$valid)throw new RuntimeException('آرتیکل معتبر وجود ندارد.');if(abs($debit-$credit)>0.01&&self::settingValue('voucher_balance_control','error')==='error')throw new RuntimeException('سند حسابداری بالانس نیست.');
-        $pdo=pdo();$pdo->beginTransaction();try{
-            $pdo->prepare("INSERT INTO acc_vouchers (workspace_id,company_id,voucher_no,voucher_date,voucher_type,status,description,total_debit,total_credit,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,NOW(),NOW())")->execute([$wid,$cid,$no,$date,trim((string)($_POST['voucher_type']??'general')),trim((string)($_POST['status']??'draft')),trim((string)($_POST['description']??'')),$debit,$credit,(int)Auth::user()['id']]);
-            $id=(int)$pdo->lastInsertId();$ins=$pdo->prepare("INSERT INTO acc_voucher_lines (workspace_id,voucher_id,line_no,account_id,party_id,cost_center_id,project_id,description,debit,credit,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,NOW())");$n=1;foreach($valid as [$l,$d,$c]){$party=self::scopedId('acc_parties',$l['party_id']??0);$cc=self::scopedId('acc_cost_centers',$l['cost_center_id']??0);$project=self::scopedId('acc_projects',$l['project_id']??0);$ins->execute([$wid,$id,$n++,(int)$l['account_id'],$party,$cc,$project,trim((string)($l['description']??'')),$d,$c]);}$pdo->commit();self::audit('acc.voucher.create','acc_vouchers',$id,'ایجاد سند حسابداری',['debit'=>$debit,'credit'=>$credit]);self::back('vouchers');
-        }catch(Throwable$e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}
+        VoucherDomain::save(Tenant::id(),AccountingRepository::companyId(),(int)Auth::user()['id'],$_POST);
+        self::back('vouchers');
     }
 
     private static function deleteVoucher(): void
     {
-        Tenant::requirePermission('accounting.vouchers.manage');$id=(int)($_POST['id']??0);$wid=Tenant::id();$cid=AccountingRepository::companyId();
-        $st=pdo()->prepare("SELECT status FROM acc_vouchers WHERE id=? AND workspace_id=? AND company_id=? LIMIT 1");$st->execute([$id,$wid,$cid]);$status=$st->fetchColumn();if($status===false)throw new RuntimeException('سند حسابداری پیدا نشد.');if($status!=='draft')throw new RuntimeException('فقط پیش‌نویس سند حسابداری قابل حذف است.');
-        $pdo=pdo();$pdo->beginTransaction();try{$pdo->prepare("DELETE FROM acc_voucher_lines WHERE workspace_id=? AND voucher_id=?")->execute([$wid,$id]);$pdo->prepare("DELETE FROM acc_vouchers WHERE id=? AND workspace_id=? AND company_id=? AND status='draft'")->execute([$id,$wid,$cid]);$pdo->commit();}catch(Throwable$e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}self::audit('acc.voucher.delete','acc_vouchers',$id,'حذف پیش‌نویس سند حسابداری');self::back('vouchers');
+        VoucherDomain::deleteDraft(Tenant::id(),AccountingRepository::companyId(),(int)Auth::user()['id'],(int)($_POST['id']??0));
+        self::back('vouchers');
     }
 
     private static function saveBom(): void
     {
-        Tenant::requirePermission('accounting.production.manage');$wid=Tenant::id();$cid=AccountingRepository::companyId();$lines=$_POST['lines']??[];$code=trim((string)($_POST['code']??''));$name=trim((string)($_POST['name']??''));$product=(int)($_POST['product_item_id']??0);if(!$code||!$name||!$product||!is_array($lines)||!$lines)throw new RuntimeException('اطلاعات BOM کامل نیست.');
-        if(!AccountingRepository::owns('acc_items',$product))throw new RuntimeException('محصول متعلق به شرکت فعال نیست.');
-        $pdo=pdo();$pdo->beginTransaction();try{$pdo->prepare("INSERT INTO acc_boms (workspace_id,company_id,product_item_id,code,name,version_no,output_qty,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,1,NOW(),NOW())")->execute([$wid,$cid,$product,$code,$name,trim((string)($_POST['version_no']??'')),max(.0001,(float)($_POST['output_qty']??1))]);$id=(int)$pdo->lastInsertId();$ins=$pdo->prepare("INSERT INTO acc_bom_lines (workspace_id,bom_id,material_item_id,unit_id,quantity,waste_percent,stage_no,created_at) VALUES (?,?,?,?,?,?,?,NOW())");foreach($lines as $l){$item=(int)($l['material_item_id']??0);$qty=(float)($l['quantity']??0);if(!$item||$qty<=0)continue;if(!AccountingRepository::owns('acc_items',$item))throw new RuntimeException('ماده اولیه متعلق به شرکت فعال نیست.');$ins->execute([$wid,$id,$item,(int)($l['unit_id']??0)?:null,$qty,max(0,(float)($l['waste_percent']??0)),max(1,(int)($l['stage_no']??1))]);}$pdo->commit();self::audit('acc.bom.create','acc_boms',$id,'ایجاد فرمول ساخت');self::back('production');}catch(Throwable$e){if($pdo->inTransaction())$pdo->rollBack();throw$e;}
+        IndustrialAccountingDomain::saveBom(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], $_POST);
+        self::back('production');
     }
 
     private static function saveProductionOrder(): void
     {
-        Tenant::requirePermission('accounting.production.manage');$wid=Tenant::id();$cid=AccountingRepository::companyId();$no=trim((string)($_POST['order_no']??''));$product=(int)($_POST['product_item_id']??0);if(!$no||!$product)throw new RuntimeException('شماره دستور و محصول الزامی است.');
-        if(!AccountingRepository::owns('acc_items',$product))throw new RuntimeException('محصول متعلق به شرکت فعال نیست.');
-        $bom=self::scopedId('acc_boms',$_POST['bom_id']??0);$rawWarehouse=self::scopedId('acc_warehouses',$_POST['raw_warehouse_id']??0);$finishedWarehouse=self::scopedId('acc_warehouses',$_POST['finished_warehouse_id']??0);$costCenter=self::scopedId('acc_cost_centers',$_POST['cost_center_id']??0);$project=self::scopedId('acc_projects',$_POST['project_id']??0);
-        $costs=['material_cost','labor_cost','overhead_cost','subcontract_cost','scrap_cost'];$v=[];$total=0;foreach($costs as $k){$v[$k]=max(0,(float)($_POST[$k]??0));$total+=$v[$k];}
-        pdo()->prepare("INSERT INTO acc_production_orders (workspace_id,company_id,order_no,product_item_id,bom_id,planned_qty,actual_qty,raw_warehouse_id,finished_warehouse_id,cost_center_id,project_id,start_date,end_date,status,material_cost,labor_cost,overhead_cost,subcontract_cost,scrap_cost,actual_total_cost,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())")
-            ->execute([$wid,$cid,$no,$product,$bom,(float)($_POST['planned_qty']??0),(float)($_POST['actual_qty']??0),$rawWarehouse,$finishedWarehouse,$costCenter,$project,AccountingRepository::date($_POST['start_date']??''),AccountingRepository::date($_POST['end_date']??''),trim((string)($_POST['status']??'planned')),$v['material_cost'],$v['labor_cost'],$v['overhead_cost'],$v['subcontract_cost'],$v['scrap_cost'],$total,(int)Auth::user()['id']]);self::audit('acc.production.create','acc_production_orders',(int)pdo()->lastInsertId(),'ایجاد دستور تولید',['actual_total_cost'=>$total]);self::back('production');
+        IndustrialAccountingDomain::saveProductionOrder(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], $_POST);
+        self::back('production');
     }
 
     private static function saveCash(): void
     {
-        Tenant::requirePermission('accounting.treasury.manage');$name=trim((string)($_POST['name']??''));if($name==='')throw new RuntimeException('عنوان بانک/صندوق الزامی است.');
-        pdo()->prepare("INSERT INTO acc_cash_accounts (workspace_id,company_id,account_kind,code,name,bank_name,account_no,iban,opening_balance,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,NOW(),NOW())")->execute([Tenant::id(),AccountingRepository::companyId(),trim((string)($_POST['account_kind']??'bank')),trim((string)($_POST['code']??'')),$name,trim((string)($_POST['bank_name']??'')),trim((string)($_POST['account_no']??'')),trim((string)($_POST['iban']??'')),(float)($_POST['opening_balance']??0)]);self::audit('acc.cash.create','acc_cash_accounts',(int)pdo()->lastInsertId(),'ایجاد بانک/صندوق');self::back('treasury');
+        TreasuryCashDomain::create(Tenant::id(), AccountingRepository::companyId(), (int) Auth::user()['id'], $_POST);
+        self::back('treasury');
     }
 
     private static function saveCheck(): void
@@ -1140,12 +1100,13 @@ final class AccountingIndustrialModule
 
     private static function saveSettings(): void
     {
-        Tenant::requirePermission('accounting.settings.manage');$values=$_POST['settings']??[];if(!is_array($values))$values=[];$st=pdo()->prepare("UPDATE acc_module_settings SET value_text=?,updated_at=NOW() WHERE workspace_id=? AND company_id=? AND setting_key=?");foreach($values as $k=>$v)$st->execute([is_scalar($v)?(string)$v:json_encode($v,JSON_UNESCAPED_UNICODE),Tenant::id(),AccountingRepository::companyId(),(string)$k]);self::audit('acc.settings.update','acc_module_settings',AccountingRepository::companyId(),'ویرایش تنظیمات');self::back('settings','settings_section='.urlencode((string)($_POST['settings_section']??'accounting')));
+        Tenant::requirePermission('accounting.settings.manage');$values=$_POST['settings']??[];if(!is_array($values))$values=[];AccountingSettingsDomain::save(Tenant::id(),AccountingRepository::companyId(),(int)Auth::user()['id'],$values);self::back('settings','settings_section='.urlencode((string)($_POST['settings_section']??'accounting')));
     }
 
     private static function closeFiscal(): void
     {
-        Tenant::requirePermission('accounting.settings.manage');$id=(int)($_POST['id']??0);$cid=AccountingRepository::companyId();$st=pdo()->prepare("SELECT start_date,end_date FROM acc_fiscal_years WHERE id=? AND workspace_id=? AND company_id=? AND status='open'");$st->execute([$id,Tenant::id(),$cid]);$fy=$st->fetch();if(!$fy)throw new RuntimeException('سال مالی باز پیدا نشد.');$st=pdo()->prepare("SELECT COUNT(*) FROM acc_vouchers WHERE workspace_id=? AND company_id=? AND voucher_date BETWEEN ? AND ? AND status='draft'");$st->execute([Tenant::id(),$cid,$fy['start_date'],$fy['end_date']]);if((int)$st->fetchColumn()>0)throw new RuntimeException('اسناد موقت این دوره را تعیین تکلیف کنید.');pdo()->prepare("UPDATE acc_fiscal_years SET status='closed',is_active=0,updated_at=NOW() WHERE id=? AND workspace_id=? AND company_id=?")->execute([$id,Tenant::id(),$cid]);self::audit('acc.fiscal.close','acc_fiscal_years',$id,'بستن سال مالی');self::back('master','entity=fiscal_years');
+        FiscalYearDomain::close(Tenant::id(),AccountingRepository::companyId(),(int)Auth::user()['id'],(int)($_POST['id']??0));
+        self::back('master','entity=fiscal_years');
     }
 
     private static function settingValue(string $key,string $default=''): string

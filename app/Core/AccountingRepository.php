@@ -82,9 +82,11 @@ final class AccountingRepository
     public static function date(?string $value): ?string
     {
         $v=trim((string)$value);if($v==='')return null;
-        $parsed=Jalali::parse($v);if($parsed)return$parsed;
         $v=Jalali::enDigits($v);
-        return preg_match('/^\d{4}-\d{2}-\d{2}$/',$v)?$v:null;
+        if(preg_match('/[T\s:+Z]/i',$v) || strlen($v)>10)return null;
+        $parsed=Jalali::parse($v);if($parsed)return$parsed;
+        if(!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/',$v,$m) || !checkdate((int)$m[2],(int)$m[3],(int)$m[1]))return null;
+        return $v;
     }
 
     public static function faDate(?string $value): string { return $value?Jalali::fromGregorian($value):''; }

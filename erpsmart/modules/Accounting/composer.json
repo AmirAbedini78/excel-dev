@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/accounting",
+    "description": "Read-only trial balance. GL posting stays on excel-dev.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Accounting\\": "app/"
+        }
+    }
+}

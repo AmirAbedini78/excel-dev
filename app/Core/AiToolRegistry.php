@@ -242,6 +242,24 @@ final class AiToolRegistry
         return $ctx;
     }
 
+    /**
+     * Read tools for in-process grounding (shell chat proposals). No proposal side effects.
+     *
+     * @param  array<string, mixed>  $args
+     * @return array<string, mixed>|list<array<string, mixed>>
+     */
+    public static function readScoped(int $wid,int $cid,string $tool,array $args): array
+    {
+        self::assertCompany($wid,$cid);
+        return match($tool){
+            'search_parties'=>self::searchParties($wid,$cid,(string)($args['query']??'')),
+            'search_items'=>self::searchItems($wid,$cid,(string)($args['query']??'')),
+            'trial_balance'=>self::trialBalance($wid,$cid),
+            'party_ledger'=>self::partyLedger($wid,$cid,(int)($args['party_id']??0)),
+            default=>throw new RuntimeException('read_not_allowed'),
+        };
+    }
+
     public static function executeForWorker(array $job,string $tool,array $args,string $idempotencyKey=''): array
     {
         $wid=(int)$job['workspace_id'];$cid=$job['company_id']?(int)$job['company_id']:null;
@@ -619,6 +637,41 @@ final class AiToolRegistry
         };
     }
 
+    /**
+     * Draft-only entry for native shell forms. Reuses proposal validation and the draft creators.
+     * Never confirms, posts, reserves or moves stock or cash.
+     */
+    public static function createShellDraft(string $tool,int $wid,int $cid,int $userId,array $args): array
+    {
+        $permission=match($tool){
+            'create_sales_invoice_draft'=>'accounting.sales.manage',
+            'create_purchase_invoice_draft'=>'accounting.purchase.manage',
+            'create_voucher_draft'=>'accounting.vouchers.manage',
+            default=>throw new RuntimeException('shell_draft_not_allowed'),
+        };
+        if(Tenant::id()!==$wid||Tenant::actorId()!==$userId||!Tenant::can($permission))throw new RuntimeException('permission_denied');
+        unset($args['p2p_exception_reason']);
+        if($tool==='create_sales_invoice_draft'||$tool==='create_purchase_invoice_draft'){
+            self::validateShellDocumentDraft($wid,$cid,$tool,$args);
+        }else{
+            self::validateProposalArgs($wid,$cid,$tool,$args);
+        }
+        $pdo=pdo();$owns=!$pdo->inTransaction();if($owns)$pdo->beginTransaction();
+        try{
+            $out=match($tool){
+                'create_sales_invoice_draft'=>self::createSalesDraft($wid,$cid,$userId,$args+['notes'=>'']),
+                'create_purchase_invoice_draft'=>self::createPurchaseDraft($wid,$cid,$userId,$args+['notes'=>'']),
+                'create_voucher_draft'=>self::createVoucherDraft($wid,$cid,$userId,$args+['description'=>'']),
+            };
+            if($tool==='create_voucher_draft'){
+                $pdo->prepare("UPDATE acc_vouchers SET source_type='shell_form',auto_generated=0 WHERE id=? AND workspace_id=? AND company_id=? AND status='draft'")->execute([(int)$out['id'],$wid,$cid]);
+            }
+            Audit::log('shell.draft.create',(string)$out['entity'],(int)$out['id'],'ایجاد پیش‌نویس از فرم',null,$out,['company_id'=>$cid]);
+            if($owns)$pdo->commit();
+            return $out;
+        }catch(Throwable $e){if($owns&&$pdo->inTransaction())$pdo->rollBack();throw $e;}
+    }
+
     private static function descriptor(string $name): ?array
     {
         foreach(self::descriptors() as $d)if($d['name']===$name)return$d;
@@ -708,7 +761,12 @@ final class AiToolRegistry
 
     private static function trialBalance(int $wid,int $cid): array
     {
-        $st=pdo()->prepare("SELECT a.id,a.code,a.name,a.account_type,COALESCE(SUM(CASE WHEN v.status IN ('approved','final') THEN l.debit ELSE 0 END),0) debit,COALESCE(SUM(CASE WHEN v.status IN ('approved','final') THEN l.credit ELSE 0 END),0) credit,COALESCE(SUM(CASE WHEN v.status IN ('approved','final') THEN l.debit-l.credit ELSE 0 END),0) balance FROM acc_accounts a LEFT JOIN acc_voucher_lines l ON l.account_id=a.id AND l.workspace_id=a.workspace_id LEFT JOIN acc_vouchers v ON v.id=l.voucher_id AND v.company_id=a.company_id AND v.workspace_id=a.workspace_id WHERE a.workspace_id=? AND a.company_id=? AND a.active=1 GROUP BY a.id,a.code,a.name,a.account_type ORDER BY a.code LIMIT 1000");$st->execute([$wid,$cid]);return$st->fetchAll();
+        $st=pdo()->prepare("SELECT a.id,a.code,a.name,a.account_type,COALESCE(SUM(CASE WHEN v.status IN ('approved','final') THEN l.debit ELSE 0 END),0) debit,COALESCE(SUM(CASE WHEN v.status IN ('approved','final') THEN l.credit ELSE 0 END),0) credit,COALESCE(SUM(CASE WHEN v.status IN ('approved','final') THEN l.debit-l.credit ELSE 0 END),0) balance FROM acc_accounts a LEFT JOIN acc_voucher_lines l ON l.account_id=a.id AND l.workspace_id=a.workspace_id LEFT JOIN acc_vouchers v ON v.id=l.voucher_id AND v.company_id=a.company_id AND v.workspace_id=a.workspace_id WHERE a.workspace_id=? AND a.company_id=? AND a.active=1 GROUP BY a.id,a.code,a.name,a.account_type ORDER BY a.code LIMIT 1000");$st->execute([$wid,$cid]);
+        $rows=$st->fetchAll();
+        $asOf=class_exists('Jalali')?Jalali::todayGregorian():(new \DateTimeImmutable('now', new \DateTimeZone('Asia/Tehran')))->format('Y-m-d');
+        foreach($rows as &$row){$row['as_of_date']=$asOf;}
+        unset($row);
+        return $rows;
     }
 
     private static function partyLedger(int $wid,int $cid,int $partyId): array
@@ -861,6 +919,7 @@ final class AiToolRegistry
         self::assertCompany($wid,$cid);
         $kind=(string)($args['kind']??'');
         if(!in_array($kind,['sales','purchases'],true))throw new RuntimeException('analytics_kind_invalid');
+        self::rejectAnalyticsTimezoneDatetime($args);
 
         $period=self::resolveAnalyticsPeriod($args);
         $scope=self::analyticsStatusScope($args);
@@ -1046,23 +1105,25 @@ final class AiToolRegistry
         $allowed=['all','current_jalali_month','previous_jalali_month','current_jalali_year','previous_jalali_year','rolling_jalali_months','custom','custom_jalali_month'];
         if(!in_array($period,$allowed,true))throw new RuntimeException('analytics_period_invalid');
 
-        [$jy,$jm,$jd]=Jalali::toJalali((int)date('Y'),(int)date('n'),(int)date('j'));
+        $today=Jalali::todayGregorian();
+        [$gy,$gm,$gd]=array_map('intval',explode('-',$today));
+        [$jy,$jm,$jd]=Jalali::toJalali($gy,$gm,$gd);
         $start=null;$end=null;$label='همه دوره‌ها';
 
         if($period==='current_jalali_month'){
-            $start=self::jalaliDate($jy,$jm,1);$end=date('Y-m-d');
+            $start=self::jalaliDate($jy,$jm,1);$end=$today;
             $label=Jalali::monthName($jm).' '.$jy.' (تا '.Jalali::today().')';
         }elseif($period==='previous_jalali_month'){
             [$y,$m]=self::shiftJalaliMonth($jy,$jm,-1);
             $start=self::jalaliDate($y,$m,1);$end=self::jalaliDate($y,$m,Jalali::monthLength($y,$m));
             $label=Jalali::monthName($m).' '.$y;
         }elseif($period==='current_jalali_year'){
-            $start=self::jalaliDate($jy,1,1);$end=date('Y-m-d');$label='سال '.$jy.' (تا '.Jalali::today().')';
+            $start=self::jalaliDate($jy,1,1);$end=$today;$label='سال '.$jy.' (تا '.Jalali::today().')';
         }elseif($period==='previous_jalali_year'){
             $y=$jy-1;$start=self::jalaliDate($y,1,1);$end=self::jalaliDate($y,12,Jalali::monthLength($y,12));$label='سال '.$y;
         }elseif($period==='rolling_jalali_months'){
             $months=max(1,min(24,(int)($args['months']??3)));[$y,$m]=self::shiftJalaliMonth($jy,$jm,-($months-1));
-            $start=self::jalaliDate($y,$m,1);$end=date('Y-m-d');$label=$months.' ماه اخیر تا '.Jalali::today();
+            $start=self::jalaliDate($y,$m,1);$end=$today;$label=$months.' ماه اخیر تا '.Jalali::today();
         }elseif($period==='custom_jalali_month'){
             $y=(int)($args['jalali_year']??0);$m=(int)($args['jalali_month']??0);
             if($y<1300||$y>1499||$m<1||$m>12)throw new RuntimeException('analytics_jalali_month_invalid');
@@ -1072,7 +1133,7 @@ final class AiToolRegistry
             if(!$start||!$end)throw new RuntimeException('analytics_custom_dates_required');
             if(!self::validIsoDate($start)||!self::validIsoDate($end))throw new RuntimeException('analytics_custom_date_invalid');
             if($start>$end)throw new RuntimeException('analytics_date_order_invalid');
-            $days=(int)floor((strtotime($end)-strtotime($start))/86400);
+            $days=(int)floor((strtotime($end.' 00:00:00')-strtotime($start.' 00:00:00'))/86400);
             if($days>3660)throw new RuntimeException('analytics_range_too_large');
             $label='از '.Jalali::fromGregorian($start).' تا '.Jalali::fromGregorian($end);
         }
@@ -1088,6 +1149,24 @@ final class AiToolRegistry
     {
         $dt=DateTime::createFromFormat('!Y-m-d',$date);
         return $dt instanceof DateTime && $dt->format('Y-m-d')===$date;
+    }
+
+    /** Reject datetime strings that include a timezone offset; calendar dates must not shift. */
+    private static function rejectAnalyticsTimezoneDatetime(array $args): void
+    {
+        foreach(['date_from','date_to'] as $key){
+            $raw=trim((string)($args[$key]??''));
+            if($raw!=='' && self::isTimezoneDatetime($raw)){
+                throw new RuntimeException('analytics_datetime_tz_rejected');
+            }
+        }
+    }
+
+    public static function isTimezoneDatetime(string $raw): bool
+    {
+        $raw=trim($raw);
+        if($raw==='')return false;
+        return (bool)preg_match('/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/i',$raw);
     }
 
     private static function shiftJalaliMonth(int $y,int $m,int $delta): array
@@ -1110,7 +1189,10 @@ final class AiToolRegistry
         if($tool==='propose_erp_operation'){AiUniversalOperations::validateStoredProposal($wid,$cid,$args);return;}
         if($tool==='propose_master_data_operation'){MasterDataDomain::validateStoredProposal($wid,(int)$cid,$args);return;}
         if($tool==='create_sales_invoice_draft'){
-            self::assertOwned($wid,$cid,'acc_parties',(int)($args['party_id']??0));$lines=(array)($args['lines']??[]);if(!$lines)throw new RuntimeException('حداقل یک ردیف فاکتور لازم است.');
+            self::assertOwned($wid,$cid,'acc_parties',(int)($args['party_id']??0));
+            $docType=trim((string)($args['doc_type']??'invoice'));
+            if(!in_array($docType,['preinvoice','invoice','return'],true))throw new RuntimeException('نوع سند فروش نامعتبر است.');
+            $lines=(array)($args['lines']??[]);if(!$lines)throw new RuntimeException('حداقل یک ردیف فاکتور لازم است.');
             foreach($lines as $l){self::assertOwned($wid,$cid,'acc_items',(int)($l['item_id']??0));if((float)($l['quantity']??0)<=0)throw new RuntimeException('مقدار فاکتور باید بیشتر از صفر باشد.');if((float)($l['unit_price']??0)<0)throw new RuntimeException('قیمت واحد نامعتبر است.');}
         }elseif($tool==='create_purchase_invoice_draft'){
             self::assertOwned($wid,$cid,'acc_parties',(int)($args['party_id']??0));
@@ -1206,25 +1288,76 @@ final class AiToolRegistry
         return OrderToCashDomain::createInvoiceFromDelivery($wid,$cid,$userId,$salesDocId,$deliveryId,$rawLines,$idem)+['entity'=>'acc_sales_docs'];
     }
 
+    private static function validateShellDocumentDraft(int $wid,int $cid,string $tool,array $args): void
+    {
+        self::assertCompany($wid,$cid);
+        self::assertOwned($wid,$cid,'acc_parties',(int)($args['party_id']??0));
+        self::assertOptionalOwned($wid,$cid,'acc_warehouses',(int)($args['warehouse_id']??0));
+        self::assertOptionalOwned($wid,$cid,'acc_cost_centers',(int)($args['cost_center_id']??0));
+        self::assertOptionalOwned($wid,$cid,'acc_projects',(int)($args['project_id']??0));
+        $lines=(array)($args['lines']??[]);
+        if($tool==='create_sales_invoice_draft'){
+            $docType=trim((string)($args['doc_type']??'invoice'));
+            if(!in_array($docType,['preinvoice','invoice','return'],true))throw new RuntimeException('نوع سند فروش نامعتبر است.');
+            if(!$lines)throw new RuntimeException('حداقل یک ردیف فاکتور لازم است.');
+            foreach($lines as $l){
+                self::assertOwned($wid,$cid,'acc_items',(int)($l['item_id']??0));
+                if((float)($l['quantity']??0)<=0)throw new RuntimeException('مقدار فاکتور باید بیشتر از صفر باشد.');
+                if((float)($l['unit_price']??0)<0)throw new RuntimeException('قیمت واحد نامعتبر است.');
+            }
+            return;
+        }
+        $docType=trim((string)($args['doc_type']??'purchase_invoice_goods'));
+        if(!in_array($docType,PurchaseDocumentDomain::TYPES,true))throw new RuntimeException('نوع سند خرید نامعتبر است.');
+        if(!$lines)throw new RuntimeException($docType==='purchase_order_goods'?'حداقل یک ردیف سفارش خرید لازم است.':'حداقل یک ردیف فاکتور خرید لازم است.');
+        foreach($lines as $l){
+            self::assertOwned($wid,$cid,'acc_items',(int)($l['item_id']??0));
+            if((float)($l['quantity']??0)<=0)throw new RuntimeException('مقدار خرید باید بیشتر از صفر باشد.');
+            if((float)($l['unit_price']??0)<0)throw new RuntimeException('قیمت واحد خرید نامعتبر است.');
+            if((float)($l['discount_amount']??0)<0)throw new RuntimeException('تخفیف خرید نامعتبر است.');
+            if($docType==='purchase_order_goods'&&(float)($l['discount_amount']??0)!=0.0)throw new RuntimeException('سفارش خرید برای تطبیق سه‌طرفه نباید تخفیف داشته باشد.');
+        }
+    }
+
+    private static function taxpayerStatus($value): string
+    {
+        $status=trim((string)($value??'not_sent'));
+        if($status==='')$status='not_sent';
+        if(!in_array($status,['not_sent','waiting','approved','rejected','canceled'],true))throw new RuntimeException('وضعیت مودیان نامعتبر است.');
+        return $status;
+    }
+
     private static function createSalesDraft(int $wid,int $cid,int $userId,array $args): array
     {
         $date=AccountingRepository::date((string)($args['document_date']??''))?:date('Y-m-d');$due=AccountingRepository::date((string)($args['due_date']??''));$party=(int)$args['party_id'];$lines=(array)$args['lines'];
+        $docType=trim((string)($args['doc_type']??'invoice'));
+        if(!in_array($docType,['preinvoice','invoice','return'],true))throw new RuntimeException('نوع سند فروش نامعتبر است.');
+        $taxpayer=self::taxpayerStatus($args['taxpayer_status']??'not_sent');
+        $warehouse=self::optionalOwnedId($wid,$cid,'acc_warehouses',(int)($args['warehouse_id']??0));
+        $costCenter=self::optionalOwnedId($wid,$cid,'acc_cost_centers',(int)($args['cost_center_id']??0));
+        $project=self::optionalOwnedId($wid,$cid,'acc_projects',(int)($args['project_id']??0));
         $no='AI-SAL-'.date('Ymd-His').'-'.strtoupper(bin2hex(random_bytes(2)));
-        $gross=0;$discount=0;$tax=0;$valid=[];foreach($lines as $l){$qty=(float)$l['quantity'];$price=(float)$l['unit_price'];$base=$qty*$price;$disc=max(0,min($base,(float)($l['discount_amount']??0)));$taxPct=max(0,min(100,(float)($l['tax_percent']??0)));$taxAmt=max(0,($base-$disc)*$taxPct/100);$total=$base-$disc+$taxAmt;$gross+=$base;$discount+=$disc;$tax+=$taxAmt;$valid[]=[$l,$taxAmt,$total];}
+        $gross=0;$discount=0;$tax=0;$valid=[];foreach($lines as $l){$qty=(float)$l['quantity'];$price=(float)$l['unit_price'];$base=$qty*$price;$disc=max(0,min($base,(float)($l['discount_amount']??0)));$taxPct=max(0,min(100,(float)($l['tax_percent']??0)));$taxAmt=max(0,($base-$disc)*$taxPct/100);$total=$base-$disc+$taxAmt;$gross+=$base;$discount+=$disc;$tax+=$taxAmt;$valid[]=[$l,$taxAmt,$total,$taxPct];}
         $net=$gross-$discount+$tax;$pdo=pdo();
-        $pdo->prepare("INSERT INTO acc_sales_docs (workspace_id,company_id,doc_type,document_no,document_date,due_date,party_id,notes,workflow_status,taxpayer_status,total_before_discount,discount_total,tax_total,net_total,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?, 'draft','not_sent',?,?,?,?,?,NOW(),NOW())")
-            ->execute([$wid,$cid,'invoice',$no,$date,$due,$party,trim((string)($args['notes']??'')),$gross,$discount,$tax,$net,$userId]);$id=(int)$pdo->lastInsertId();
-        $ins=$pdo->prepare("INSERT INTO acc_sales_lines (workspace_id,sales_doc_id,line_no,item_id,description,quantity,unit_price,discount_amount,tax_percent,tax_amount,line_total,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW())");$n=1;
-        foreach($valid as [$l,$taxAmt,$total])$ins->execute([$wid,$id,$n++,(int)$l['item_id'],trim((string)($l['description']??'')),(float)$l['quantity'],(float)$l['unit_price'],max(0,(float)($l['discount_amount']??0)),max(0,(float)($l['tax_percent']??0)),$taxAmt,$total]);
-        return ['entity'=>'acc_sales_docs','id'=>$id,'document_no'=>$no,'net_total'=>$net,'status'=>'draft'];
+        $pdo->prepare("INSERT INTO acc_sales_docs (workspace_id,company_id,doc_type,document_no,document_date,due_date,party_id,warehouse_id,cost_center_id,project_id,notes,workflow_status,taxpayer_status,total_before_discount,discount_total,tax_total,net_total,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,?,NOW(),NOW())")
+            ->execute([$wid,$cid,$docType,$no,$date,$due,$party,$warehouse,$costCenter,$project,trim((string)($args['notes']??'')),$taxpayer,$gross,$discount,$tax,$net,$userId]);$id=(int)$pdo->lastInsertId();
+        $ins=$pdo->prepare("INSERT INTO acc_sales_lines (workspace_id,sales_doc_id,line_no,item_id,warehouse_id,cost_center_id,project_id,description,quantity,unit_price,discount_amount,tax_percent,tax_amount,line_total,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW())");$n=1;
+        foreach($valid as [$l,$taxAmt,$total,$taxPct])$ins->execute([$wid,$id,$n++,(int)$l['item_id'],$warehouse,$costCenter,$project,trim((string)($l['description']??'')),(float)$l['quantity'],(float)$l['unit_price'],max(0,(float)($l['discount_amount']??0)),$taxPct,$taxAmt,$total]);
+        return ['entity'=>'acc_sales_docs','id'=>$id,'document_no'=>$no,'doc_type'=>$docType,'net_total'=>$net,'status'=>'draft'];
     }
 
     private static function createPurchaseDraft(int $wid,int $cid,int $userId,array $args): array
     {
         $date=AccountingRepository::date((string)($args['document_date']??''))?:date('Y-m-d');$party=(int)$args['party_id'];$lines=(array)$args['lines'];
         $docType=trim((string)($args['doc_type']??'purchase_invoice_goods'));$no='AI-PUR-'.date('Ymd-His').'-'.strtoupper(bin2hex(random_bytes(2)));
+        if(!in_array($docType,PurchaseDocumentDomain::TYPES,true))throw new RuntimeException('نوع سند خرید نامعتبر است.');
         $exceptionReason=trim((string)($args['p2p_exception_reason']??''));
         PurchaseMatchingDomain::assertManualGoodsInvoiceAllowed($wid,$cid,$userId,$docType,'ai_tool',$exceptionReason);
+        $isService=str_contains($docType,'service');
+        $warehouse=$isService?null:self::optionalOwnedId($wid,$cid,'acc_warehouses',(int)($args['warehouse_id']??0));
+        $costCenter=self::optionalOwnedId($wid,$cid,'acc_cost_centers',(int)($args['cost_center_id']??0));
+        $project=self::optionalOwnedId($wid,$cid,'acc_projects',(int)($args['project_id']??0));
+        $taxpayer=self::taxpayerStatus($args['taxpayer_status']??'not_sent');
         $gross=0;$discount=0;$net=0;$valid=[];
         foreach($lines as $l){
             $qty=(float)$l['quantity'];$price=max(0,(float)$l['unit_price']);$base=$qty*$price;
@@ -1233,14 +1366,14 @@ final class AiToolRegistry
         }
         $pdo=pdo();$ownsTransaction=!$pdo->inTransaction();if($ownsTransaction)$pdo->beginTransaction();
         try{
-            $pdo->prepare("INSERT INTO acc_purchase_docs (workspace_id,company_id,doc_type,document_no,document_date,party_id,notes,workflow_status,taxpayer_status,total_before_discount,discount_total,net_total,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,'draft','not_sent',?,?,?,?,NOW(),NOW())")
-                ->execute([$wid,$cid,$docType,$no,$date,$party,trim((string)($args['notes']??'ایجادشده توسط AI و تاییدشده توسط کاربر')),$gross,$discount,$net,$userId]);
+            $pdo->prepare("INSERT INTO acc_purchase_docs (workspace_id,company_id,doc_type,document_no,document_date,party_id,warehouse_id,cost_center_id,project_id,notes,workflow_status,taxpayer_status,total_before_discount,discount_total,net_total,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?,?,NOW(),NOW())")
+                ->execute([$wid,$cid,$docType,$no,$date,$party,$warehouse,$costCenter,$project,trim((string)($args['notes']??'ایجادشده توسط AI و تاییدشده توسط کاربر')),$taxpayer,$gross,$discount,$net,$userId]);
             $id=(int)$pdo->lastInsertId();
             if($docType==='purchase_invoice_goods'&&$exceptionReason!==''&&PurchaseMatchingDomain::isGoodsMatchEnforced($wid,$cid)){
                 PurchaseMatchingDomain::recordException($wid,$cid,$userId,'ai_tool',$exceptionReason,$id);
             }
-            $ins=$pdo->prepare("INSERT INTO acc_purchase_lines (workspace_id,purchase_doc_id,line_no,item_id,description,quantity,unit_price,discount_amount,line_total,created_at) VALUES (?,?,?,?,?,?,?,?,?,NOW())");$n=1;
-            foreach($valid as [$l,$total])$ins->execute([$wid,$id,$n++,(int)$l['item_id'],trim((string)($l['description']??'')),(float)$l['quantity'],(float)$l['unit_price'],max(0,(float)($l['discount_amount']??0)),$total]);
+            $ins=$pdo->prepare("INSERT INTO acc_purchase_lines (workspace_id,purchase_doc_id,line_no,item_id,description,quantity,unit_price,discount_amount,warehouse_id,cost_center_id,project_id,line_total,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW())");$n=1;
+            foreach($valid as [$l,$total])$ins->execute([$wid,$id,$n++,(int)$l['item_id'],trim((string)($l['description']??'')),(float)$l['quantity'],(float)$l['unit_price'],max(0,(float)($l['discount_amount']??0)),$warehouse,$costCenter,$project,$total]);
             if($ownsTransaction)$pdo->commit();return ['entity'=>'acc_purchase_docs','id'=>$id,'document_no'=>$no,'doc_type'=>$docType,'net_total'=>$net,'status'=>'draft'];
         }catch(Throwable $e){if($ownsTransaction&&$pdo->inTransaction())$pdo->rollBack();throw$e;}
     }
@@ -1272,5 +1405,7 @@ final class AiToolRegistry
         $st=pdo()->prepare("SELECT COALESCE(SUM(`$column`),0) FROM `$table` WHERE workspace_id=? AND company_id=?");$st->execute([$wid,$cid]);return(float)$st->fetchColumn();
     }
     private static function assertCompany(int $wid,int $cid): void{$st=pdo()->prepare("SELECT 1 FROM companies WHERE workspace_id=? AND id=? AND active=1 LIMIT 1");$st->execute([$wid,$cid]);if(!$st->fetchColumn())throw new RuntimeException('company_not_found');}
-    private static function assertOwned(int $wid,int $cid,string $table,int $id): void{if($id<=0||!in_array($table,['acc_parties','acc_items','acc_accounts','acc_cash_accounts'],true))throw new RuntimeException('entity_invalid');$st=pdo()->prepare("SELECT 1 FROM `$table` WHERE workspace_id=? AND company_id=? AND id=? LIMIT 1");$st->execute([$wid,$cid,$id]);if(!$st->fetchColumn())throw new RuntimeException('entity_not_owned');}
+    private static function assertOwned(int $wid,int $cid,string $table,int $id): void{if($id<=0||!in_array($table,['acc_parties','acc_items','acc_accounts','acc_cash_accounts','acc_warehouses','acc_cost_centers','acc_projects'],true))throw new RuntimeException('entity_invalid');$st=pdo()->prepare("SELECT 1 FROM `$table` WHERE workspace_id=? AND company_id=? AND id=? LIMIT 1");$st->execute([$wid,$cid,$id]);if(!$st->fetchColumn())throw new RuntimeException('entity_not_owned');}
+    private static function assertOptionalOwned(int $wid,int $cid,string $table,int $id): void{if($id>0)self::assertOwned($wid,$cid,$table,$id);}
+    private static function optionalOwnedId(int $wid,int $cid,string $table,int $id): ?int{if($id<1)return null;self::assertOwned($wid,$cid,$table,$id);return $id;}
 }

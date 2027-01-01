@@ -1,0 +1,17 @@
+{
+  "module": "Warehouse",
+  "capabilities": {
+    "crud": true,
+    "permissions": true,
+    "custom_fields": true,
+    "import_export": true,
+    "notes": true,
+    "attachments": true,
+    "attachment_delete": true,
+    "detail_inline_edit": true
+  },
+  "builder_rules": {
+    "detail_edit_action": "Prefer inline modal edit for custom detail pages unless route-child overlay contract is verified.",
+    "edit_form_reuse": "Reusable edit components should support explicit recordId and configurable close behavior."
+  }
+}

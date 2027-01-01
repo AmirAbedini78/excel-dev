@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/sales",
+    "description": "Read-only sales documents.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Sales\\": "app/"
+        }
+    }
+}

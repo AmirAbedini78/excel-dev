@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/assistant",
+    "description": "Native assistant page and proposal inbox.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Assistant\\": "app/"
+        }
+    }
+}

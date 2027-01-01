@@ -180,6 +180,48 @@ final class ManufacturingExecutionDomain
         }
     }
 
+    private static function normalizeIdempotencyKey(string $key): string
+    {
+        $key = trim($key);
+        if ($key !== '' && !preg_match('/^[a-f0-9]{16,64}$/i', $key)) {
+            throw new RuntimeException('mf_idempotency_key_invalid');
+        }
+
+        return $key;
+    }
+
+    /** @return array<string, mixed>|null */
+    private static function replayOp(PDO $db, int $wid, int $cid, string $sourceType, int $orderId, string $key, string $hash): ?array
+    {
+        if ($key === '') {
+            return null;
+        }
+        $st = $db->prepare('SELECT request_hash, result_json FROM erp_mf_idempotency
+            WHERE workspace_id=? AND company_id=? AND source_type=? AND source_id=? AND idempotency_key=? LIMIT 1 FOR UPDATE');
+        $st->execute([$wid, $cid, $sourceType, $orderId, $key]);
+        $row = $st->fetch();
+        if (!$row) {
+            return null;
+        }
+        if (!hash_equals((string) $row['request_hash'], $hash)) {
+            throw new RuntimeException('mf_idempotency_conflict');
+        }
+        $decoded = json_decode((string) $row['result_json'], true);
+
+        return (is_array($decoded) ? $decoded : ['ok' => true]) + ['replay' => true];
+    }
+
+    /** @param array<string, mixed> $result */
+    private static function storeOp(PDO $db, int $wid, int $cid, string $sourceType, int $orderId, string $key, string $hash, array $result): void
+    {
+        if ($key === '') {
+            return;
+        }
+        $db->prepare('INSERT INTO erp_mf_idempotency (workspace_id,company_id,source_type,source_id,idempotency_key,request_hash,result_json,created_at)
+            VALUES (?,?,?,?,?,?,?,NOW())')
+            ->execute([$wid, $cid, $sourceType, $orderId, $key, $hash, json_encode($result, JSON_UNESCAPED_UNICODE)]);
+    }
+
     private static function scaledQty($raw): int
     {
         // Normalize BOM DECIMAL(20,6) and float casts down to scale-4 strings before parse.
@@ -591,7 +633,7 @@ final class ManufacturingExecutionDomain
         return ['ok' => true, 'replay' => $replay, 'issue' => $issue, 'lines' => $ls->fetchAll()];
     }
 
-    public static function recordScrap(int $wid, int $cid, int $uid, int $orderId, array $data): array
+    public static function recordScrap(int $wid, int $cid, int $uid, int $orderId, array $data, string $idempotencyKey = ''): array
     {
         self::assertCompany($wid, $cid);
         $qty = self::scaledQty($data['quantity'] ?? '0');
@@ -603,6 +645,12 @@ final class ManufacturingExecutionDomain
             throw new RuntimeException('mf_scrap_reason_required');
         }
         $componentId = (int)($data['component_item_id'] ?? 0) ?: null;
+        $idem = self::normalizeIdempotencyKey($idempotencyKey);
+        $reqHash = hash('sha256', json_encode([
+            'quantity' => self::fixedQty($qty),
+            'reason' => $reason,
+            'component_item_id' => $componentId,
+        ], JSON_UNESCAPED_UNICODE));
         $db = pdo();
         $db->beginTransaction();
         try {
@@ -611,6 +659,10 @@ final class ManufacturingExecutionDomain
             $order = $st->fetch();
             if (!$order) {
                 throw new RuntimeException('mf_order_not_found');
+            }
+            if ($replay = self::replayOp($db, $wid, $cid, 'mf_scrap', $orderId, $idem, $reqHash)) {
+                $db->commit();
+                return $replay;
             }
             if (in_array($order['status'], ['draft', 'approved', 'closed'], true)) {
                 throw new RuntimeException('mf_scrap_status_blocked');
@@ -622,9 +674,11 @@ final class ManufacturingExecutionDomain
             $scrapId = (int)$db->lastInsertId();
             $db->prepare('UPDATE erp_mf_production_orders SET scrap_qty = scrap_qty + ?, updated_at=NOW() WHERE id=? AND workspace_id=? AND company_id=?')
                 ->execute([self::fixedQty($qty), $orderId, $wid, $cid]);
+            $result = ['ok' => true, 'scrap_id' => $scrapId, 'quantity' => self::fixedQty($qty)];
+            self::storeOp($db, $wid, $cid, 'mf_scrap', $orderId, $idem, $reqHash, $result);
             $db->commit();
             Audit::log('mf.scrap.record', 'erp_mf_scrap_events', $scrapId, 'ثبت ضایعات جدا از موجودی قابل قبول');
-            return ['ok' => true, 'scrap_id' => $scrapId, 'quantity' => self::fixedQty($qty)];
+            return $result;
         } catch (Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();
@@ -633,7 +687,7 @@ final class ManufacturingExecutionDomain
         }
     }
 
-    public static function recordWorkOp(int $wid, int $cid, int $uid, int $orderId, array $data): array
+    public static function recordWorkOp(int $wid, int $cid, int $uid, int $orderId, array $data, string $idempotencyKey = ''): array
     {
         self::assertCompany($wid, $cid);
         if ($uid < 1 || $orderId < 1) {
@@ -641,29 +695,54 @@ final class ManufacturingExecutionDomain
         }
         $minutes = (float)($data['minutes'] ?? 0);
         $outputQty = self::scaledQty($data['output_qty'] ?? '0');
-        if ((!is_finite($minutes) || $minutes < 0) && $outputQty <= 0) {
+        if (!is_finite($minutes) || $minutes < 0 || ($minutes <= 0 && $outputQty <= 0)) {
             throw new RuntimeException('mf_work_op_empty');
         }
+        $opType = trim((string)($data['op_type'] ?? 'work')) ?: 'work';
+        $notes = mb_substr(trim((string)($data['notes'] ?? '')), 0, 500);
+        $idem = self::normalizeIdempotencyKey($idempotencyKey);
+        $reqHash = hash('sha256', json_encode([
+            'op_type' => $opType,
+            'minutes' => number_format($minutes, 2, '.', ''),
+            'output_qty' => self::fixedQty(max(0, $outputQty)),
+            'notes' => $notes,
+        ], JSON_UNESCAPED_UNICODE));
         $db = pdo();
-        $st = $db->prepare('SELECT status FROM erp_mf_production_orders WHERE workspace_id=? AND company_id=? AND id=?');
-        $st->execute([$wid, $cid, $orderId]);
-        $status = $st->fetchColumn();
-        if (!$status || in_array($status, ['draft', 'approved', 'closed'], true)) {
-            throw new RuntimeException('mf_work_op_status_blocked');
+        $db->beginTransaction();
+        try {
+            $st = $db->prepare('SELECT status FROM erp_mf_production_orders WHERE workspace_id=? AND company_id=? AND id=? FOR UPDATE');
+            $st->execute([$wid, $cid, $orderId]);
+            $status = $st->fetchColumn();
+            if ($replay = self::replayOp($db, $wid, $cid, 'mf_work_op', $orderId, $idem, $reqHash)) {
+                $db->commit();
+
+                return $replay;
+            }
+            if (!$status || in_array($status, ['draft', 'approved', 'closed'], true)) {
+                throw new RuntimeException('mf_work_op_status_blocked');
+            }
+            $db->prepare('INSERT INTO erp_mf_work_ops
+                (workspace_id,company_id,production_order_id,op_type,minutes,output_qty,actor_user_id,notes,created_at)
+                VALUES (?,?,?,?,?,?,?,?,NOW())')
+                ->execute([
+                    $wid, $cid, $orderId, $opType,
+                    $minutes, self::fixedQty(max(0, $outputQty)), $uid, $notes,
+                ]);
+            $result = ['ok' => true, 'work_op_id' => (int) $db->lastInsertId()];
+            self::storeOp($db, $wid, $cid, 'mf_work_op', $orderId, $idem, $reqHash, $result);
+            $db->commit();
+
+            return $result;
+        } catch (Throwable $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $e;
         }
-        $db->prepare('INSERT INTO erp_mf_work_ops
-            (workspace_id,company_id,production_order_id,op_type,minutes,output_qty,actor_user_id,notes,created_at)
-            VALUES (?,?,?,?,?,?,?,?,NOW())')
-            ->execute([
-                $wid, $cid, $orderId, trim((string)($data['op_type'] ?? 'work')) ?: 'work',
-                $minutes, self::fixedQty(max(0, $outputQty)), $uid,
-                mb_substr(trim((string)($data['notes'] ?? '')), 0, 500),
-            ]);
-        return ['ok' => true, 'work_op_id' => (int)$db->lastInsertId()];
     }
 
     /** QC accept/reject. Rejected qty never becomes FG-accepted. */
-    public static function recordQc(int $wid, int $cid, int $uid, int $orderId, string $decision, $quantity, string $reason = ''): array
+    public static function recordQc(int $wid, int $cid, int $uid, int $orderId, string $decision, $quantity, string $reason = '', string $idempotencyKey = ''): array
     {
         self::assertCompany($wid, $cid);
         $decision = strtolower(trim($decision));
@@ -677,6 +756,13 @@ final class ManufacturingExecutionDomain
         if ($decision === 'reject' && trim($reason) === '') {
             throw new RuntimeException('mf_qc_reject_reason_required');
         }
+        $idem = self::normalizeIdempotencyKey($idempotencyKey);
+        $reason = mb_substr(trim($reason), 0, 500);
+        $reqHash = hash('sha256', json_encode([
+            'decision' => $decision,
+            'quantity' => self::fixedQty($qty),
+            'reason' => $reason,
+        ], JSON_UNESCAPED_UNICODE));
         $db = pdo();
         $db->beginTransaction();
         try {
@@ -685,6 +771,10 @@ final class ManufacturingExecutionDomain
             $order = $st->fetch();
             if (!$order) {
                 throw new RuntimeException('mf_order_not_found');
+            }
+            if ($replay = self::replayOp($db, $wid, $cid, 'mf_qc', $orderId, $idem, $reqHash)) {
+                $db->commit();
+                return $replay;
             }
             if (!in_array($order['status'], ['in_progress', 'qc', 'released'], true)) {
                 throw new RuntimeException('mf_qc_status_blocked');
@@ -698,7 +788,7 @@ final class ManufacturingExecutionDomain
             $db->prepare('INSERT INTO erp_mf_qc_events
                 (workspace_id,company_id,production_order_id,decision,quantity,reason,actor_user_id,created_at)
                 VALUES (?,?,?,?,?,?,?,NOW())')
-                ->execute([$wid, $cid, $orderId, $decision, self::fixedQty($qty), mb_substr(trim($reason), 0, 500), $uid]);
+                ->execute([$wid, $cid, $orderId, $decision, self::fixedQty($qty), $reason, $uid]);
             $qcId = (int)$db->lastInsertId();
             if ($decision === 'accept') {
                 $db->prepare("UPDATE erp_mf_production_orders SET accepted_qc_qty = accepted_qc_qty + ?, status='qc', updated_at=NOW()
@@ -709,9 +799,11 @@ final class ManufacturingExecutionDomain
                     WHERE id=? AND workspace_id=? AND company_id=?")
                     ->execute([self::fixedQty($qty), $orderId, $wid, $cid]);
             }
+            $result = ['ok' => true, 'qc_id' => $qcId, 'decision' => $decision, 'quantity' => self::fixedQty($qty)];
+            self::storeOp($db, $wid, $cid, 'mf_qc', $orderId, $idem, $reqHash, $result);
             $db->commit();
             Audit::log('mf.qc.'.$decision, 'erp_mf_qc_events', $qcId, 'رویداد کنترل کیفیت');
-            return ['ok' => true, 'qc_id' => $qcId, 'decision' => $decision, 'quantity' => self::fixedQty($qty)];
+            return $result;
         } catch (Throwable $e) {
             if ($db->inTransaction()) {
                 $db->rollBack();

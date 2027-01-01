@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 TEXT_SUFFIXES = {".py", ".php", ".js", ".json", ".md", ".yml", ".yaml", ".ps1"}
-SKIP_PARTS = {".git", "__pycache__", "sample_import", "upload"}
+SKIP_PARTS = {".git", "__pycache__", "sample_import", "upload", "node_modules", "vendor"}
 RUNTIME_SECRET_SCAN_EXCLUDES = {Path("engine/config.json"), Path("engine/config.cloud.json")}
 SECRET_PATTERNS = {
     "worker_token": re.compile(r"aiw_[A-Fa-f0-9]{24,}"),

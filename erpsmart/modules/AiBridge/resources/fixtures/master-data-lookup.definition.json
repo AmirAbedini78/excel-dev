@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "module": {
+    "name": "AiMasterDataLookup",
+    "namespace": "Modules\\AiBridge",
+    "singularLabel": "MasterDataLookup",
+    "pluralLabel": "MasterDataLookups",
+    "table": "aibridge_master_data_lookups",
+    "routeName": "aibridge-master-data",
+    "resourceName": "master-data-lookups",
+    "icon": "Search"
+  },
+  "resource": {
+    "modelClass": "Modules\\AiBridge\\Models\\MasterDataLookup",
+    "titleField": "name",
+    "orderBy": "name",
+    "hasDetailView": true,
+    "globalSearchAction": "float"
+  },
+  "fields": [
+    {
+      "name": "id",
+      "type": "id",
+      "label": "ID",
+      "rules": [],
+      "visibility": {
+        "index": false,
+        "detail": false,
+        "create": false,
+        "update": false,
+        "settings": false
+      }
+    },
+    {
+      "name": "entity",
+      "type": "select",
+      "label": "Entity",
+      "required": true,
+      "options": ["customer", "supplier", "product"],
+      "rules": ["required", "in:customer,supplier,product"],
+      "visibility": {
+        "index": true,
+        "detail": true,
+        "create": true,
+        "update": true,
+        "settings": true
+      }
+    },
+    {
+      "name": "code",
+      "type": "text",
+      "label": "Code",
+      "rules": ["nullable", "string", "max:64"],
+      "visibility": {
+        "index": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "settings": true
+      }
+    },
+    {
+      "name": "name",
+      "type": "text",
+      "label": "Name",
+      "primary": true,
+      "required": true,
+      "rules": ["required", "string", "max:191"],
+      "visibility": {
+        "index": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "settings": true
+      }
+    },
+    {
+      "name": "national_id",
+      "type": "text",
+      "label": "National ID",
+      "rules": ["nullable", "string", "max:32"],
+      "visibility": {
+        "index": false,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "settings": true
+      }
+    },
+    {
+      "name": "mobile",
+      "type": "text",
+      "label": "Mobile",
+      "rules": ["nullable", "string", "max:32"],
+      "visibility": {
+        "index": false,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "settings": true
+      }
+    },
+    {
+      "name": "barcode",
+      "type": "text",
+      "label": "Barcode",
+      "rules": ["nullable", "string", "max:64"],
+      "visibility": {
+        "index": false,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "settings": true
+      }
+    },
+    {
+      "name": "active",
+      "type": "boolean",
+      "label": "Active",
+      "visibility": {
+        "index": true,
+        "detail": true,
+        "create": false,
+        "update": false,
+        "settings": true
+      }
+    }
+  ],
+  "relations": [],
+  "table": {
+    "defaultView": {
+      "name": "Master Data Lookups",
+      "flag": "all-master-data-lookups"
+    },
+    "orderBy": {
+      "column": "name",
+      "direction": "asc"
+    }
+  },
+  "capabilities": {
+    "tableable": true,
+    "hasDetailView": true,
+    "customFields": false,
+    "importable": false,
+    "exportable": true,
+    "cloneable": false,
+    "bulkDelete": false,
+    "globalSearch": true,
+    "quickCreate": false,
+    "softDeletes": false,
+    "notes": false,
+    "approvals": false
+  },
+  "aibridge": {
+    "read_only": true,
+    "sor_tool": "master_data_search",
+    "sor_entities": ["customer", "supplier", "product"],
+    "publish_blocked_reason": "SoR-backed lookup; keep draft until an explicit domain migration publishes a non-mutating runtime.",
+    "proposal_tools_deferred": ["propose_master_data_operation"]
+  }
+}

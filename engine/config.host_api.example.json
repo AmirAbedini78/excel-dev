@@ -1,0 +1,29 @@
+{
+  "_comment": "Dual-mode AI: host_api (cPanel PHP curl) OR remote_worker (Python worker). Copy secrets via env only — never commit keys.",
+  "ai_engine_mode": "auto",
+  "host_api": {
+    "description": "Gemini + Grok/xAI via app/Core/AiHostApiEngine.php on the PHP host. Ollama/local LLM is forbidden on the host.",
+    "env_keys": ["GEMINI_API_KEY", "XAI_API_KEY"],
+    "allowed_providers": ["gemini", "grok"],
+    "optional_ui_providers": ["cursor"],
+    "forbidden_on_host": ["ollama"],
+    "job_capability": "llm.host_api",
+    "mcp_enabled_default": false
+  },
+  "remote_worker": {
+    "description": "Existing outbound worker (engine/worker.py + provider_gateway.py). Supports Ollama and full tool agent.",
+    "server_url": "https://excel2.bcsrp.ir/ai_api.php",
+    "worker_token": "PASTE_TOKEN_FROM_WEB_PANEL",
+    "provider_strategy": "local_first",
+    "ollama_url": "http://127.0.0.1:11434",
+    "config_templates": ["engine/config.gemini.example.json"]
+  },
+  "auto_mode": {
+    "rule": "Use host_api when API keys are present and no healthy worker heartbeat; otherwise remote_worker."
+  },
+  "php_config": {
+    "app_config_key": "ai_engine_mode",
+    "settings_table_key": "ai_engine_mode",
+    "workspace_settings_json_key": "ai_engine_mode"
+  }
+}

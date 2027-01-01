@@ -4,6 +4,7 @@ final class Tenant
     private static ?array $workspace=null;
     private static ?array $membership=null;
     private static array $permissions=[];
+    private static bool $shellFailClosed=false;
 
     public static function ensureSchema(): void
     {
@@ -376,12 +377,32 @@ final class Tenant
         $st=$pdo->prepare("SELECT id FROM workspace_roles WHERE workspace_id=? AND role_key=? LIMIT 1");$st->execute([$wid,$key]);return (int)$st->fetchColumn();
     }
 
+    /**
+     * Shell / InProcessKernel must not inherit the standalone first-workspace fallback.
+     * Once enabled, boot stays fail-closed for the rest of the process, including after
+     * clearServiceContext().
+     */
+    public static function enableShellFailClosed(): void
+    {
+        self::$shellFailClosed=true;
+    }
+
+    public static function shellFailClosed(): bool
+    {
+        if(self::$shellFailClosed)return true;
+        return class_exists('InProcessKernel', false) && InProcessKernel::booted();
+    }
+
     public static function boot(): void
     {
-        if(!Auth::check())return;
+        if(self::shellFailClosed()){
+            if(self::$workspace!==null && self::$membership!==null)return;
+            throw new RuntimeException('workspace_required');
+        }
+        if(!\ExcelDev\Auth::check())return;
         // V5_IDEMPOTENT_TENANT_BOOT
         if(self::$workspace!==null && self::$membership!==null)return;
-        $uid=(int)Auth::user()['id'];
+        $uid=(int)\ExcelDev\Auth::user()['id'];
 
         if(self::isPlatformAdmin()){
             $requested=(int)($_SESSION['workspace_id']??0);
@@ -402,7 +423,7 @@ final class Tenant
 
         $members=self::memberships($uid);
         if(!$members && setting('saas_self_service_workspace','0')==='1'){
-            self::provisionWorkspaceForUser($uid, Auth::user()['name'] ?? 'محیط کاری من');
+            self::provisionWorkspaceForUser($uid, \ExcelDev\Auth::user()['name'] ?? 'محیط کاری من');
             $members=self::memberships($uid);
         }
         if(!$members)return;
@@ -422,7 +443,7 @@ final class Tenant
 
     public static function memberships(?int $uid=null): array
     {
-        $uid=$uid??(int)(Auth::user()['id']??0);if(!$uid)return[];
+        $uid=$uid??(int)(\ExcelDev\Auth::user()['id']??0);if(!$uid)return[];
         $st=pdo()->prepare("SELECT wm.*,w.name workspace_name,w.slug workspace_slug,w.status workspace_status,w.plan_key,w.subscription_status,wr.name role_name,wr.role_key
             FROM workspace_members wm
             JOIN workspaces w ON w.id=wm.workspace_id
@@ -457,8 +478,68 @@ final class Tenant
 
     public static function isPlatformAdmin(): bool
     {
-        if(!Auth::check())return false;
-        return (int)(Auth::user()['is_platform_admin']??0)===1;
+        if(!\ExcelDev\Auth::check())return false;
+        return (int)(\ExcelDev\Auth::user()['is_platform_admin']??0)===1;
+    }
+
+    /**
+     * Bind a non-interactive read context for the ErpSmart shell.
+     * Does not start a root-app session and does not grant posting rights by itself.
+     *
+     * @param  list<string>  $permissions
+     */
+    public static function bindServiceContext(int $workspaceId, array $permissions, int $actorId=0): void
+    {
+        if($workspaceId<=0){
+            throw new RuntimeException('workspace_required');
+        }
+        self::$workspace=[
+            'id'=>$workspaceId,
+            'name'=>'shell',
+            'slug'=>'shell',
+            'status'=>'active',
+            'plan_key'=>'local',
+            'subscription_status'=>'active',
+        ];
+        self::$membership=[
+            'workspace_id'=>$workspaceId,
+            'user_id'=>max(0,$actorId),
+            'role_id'=>0,
+            'role_name'=>'Shell read',
+            'role_key'=>'shell_read',
+            'status'=>'active',
+        ];
+        $clean=[];
+        foreach($permissions as $permission){
+            $permission=trim((string)$permission);
+            if($permission!=='')$clean[]=$permission;
+        }
+        self::$permissions=array_values(array_unique($clean));
+    }
+
+    /**
+     * Drop a shell binding so the next request cannot reuse it.
+     * A long-lived worker must call this after every shell invocation.
+     */
+    public static function clearServiceContext(): void
+    {
+        self::$workspace=null;
+        self::$membership=null;
+        self::$permissions=[];
+    }
+
+    public static function inServiceContext(): bool
+    {
+        return (self::$membership['role_key']??'')==='shell_read' && (self::$workspace['slug']??'')==='shell' && (int)(self::$membership['role_id']??-1)===0;
+    }
+
+    /**
+     * Actor id for attribution only. Never grants platform-admin rights.
+     */
+    public static function actorId(): int
+    {
+        if(self::inServiceContext())return (int)(self::$membership['user_id']??0);
+        return (int)(\ExcelDev\Auth::user()['id']??0);
     }
 
     public static function can(string $permission): bool

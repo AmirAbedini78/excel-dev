@@ -1,0 +1,31 @@
+<?php
+
+return [
+    'salesdoc' => ['plural' => 'اسناد فروش', 'singular' => 'سند فروش'],
+    'salesdelivery' => ['plural' => 'حواله‌های فروش', 'singular' => 'حواله فروش'],
+    'arreceipt' => ['plural' => 'دریافت‌های مطالبات', 'singular' => 'دریافت مطالبات'],
+    'salesline' => ['plural' => 'سطرهای فروش', 'singular' => 'سطر فروش'],
+    'salesdeliveryline' => ['plural' => 'سطرهای حواله فروش', 'singular' => 'سطر حواله فروش'],
+    'fields' => [
+        'amount' => 'مبلغ',
+        'delivery_date' => 'تاریخ',
+        'delivery_id' => 'حواله',
+        'delivery_no' => 'شماره',
+        'description' => 'شرح',
+        'doc_type' => 'نوع',
+        'document_date' => 'تاریخ',
+        'document_no' => 'شماره',
+        'item_id' => 'کالا',
+        'line_no' => 'ردیف',
+        'line_total' => 'مبلغ',
+        'net_total' => 'مبلغ',
+        'payment_method' => 'روش',
+        'quantity' => 'مقدار',
+        'receipt_date' => 'تاریخ',
+        'receipt_no' => 'شماره',
+        'sales_doc_id' => 'سند فروش',
+        'status' => 'وضعیت',
+        'taxpayer_status' => 'سامانه مؤدیان',
+        'workflow_status' => 'وضعیت',
+    ],
+];

@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/treasury",
+    "description": "Read-only cash accounts and checks.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Treasury\\": "app/"
+        }
+    }
+}

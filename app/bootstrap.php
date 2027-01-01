@@ -2,12 +2,20 @@
 session_start();
 define('APP_ROOT', dirname(__DIR__));
 $configFile = APP_ROOT . '/app/config.php';
+$configOverride = getenv('EXCELDEV_CONFIG_PATH');
+if (is_string($configOverride) && $configOverride !== '' && is_file($configOverride)) {
+    $configFile = $configOverride;
+}
 if (!file_exists($configFile)) {
     $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
     if ($script !== 'install.php') { header('Location: install.php'); exit; }
     $CONFIG = require APP_ROOT . '/app/config.sample.php';
 } else {
     $CONFIG = require $configFile;
+}
+$dbOverride = getenv('EXCELDEV_DB_DATABASE');
+if (is_string($dbOverride) && $dbOverride !== '') {
+    $CONFIG['db']['database'] = $dbOverride;
 }
 date_default_timezone_set($CONFIG['timezone'] ?? 'Asia/Tehran');
 require_once APP_ROOT . '/app/Core/DB.php';
@@ -39,14 +47,22 @@ require_once APP_ROOT . '/app/Core/WorkflowDomain.php';
 require_once APP_ROOT . '/app/Core/EnterpriseCatalog.php';
 require_once APP_ROOT . '/app/Core/EnterpriseDomain.php';
 require_once APP_ROOT . '/app/Core/PurchaseMatchingDomain.php';
+require_once APP_ROOT . '/app/Core/PurchaseDocumentDomain.php';
 require_once APP_ROOT . '/app/Core/TradeDomain.php';
 require_once APP_ROOT . '/app/Core/TradingCockpitDomain.php';
 require_once APP_ROOT . '/app/Core/SalesDomain.php';
 require_once APP_ROOT . '/app/Core/OrderToCashDomain.php';
 require_once APP_ROOT . '/app/Core/AccountingPostingDomain.php';
 require_once APP_ROOT . '/app/Core/ArSettlementDomain.php';
+require_once APP_ROOT . '/app/Core/TreasuryCashDomain.php';
 require_once APP_ROOT . '/app/Core/ApPostingDomain.php';
 require_once APP_ROOT . '/app/Core/ApSettlementDomain.php';
+require_once APP_ROOT . '/app/Core/VoucherDomain.php';
+require_once APP_ROOT . '/app/Core/AccountingSettingsDomain.php';
+require_once APP_ROOT . '/app/Core/AccountingReportsDomain.php';
+require_once APP_ROOT . '/app/Core/CompanyProfileDomain.php';
+require_once APP_ROOT . '/app/Core/FiscalYearDomain.php';
+require_once APP_ROOT . '/app/Core/IndustrialAccountingDomain.php';
 require_once APP_ROOT . '/app/Core/BusinessProfileDomain.php';
 require_once APP_ROOT . '/app/Core/IranLocalizationDate.php';
 require_once APP_ROOT . '/app/Core/IranLocalizationMoney.php';
@@ -64,10 +80,12 @@ require_once APP_ROOT . '/app/Core/MasterDataDomain.php';
 require_once APP_ROOT . '/app/Core/AiReportBuilder.php';
 require_once APP_ROOT . '/app/Core/AiContextResolver.php';
 require_once APP_ROOT . '/app/Core/AiContextEnvelope.php';
+require_once APP_ROOT . '/app/Core/AiHostApiEngine.php';
 require_once APP_ROOT . '/app/Core/AiEnginePreferences.php';
 require_once APP_ROOT . '/app/Core/AiAgentTaskState.php';
 require_once APP_ROOT . '/app/Core/AiRepository.php';
 require_once APP_ROOT . '/app/Core/BusinessCopilotApi.php';
+require_once APP_ROOT . '/app/Core/AiBridgeFacade.php';
 require_once APP_ROOT . '/app/Core/BusinessCopilot.php';
 require_once APP_ROOT . '/app/Core/AiSuggestionEngine.php';
 require_once APP_ROOT . '/app/Core/UiRtlSupport.php';
@@ -78,6 +96,7 @@ require_once APP_ROOT . '/app/Core/AiProviderQualification.php';
 require_once APP_ROOT . '/app/Core/DashboardTradingCockpit.php';
 require_once APP_ROOT . '/app/Core/DashboardManufacturingCockpit.php';
 require_once APP_ROOT . '/app/Core/Xlsx.php';
+require_once APP_ROOT . '/app/Core/SchemaGate.php';
 
 // Offline staging/ops migrate lock — block web until operator CLI completes.
 // CLI runners and install.php are not gated here; never auto-clears production cache.
@@ -96,37 +115,11 @@ if (file_exists($configFile)) {
     DB::connect($CONFIG['db']);
     RuntimeCache::boot(APP_ROOT . '/storage/cache', $CONFIG['db'] ?? []);
 
-    // V5 Fast Schema Gate:
-    // Heavy CREATE/ALTER/INFORMATION_SCHEMA work runs only once per DB + app schema version,
-    // not on every request.
-    if (!RuntimeCache::schemaReady(RuntimeCache::SCHEMA_VERSION)) {
-        Schema::migrate(pdo());
-        Tenant::ensureSchema();
-        ChoiceRegistry::ensureSchema();
-        Audit::ensureSchema();
-        FileLibrary::ensureSchema();
-        V5Schema::migrate(pdo());
-        AccountingSchema::migrate(pdo());
-        AccountingExtendedSchema::migrate(pdo());
-        SalesDomain::migrate(pdo());
-        OrderToCashDomain::migrate(pdo());
-        AccountingPostingDomain::migrate(pdo());
-        ArSettlementDomain::migrate(pdo());
-        ApPostingDomain::migrate(pdo());
-        ApSettlementDomain::migrate(pdo());
-        BusinessProfileDomain::migrate(pdo());
-        CrmDomain::migrate(pdo());
-        ProductionDomain::migrate(pdo());
-        InventoryDomain::migrate(pdo());
-        ManufacturingExecutionDomain::migrate(pdo());
-        CostingAccountingDomain::migrate(pdo());
-        ErpSuiteDomain::migrate(pdo());
-        WorkflowDomain::migrate(pdo());
-        EnterpriseDomain::migrate(pdo());
-        PurchaseMatchingDomain::migrate(pdo());
-        AiSchema::migrate(pdo());
-        ModuleRegistry::ensureSchema();
-        RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
+    // Request boot never migrates. Incomplete schema fail-closes until the operator CLI runs.
+    // migrate_v2.php is the authenticated compatibility URL and applies the same full gate after auth.
+    $operatorMigrate = defined('EXCELDEV_OPERATOR_MIGRATE') && EXCELDEV_OPERATOR_MIGRATE === true;
+    if (!$operatorMigrate) {
+        SchemaGate::assertReadyForBoot(PHP_SAPI === 'cli' ? 'cli' : 'html');
     }
 
     enforce_data_persistence_guard();

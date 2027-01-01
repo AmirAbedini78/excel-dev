@@ -1,0 +1,9 @@
+{
+    "name": "concordcrm/workflow",
+    "description": "Read-only workflow studio. Lifecycle is separate from proposal approve/execute and Builder publish.",
+    "autoload": {
+        "psr-4": {
+            "Modules\\Workflow\\": "app/"
+        }
+    }
+}

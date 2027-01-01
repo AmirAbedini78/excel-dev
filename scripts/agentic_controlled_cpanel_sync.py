@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Controlled PHP sync for ErpSmart STAGING web root (NO live mutate by default).
+"""Controlled unified deploy package sync for STAGING web root (dry-run default).
 
 Target identity (staging only): excel2.bcsrp.ir → /home3/zzflgmfd/excel2.bcsrp/
 Production domain/path (excel.bcsrp) is permanently refused.
 
+Unified package (P19): root private PHP (app/, root APIs) + Laravel tree under erpsmart/
+including public/build. All Composer vendor trees under erpsmart/ (including nested
+module vendor dirs) are excluded — host composer install; erpsmart/public/vendor/
+committed CDN/public assets are still shipped.
+
 Hard rules:
   - Default mode is non-mutating dry-run.
-  - Never overwrite app/config.php or storage user data (uploads/logs/cache contents).
+  - Never overwrite app/config.php, erpsmart/.env, or storage user data.
   - Never delete unknown destination files.
   - Never run DB migrations.
   - Worker (engine/) is out of scope — separate package.
@@ -102,11 +107,27 @@ DIR_ALLOWLIST = [
     "app",
     "assets",
     "sample_import",
+    "erpsmart",
 ]
+
+# Unified staging package identity (manifest metadata; not a deploy claim).
+PACKAGE_SCOPE = "unified_excel_dev_v1"
+ERPSMART_VENDOR_POLICY = "EXCLUDED_HOST_COMPOSER_INSTALL"
+
+# Legacy prefix hints (see should_skip_package_tree_rel for full hygiene rules).
+ERPSMART_EXCLUDE_PREFIXES = (
+    "erpsmart/vendor/",
+    "erpsmart/node_modules/",
+    "erpsmart/storage/",
+)
+
+# Public third-party assets under erpsmart/public/vendor/ (not Composer vendor/).
+ERPSMART_PUBLIC_VENDOR_PREFIX = "erpsmart/public/vendor/"
 
 # Paths that must NEVER be overwritten from package.
 PRESERVE_EXACT = {
     "app/config.php",
+    "erpsmart/.env",
 }
 
 # Storage: only scaffold/security files; never user uploads/logs/cache bytes.
@@ -163,12 +184,51 @@ def is_secretish(rel: str) -> bool:
     base = Path(low).name
     if base == "config.php" and low.startswith("app/"):
         return True
+    if base == ".env":
+        return True
     for hint in SECRET_NAME_HINTS:
         if hint in low and not low.endswith(".htaccess"):
-            if hint in (".sql", ".pem", ".key", ".pfx", ".env"):
+            if hint in (".sql", ".pem", ".key", ".pfx"):
                 return True
+            if hint == ".env":
+                continue
             if hint.startswith("config.") and "engine/" in low:
                 return True
+    return False
+
+
+def is_erpsmart_composer_vendor_rel(norm: str) -> bool:
+    """True if rel is a Composer vendor tree under erpsmart/, not public/vendor assets."""
+    if not norm.startswith("erpsmart/"):
+        return False
+    if norm.startswith(ERPSMART_PUBLIC_VENDOR_PREFIX) or norm == ERPSMART_PUBLIC_VENDOR_PREFIX.rstrip("/"):
+        return False
+    return "vendor" in Path(norm).parts
+
+
+def should_skip_package_tree_rel(rel: str) -> bool:
+    """Exclude vendor dirs, node_modules, runtime storage, logs, and local debug scripts."""
+    norm = rel.replace("\\", "/")
+
+    if norm == "erpsmart/.env":
+        return True
+
+    for prefix in ERPSMART_EXCLUDE_PREFIXES:
+        if norm.startswith(prefix) or norm == prefix.rstrip("/"):
+            return True
+
+    if norm.startswith("erpsmart/") and "node_modules" in Path(norm).parts:
+        return True
+
+    if is_erpsmart_composer_vendor_rel(norm):
+        return True
+
+    if Path(norm).suffix.lower() == ".log":
+        return True
+
+    if norm.startswith("erpsmart/scripts/_"):
+        return True
+
     return False
 
 
@@ -186,6 +246,8 @@ def iter_dir_files(src_root: Path, rel_dir: str) -> list[Path]:
         if is_secretish(rel):
             continue
         if rel.replace("\\", "/") in PRESERVE_EXACT:
+            continue
+        if should_skip_package_tree_rel(rel):
             continue
         out.append(p)
     return out
@@ -313,6 +375,14 @@ def build_plan(src_root: Path, dest: Path) -> list[PlannedOp]:
             )
         )
 
+    ops.append(
+        PlannedOp(
+            op="skip_preserve",
+            rel="erpsmart/storage",
+            reason="erpsmart_laravel_storage_user_data_out_of_scope",
+        )
+    )
+
     return ops
 
 
@@ -395,6 +465,30 @@ def snapshot_config(dest: Path) -> str | None:
     return sha256_file(cfg) if cfg.is_file() else None
 
 
+def snapshot_erpsmart_env(dest: Path) -> str | None:
+    env = dest / "erpsmart" / ".env"
+    return sha256_file(env) if env.is_file() else None
+
+
+def snapshot_tree(dest: Path, rel_prefix: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    base = dest / rel_prefix
+    if not base.is_dir():
+        return out
+    for p in sorted(base.rglob("*")):
+        if p.is_file():
+            out[posix_rel(p, dest)] = sha256_file(p)
+    return out
+
+
+def snapshot_dest_files(dest: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for p in sorted(dest.rglob("*")):
+        if p.is_file():
+            out[posix_rel(p, dest)] = sha256_file(p)
+    return out
+
+
 def run_selftest(work: Path) -> dict:
     """Disposable FS fixture proving storage + config byte-for-byte preservation."""
     fixture = work / "fixture_dest"
@@ -404,9 +498,11 @@ def run_selftest(work: Path) -> dict:
     if package.exists():
         shutil.rmtree(package)
 
-    # Build fake package (source).
+    # Build fake unified package (source).
     for rel in (
         "index.php",
+        "api.php",
+        "accounting_api.php",
         "ai_api.php",
         "ai_live.php",
         "copilot_api.php",
@@ -417,12 +513,22 @@ def run_selftest(work: Path) -> dict:
         "storage/.htaccess",
         "storage/uploads/.htaccess",
         "storage/cache/.htaccess",
+        "erpsmart/bootstrap/app.php",
+        "erpsmart/public/build/manifest.json",
+        "erpsmart/modules/AiBridge/module.json",
+        "erpsmart/.env.example",
+        "erpsmart/.env",
+        "erpsmart/vendor/autoload.php",
+        "erpsmart/modules/Saas/vendor/config.php",
+        "erpsmart/composer-install.log",
+        "erpsmart/scripts/_p2pdbg.php",
+        "erpsmart/storage/logs/laravel.log",
     ):
         p = package / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(f"PKG:{rel}\n", encoding="utf-8")
 
-    # Existing "production" fixture with unique user bytes.
+    # Existing fixture destination with unique user/runtime bytes.
     for rel, body in (
         ("index.php", "OLD_INDEX\n"),
         ("app/config.php", "SECRET_RUNTIME_CONFIG_DO_NOT_TOUCH\n"),
@@ -431,6 +537,10 @@ def run_selftest(work: Path) -> dict:
         ("storage/logs/app.log", "LOG_LINE_KEEP\n"),
         ("storage/cache/runtime.cache", "CACHE_BLOB\n"),
         ("storage/.htaccess", "OLD_HTACCESS\n"),
+        ("erpsmart/.env", "LARAVEL_RUNTIME_ENV_SECRET\n"),
+        ("erpsmart/public/build/manifest.json", "OLD_BUILD_MANIFEST\n"),
+        ("erpsmart/storage/logs/laravel.log", "LARAVEL_LOG_KEEP\n"),
+        ("erpsmart/vendor/host-only.php", "HOST_VENDOR_TREE\n"),
         (".erpsmart_deploy_identity", ALLOWED_DEST_MARKERS[".erpsmart_deploy_identity"] + "\n"),
     ):
         p = fixture / rel
@@ -438,41 +548,78 @@ def run_selftest(work: Path) -> dict:
         p.write_text(body, encoding="utf-8")
 
     before_storage = snapshot_storage(fixture)
+    before_erpsmart_storage = snapshot_tree(fixture, "erpsmart/storage")
     before_cfg = snapshot_config(fixture)
+    before_env = snapshot_erpsmart_env(fixture)
     unknown_before = (fixture / "app/Core/Old.php").read_text(encoding="utf-8")
+    dry_run_before = snapshot_dest_files(fixture)
 
     identity = verify_destination_identity(fixture, require_marker=True)
     assert identity["ok"], identity
-    ops = build_plan(package, fixture)
+    dry_ops = build_plan(package, fixture)
+    dry_after = snapshot_dest_files(fixture)
+    ops = dry_ops
     apply_info = apply_plan(package, fixture, ops, backup_root=work / "backups")
     after_storage = manifest_compare_storage(fixture, before_storage)
+    after_erpsmart_storage = snapshot_tree(fixture, "erpsmart/storage")
     after_cfg = snapshot_config(fixture)
+    after_env = snapshot_erpsmart_env(fixture)
     unknown_after = (fixture / "app/Core/Old.php").read_text(encoding="utf-8")
 
-    # Assertions as return payload (caller checks ok).
+    copy_rels = {o.rel for o in ops if o.op == "copy"}
     upload_rel = "storage/uploads/customer_invoice_001.pdf"
+    laravel_log_rel = "erpsmart/storage/logs/laravel.log"
     after_snap = snapshot_storage(fixture)
     checks = {
         "identity_ok": identity["ok"],
+        "production_dest_refused": refuse_non_staging_dest("/home3/zzflgmfd/excel.bcsrp")
+        == "refused_production_web_root",
+        "dry_run_no_mutation": dry_run_before == dry_after,
+        "laravel_build_planned": "erpsmart/public/build/manifest.json" in copy_rels,
+        "laravel_module_planned": "erpsmart/modules/AiBridge/module.json" in copy_rels,
+        "vendor_not_planned": "erpsmart/vendor/autoload.php" not in copy_rels,
+        "nested_module_vendor_not_planned": "erpsmart/modules/Saas/vendor/config.php" not in copy_rels,
+        "composer_log_not_planned": "erpsmart/composer-install.log" not in copy_rels,
+        "underscore_script_not_planned": "erpsmart/scripts/_p2pdbg.php" not in copy_rels,
+        "erpsmart_env_preserve_op": any(
+            o.op == "skip_preserve" and o.rel == "erpsmart/.env" for o in ops
+        ),
         "storage_existing_preserved": after_storage["existing_byte_for_byte_preserved"],
         "storage_additive_scaffold_only": after_storage["additive_scaffold_only"],
+        "erpsmart_storage_byte_preserved": before_erpsmart_storage == after_erpsmart_storage,
         "config_preserved": before_cfg == after_cfg
         and (fixture / "app/config.php").read_text(encoding="utf-8") == "SECRET_RUNTIME_CONFIG_DO_NOT_TOUCH\n",
+        "erpsmart_env_preserved": before_env == after_env
+        and (fixture / "erpsmart/.env").read_text(encoding="utf-8") == "LARAVEL_RUNTIME_ENV_SECRET\n",
         "unknown_file_not_deleted": unknown_before == unknown_after == "LEGACY_UNKNOWN_FILE\n",
+        "host_vendor_not_overwritten": (fixture / "erpsmart/vendor/host-only.php").read_text(
+            encoding="utf-8"
+        )
+        == "HOST_VENDOR_TREE\n",
         "copilot_synced": (fixture / "copilot_api.php").is_file()
         and (fixture / "copilot_api.php").read_text(encoding="utf-8").startswith("PKG:"),
         "mcp_synced": (fixture / "mcp_api.php").is_file(),
+        "laravel_build_synced": (fixture / "erpsmart/public/build/manifest.json")
+        .read_text(encoding="utf-8")
+        .startswith("PKG:"),
         "index_updated": (fixture / "index.php").read_text(encoding="utf-8").startswith("PKG:"),
         "no_deletes": apply_info["deleted"] == 0,
         "storage_upload_sha_unchanged": before_storage.get(upload_rel) == after_snap.get(upload_rel),
+        "laravel_log_sha_unchanged": before_erpsmart_storage.get(laravel_log_rel)
+        == after_erpsmart_storage.get(laravel_log_rel),
     }
 
     ok = all(checks.values()) and after_storage.get("ok", False)
     return {
         "ok": ok,
+        "package_scope": PACKAGE_SCOPE,
+        "canonical_dest_hint": CANONICAL_DEST_HINT,
+        "erpsmart_vendor_policy": ERPSMART_VENDOR_POLICY,
+        "preserve_exact": sorted(PRESERVE_EXACT),
         "checks": checks,
         "storage_compare": after_storage,
         "apply": apply_info,
+        "planned_copy_sample": sorted(copy_rels)[:24],
         "ops_summary": {
             "copy": sum(1 for o in ops if o.op == "copy"),
             "preserve": sum(1 for o in ops if o.op == "skip_preserve"),
@@ -480,6 +627,8 @@ def run_selftest(work: Path) -> dict:
         },
         "config_sha_before": before_cfg,
         "config_sha_after": after_cfg,
+        "erpsmart_env_sha_before": before_env,
+        "erpsmart_env_sha_after": after_env,
     }
 
 
@@ -533,16 +682,25 @@ def main() -> int:
     before_cfg = snapshot_config(dest)
     ops = build_plan(src, dest)
 
+    planned_files = sorted({o.rel for o in ops if o.op in {"copy", "scaffold_only"}})
+    preserved = sorted({o.rel for o in ops if o.op == "skip_preserve"})
+
     report = {
         "mode": "apply" if args.apply else "dry_run",
+        "package_scope": PACKAGE_SCOPE,
         "src": str(src.resolve()),
         "dest": str(dest.resolve()),
         "identity": identity,
         "canonical_dest_hint": CANONICAL_DEST_HINT,
+        "erpsmart_vendor_policy": ERPSMART_VENDOR_POLICY,
+        "preserve_exact": sorted(PRESERVE_EXACT),
+        "planned_files": planned_files,
+        "preserved_paths": preserved,
         "migrations": "NOT_RUN",
         "worker_engine": "OUT_OF_SCOPE",
         "mcp_default": "disabled",
         "delete_policy": "never_delete_unknown_dest_files",
+        "staging_deploy_verified": False,
         "ops": [asdict(o) for o in ops],
         "counts": {
             "copy": sum(1 for o in ops if o.op == "copy"),

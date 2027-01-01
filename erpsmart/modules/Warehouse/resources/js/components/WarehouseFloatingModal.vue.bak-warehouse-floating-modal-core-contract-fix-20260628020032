@@ -1,0 +1,98 @@
+<template>
+  <ISlideover
+    id="warehouseFloatingModal"
+    :ok-disabled="form.busy || (hasFields && !warehouse.authorizations?.update)"
+    :ok-loading="form.busy"
+    :ok-text="$t('core::app.save')"
+    :title="modalTitle"
+    visible
+    form
+    @hidden="handleHidden"
+    @submit="update"
+  >
+    <FieldsPlaceholder v-if="!hasFields" />
+
+    <FormFields
+      v-else
+      :fields="fields"
+      :form="form"
+      :resource-name="resourceName"
+      :resource-id="currentWarehouseId"
+      is-floating
+      @update-field-value="form.fill($event.attribute, $event.value)"
+      @set-initial-value="form.set($event.attribute, $event.value)"
+    />
+  </ISlideover>
+</template>
+
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useForm } from '@/Core/composables/useForm'
+import { useResourceable } from '@/Core/composables/useResourceable'
+import { useResourceFields } from '@/Core/composables/useResourceFields'
+
+defineOptions({ name: 'WarehouseFloatingModal' })
+
+const emit = defineEmits(['hidden', 'closed', 'updated'])
+
+const props = defineProps({
+  mode: { type: String, default: 'edit' },
+  resourceId: { type: [String, Number], required: true },
+})
+
+const resourceName = Innoclapps.resourceName('warehouses')
+
+const { t } = useI18n()
+const { fields, hasFields, getUpdateFields, hydrateFields } = useResourceFields()
+const { form } = useForm()
+const { retrieveResource, updateResource } = useResourceable(resourceName)
+
+const warehouse = ref({ authorizations: { update: true } })
+
+const currentWarehouseId = computed(() => props.resourceId)
+
+const modalTitle = computed(() => {
+  const label = warehouse.value?.display_name || warehouse.value?.name || ''
+
+  return label
+    ? `${t('core::app.edit')} ${label}`
+    : t('warehouse::warehouse.edit')
+})
+
+function handleHidden() {
+  emit('hidden')
+  emit('closed')
+}
+
+async function update() {
+  const updatedWarehouse = await updateResource(form, currentWarehouseId.value)
+
+  emit('updated', updatedWarehouse)
+
+  Innoclapps.success(t('warehouse::warehouse.updated'))
+
+  handleHidden()
+}
+
+async function prepareComponent() {
+  const [_warehouse, _fields] = await Promise.all([
+    retrieveResource(currentWarehouseId.value),
+    getUpdateFields(resourceName, currentWarehouseId.value),
+  ])
+
+  warehouse.value = {
+    ..._warehouse,
+    authorizations: {
+      update: true,
+      ...(_warehouse.authorizations || {}),
+    },
+  }
+
+  fields.value = _fields
+  hydrateFields(_warehouse)
+}
+
+watch(currentWarehouseId, prepareComponent, { immediate: true })
+</script>

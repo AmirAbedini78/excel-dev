@@ -1,24 +1,45 @@
 <?php
+
+namespace ExcelDev {
+    function redirect(string $url): never { header('Location: '.$url); exit; }
+    function csrf_token(): string { if (empty($_SESSION['_csrf'])) $_SESSION['_csrf'] = bin2hex(random_bytes(24)); return $_SESSION['_csrf']; }
+    function csrf_field(): string { return '<input type="hidden" name="csrf" value="'.\h(csrf_token()).'">'; }
+}
+
+namespace {
 function h($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 function app_config(): array { global $CONFIG; return $CONFIG; }
 function base_url(string $path=''): string { $b = rtrim(app_config()['base_url'] ?? '', '/'); return $b . '/' . ltrim($path,'/'); }
-function redirect(string $url): never { header('Location: '.$url); exit; }
-function csrf_token(): string { if (empty($_SESSION['_csrf'])) $_SESSION['_csrf'] = bin2hex(random_bytes(24)); return $_SESSION['_csrf']; }
-function csrf_field(): string { return '<input type="hidden" name="csrf" value="'.h(csrf_token()).'">'; }
+if (!function_exists('redirect')) {
+    function redirect(string $url): never { \ExcelDev\redirect($url); }
+}
+if (!function_exists('csrf_token')) {
+    function csrf_token(): string { return \ExcelDev\csrf_token(); }
+}
+if (!function_exists('csrf_field')) {
+    function csrf_field(): string { return \ExcelDev\csrf_field(); }
+}
 function verify_csrf(): void { if (($_POST['csrf'] ?? '') !== ($_SESSION['_csrf'] ?? '')) { http_response_code(419); exit('CSRF token mismatch'); } }
 function flash(string $msg, string $type='success'): void { $_SESSION['flash'][] = ['msg'=>$msg,'type'=>$type]; }
 function flashes(): array { $f = $_SESSION['flash'] ?? []; unset($_SESSION['flash']); return $f; }
-function pdo(): PDO { return DB::pdo(); }
-function setting(string $key, $default='')
+function pdo(): PDO { return \ExcelDev\DB::pdo(); }
+function &setting_runtime_cache()
 {
-    static $cache = null;
-    if ($cache === null) {
+    static $loaded = false;
+    static $cache = [];
+    if (!$loaded) {
+        $loaded = true;
         $cache = [];
         try {
             $st = pdo()->query("SELECT `key`,`value`,`encrypted` FROM settings");
             foreach ($st->fetchAll() as $row) $cache[$row['key']] = ((int)$row['encrypted']===1) ? decrypt_value($row['value']) : $row['value'];
         } catch (Throwable $e) { $cache = []; }
     }
+    return $cache;
+}
+function setting(string $key, $default='')
+{
+    $cache = &setting_runtime_cache();
     return $cache[$key] ?? $default;
 }
 function setting_set(string $key, ?string $value, int $encrypted=0): void
@@ -26,6 +47,8 @@ function setting_set(string $key, ?string $value, int $encrypted=0): void
     $stored = $encrypted ? encrypt_value((string)$value) : (string)$value;
     $st = pdo()->prepare("INSERT INTO settings (`key`,`value`,`encrypted`,`updated_at`) VALUES (?,?,?,NOW()) ON DUPLICATE KEY UPDATE `value`=VALUES(`value`), encrypted=VALUES(encrypted), updated_at=NOW()");
     $st->execute([$key,$stored,$encrypted]);
+    $cache = &setting_runtime_cache();
+    $cache[$key] = (string)$value;
 }
 function encrypt_value(string $plain): string
 {
@@ -121,4 +144,5 @@ function enforce_data_persistence_guard(): void
     }catch(PDOException $e){
         // Only tolerated during a truly fresh bootstrap before settings exists.
     }
+}
 }

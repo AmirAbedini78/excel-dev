@@ -134,6 +134,72 @@ class ProviderGatewayTests(unittest.TestCase):
         self.assertNotIn("test-key", metadata_dump)
         self.assertEqual(w.base_payload["metadata"]["provider_strategy"], "local_first")
 
+    def test_control_plane_overlay_local_only_closes_cloud(self):
+        class FakeWorker3:
+            def __init__(self, cfg):
+                self.cfg = cfg
+                self.models = ["local-chat"]
+                self.base_payload = {"metadata": {}, "models": list(self.models)}
+
+            def model_for(self, role):
+                return "local-chat"
+
+            def ollama_chat(self, *args, **kwargs):
+                return {"message": {"role": "assistant", "content": "ok"}, "_metrics": {}}
+
+            def process_agent(self, job, tools):
+                return "ok", {}
+
+        pg.install_provider_gateway(FakeWorker3)
+        w = FakeWorker3(base_cfg())
+        self.assertTrue(w._cloud_available)
+        applied = pg.apply_control_plane_strategy(w, "local_only")
+        self.assertEqual(applied, "local_only")
+        self.assertEqual(w._provider_strategy, "local_only")
+        self.assertFalse(w._cloud_available)
+        self.assertFalse(w._xai_available)
+        self.assertFalse(w._cursor_available)
+        self.assertEqual(w.base_payload["metadata"]["provider_strategy"], "local_only")
+        self.assertNotIn("test-key", json.dumps(w.base_payload, ensure_ascii=False))
+        self.assertEqual(pg._provider_order(w, "agent", "cloud-agent"), ["local"])
+        pg.apply_control_plane_strategy(w, "cloud_only")
+        self.assertEqual(w._provider_strategy, "cloud_only")
+        self.assertFalse(w._local_available)
+        self.assertTrue(w._cloud_available)
+
+    def test_job_context_strategy_overrides_worker_json(self):
+        class FakeWorker4:
+            def __init__(self, cfg):
+                self.cfg = cfg
+                self.models = ["local-chat", "local-fast", "local-agent", "local-analysis"]
+                self.base_payload = {"metadata": {"provider": "ollama"}, "models": list(self.models)}
+                self.trace_events = []
+                self.local_calls = []
+
+            def trace(self, job, stage, message, details=None):
+                self.trace_events.append((stage, details or {}))
+
+            def model_for(self, role):
+                return "local-agent"
+
+            def ollama_chat(self, job, round_no, messages, tools, **kwargs):
+                self.local_calls.append(kwargs.get("model"))
+                return {"message": {"role": "assistant", "content": "local ok"}, "_metrics": {"model": "local-agent"}}
+
+            def process_agent(self, job, tools_desc):
+                model = self.model_for("agent")
+                response = self.ollama_chat(job, 0, [{"role": "user", "content": "hello"}], [], model=model)
+                return response["message"]["content"], {"provider": "ollama", "model": model}
+
+        pg.install_provider_gateway(FakeWorker4)
+        w = FakeWorker4(base_cfg())
+        self.assertEqual(w._provider_strategy, "local_first")
+        text, meta = w.process_agent({"id": 1, "context": {"provider_strategy": "local_only"}}, [])
+        self.assertEqual(text, "local ok")
+        self.assertEqual(w._provider_strategy, "local_only")
+        self.assertFalse(w._cloud_available)
+        self.assertEqual(meta["provider_strategy"], "local_only")
+
 
 if __name__ == "__main__":
     unittest.main()

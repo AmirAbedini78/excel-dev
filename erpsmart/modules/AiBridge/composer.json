@@ -1,0 +1,16 @@
+{
+    "name": "concordcrm/aibridge",
+    "description": "Bridge excel-dev AI control plane into ErpSmart (read-only vertical slice).",
+    "autoload": {
+        "psr-4": {
+            "Modules\\AiBridge\\": "app/",
+            "Modules\\AiBridge\\Database\\State\\": "database/state/",
+            "Modules\\AiBridge\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AiBridge\\Tests\\": "tests/"
+        }
+    }
+}
