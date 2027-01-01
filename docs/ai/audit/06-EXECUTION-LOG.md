@@ -364,4 +364,15 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1 با `document_date=2026-12-28`، BNK-1، CHK-100، 1101/4101 ماندند. نگاشت admin `88` فعال روی شرکت ۱ ماند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. کاربران R08PERM صفر ماندند. شرکت ۱ صفر سند حسابداری ماند.
 - پذیرش R08 با این شواهد تأیید شد.
 
+## R09 — کاتالوگ ابزار و مهارت — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. برابری کامل رجیستری ریشه ادعا نشد. برش خواندنی اعلام شد. دور مدل زنده ادعا نشد.
+- نیازمندی‌ها: ED-AI-005 (بسته)، ED-AI-006 (بسته)
+- نوبت اول لید به‌خاطر خالی کردن شرکت روی `/assistant` رد شد: مهارت‌های شرکت قبلی روی صفحه ماندند. پس از پاک کردن فهرست مهارت وقتی شرکت انتخاب نشده، دوباره آزموده شد.
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_shell_aibridge_catalog_test.php` → `NO LIVE MODEL ROUND` و `DECLARED READ CUT` و `WRITE TOOLS OFF READ ALLOWLIST` و `CATALOG 403 WITHOUT AI.USE` و `SKILLS FILTERED BY PERMISSION` و `SHELL AIBRIDGE CATALOG TEST: PASS`. `php_aibridge_facade_test.php` → `AIBRIDGE FACADE TEST: PASS`. `php_shell_chat_contract_test.php` → `SHELL CHAT CONTRACT TEST: PASS` و `KEYWORD REGRESSION`. `php_shell_chat_jalali_analysis_test.php` → `SHELL CHAT JALALI ANALYSIS TEST: PASS`. `php_assistant_plane_test.php` → `ASSISTANT PLANE TEST: PASS`. پروب مستقل: allowlist ۱۶، excluded ۲۸، write ۱۶؛ HTTP catalog مهارت ۱۹ و `create-sales-invoice` غایب؛ شرکت غلط ۴۰۳ `scope_unmapped`؛ بدون `ai.use` روی catalog/operations/connection/status مقدار ۴۰۳.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/assistant` شانزده ابزار allowlist، مهارت‌های دستیار شامل «راهنمای دستیار»، «عملیات عمومی ERP» با برچسب «پیشنهاد؛ اجرا نمی‌شود»، و برش اعلام‌شده شامل `recent_purchases`. `create_voucher_draft` در کاتالوگ نبود. `/assistant/capabilities` مقدار «مهارت‌های دستیار (۱۹)» و همان برش را نشان داد. خالی کردن شرکت روی `/assistant` پیام «برای دیدن مهارت‌ها یک شرکت نگاشت‌شده انتخاب کنید.» داد و مهارت‌ها را برداشت. روی `/assistant/capabilities` مهارت‌ها پنهان شد. عرض ۳۹۰ روی هر دو صفحه `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
+- باقیمانده غیرمسدودکننده: `GET /api/aibridge/catalog` بدون پارامتر برای admin با یک نگاشت usable هنوز مهارت همان نشست را برمی‌گرداند. عنوان چند ابزار UniversalOps انگلیسی ماند. تاریخچه گفتگوهای آزمون قبلی روی صفحه ماند.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1 با `document_date=2026-12-28`، BNK-1، CHK-100، 1101/4101 ماندند. کاربران R09CAT و R09LEAD صفر ماندند. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. شرکت ۱ صفر سند حسابداری ماند.
+- commit: `bd55d6a`. HEAD پس از commit قابلیت `bd55d6a` است.
+
 
