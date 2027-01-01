@@ -281,5 +281,15 @@
 - مرورگر لید روی `http://127.0.0.1:8088`: `/parties` پس از بارگذاری C-100 و S-200 و شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی». `/api/parties/table` و `/api/aibridge/scope` وضعیت ۲۰۰. `/settings/shell-mapping` چهار فیلد صریح، شرکت تا انتخاب فضای کاری روی «انتخاب شرکت»، ردیف Admin فعال. `/sales-docs` مقدار INV-1 با ۱۴۰۵/۱۰/۰۷. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`.
 - کاربر بی‌نگاشت در آزمون C-100 ندید و چت fail-closed ماند. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند. کاربران موقت P09 پس از گیر آزمون پاک شدند.
 - باقیمانده غیرمسدودکننده: آزمون fail-closed داخل ظرف باید `SHELL_FIXTURE_HOST=exceldev_spec_fixture` بگیرد؛ پیش‌فرض میزبان `3319` است.
+- commit: `75eb547`. HEAD و origin پس از push هر دو `75eb547` بودند.
+
+## R02 — مسیر اپراتور مهاجرت schema — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. مهاجرت روی boot درخواست ممنوع ماند. UI تنظیمات ریشه به پوسته منتقل نشد.
+- نیازمندی‌ها: ED-PLT-003 (بسته)
+- آزمون لید: `php -l` روی فایل‌های تغییریافته بدون خطا. داخل `erpsmart_e_php`: `php_schema_operator_migrate_test.php` → `SCHEMA OPERATOR KERNEL UNREADY: PASS`؛ bootstrap روی پایگاه خالی `schema_not_ready` و پیام فارسی داد؛ `SCHEMA OPERATOR KERNEL READY: PASS`؛ `SCHEMA OPERATOR MIGRATE TEST: PASS`؛ پایگاه یک‌بارمصرف `exceldev_r02_schema_bb9334` حذف شد. `php_shell_scope_proposal_test.php` → `SHELL SCOPE PROPOSAL TEST: PASS`. `php_shell_tenant_fail_closed_test.php` روی میزبان → `SHELL TENANT FAIL CLOSED TEST: PASS`.
+- مرورگر لید روی `http://127.0.0.1:8088`: `/parties` مقدار C-100 و S-200؛ `/sales-docs` مقدار INV-1 با ۱۴۰۵/۱۰/۰۷. عرض ۳۹۰ `scrollWidth=390`، `dir=rtl`، `lang=fa-IR`. `/login` وضعیت ۲۰۰.
+- فرمان اپراتور: `php scripts/schema_operator_migrate.php`. `api.php` دیگر `Schema::migrate` خاموش روی درخواست ندارد. fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 و نگاشت admin `88` ماندند.
+- باقیمانده غیرمسدودکننده: مهاجرت کامل روی دیسک fixture این محیط حدود ۱۵–۳۰ دقیقه طول کشید.
 
 

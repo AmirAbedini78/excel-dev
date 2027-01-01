@@ -7,9 +7,25 @@
 declare(strict_types=1);
 
 $root = dirname(__DIR__);
+require_once $root.'/app/Core/DB.php';
+require_once $root.'/app/Core/Helpers.php';
+require_once $root.'/app/Core/RuntimeCache.php';
+require_once $root.'/app/Core/SchemaGate.php';
 require_once $root.'/app/Core/InProcessKernel.php';
 
 try {
+    if (!defined('APP_ROOT')) {
+        define('APP_ROOT', $root);
+    }
+    $cfg = require $root.'/app/config.php';
+    \ExcelDev\DB::connect($cfg['db']);
+    RuntimeCache::boot($root.'/storage/cache', $cfg['db'] ?? []);
+    if (!SchemaGate::isReady() || !SchemaGate::shellTablesReady(pdo())) {
+        $steps = SchemaGate::runFullMigrate(pdo());
+        if (!SchemaGate::stepsOk($steps) || !SchemaGate::shellTablesReady(pdo())) {
+            throw new RuntimeException('schema_migrate_failed');
+        }
+    }
     InProcessKernel::boot($root);
     if (!in_array('--fixture-seed', $argv ?? [], true)) {
         echo json_encode([

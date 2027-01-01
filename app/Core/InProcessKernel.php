@@ -130,38 +130,9 @@ final class InProcessKernel
 
         \ExcelDev\DB::connect($CONFIG['db']);
         RuntimeCache::boot(APP_ROOT.'/storage/cache', $CONFIG['db'] ?? []);
-        if (!RuntimeCache::schemaReady(RuntimeCache::SCHEMA_VERSION)) {
-            \ExcelDev\Schema::migrate(pdo());
-            Tenant::ensureSchema();
-            ChoiceRegistry::ensureSchema();
-            Audit::ensureSchema();
-            FileLibrary::ensureSchema();
-            V5Schema::migrate(pdo());
-            AccountingSchema::migrate(pdo());
-            AccountingExtendedSchema::migrate(pdo());
-            SalesDomain::migrate(pdo());
-            OrderToCashDomain::migrate(pdo());
-            AccountingPostingDomain::migrate(pdo());
-            ArSettlementDomain::migrate(pdo());
-            ApPostingDomain::migrate(pdo());
-            ApSettlementDomain::migrate(pdo());
-            BusinessProfileDomain::migrate(pdo());
-            CrmDomain::migrate(pdo());
-            ProductionDomain::migrate(pdo());
-            InventoryDomain::migrate(pdo());
-            ManufacturingExecutionDomain::migrate(pdo());
-            CostingAccountingDomain::migrate(pdo());
-            ErpSuiteDomain::migrate(pdo());
-            WorkflowDomain::migrate(pdo());
-            EnterpriseDomain::migrate(pdo());
-            PurchaseMatchingDomain::migrate(pdo());
-            AiSchema::migrate(pdo());
-            ModuleRegistry::ensureSchema();
-            RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
-        } elseif (!RuntimeCache::schemaPatchReady()) {
-            EnterpriseDomain::migrate(pdo());
-            RuntimeCache::markSchema(RuntimeCache::SCHEMA_VERSION);
-        }
+        require_once APP_ROOT.'/app/Core/SchemaGate.php';
+        // Request boot never migrates. Operator CLI owns the full schema gate.
+        SchemaGate::assertReadyForBoot('kernel');
 
         require_once APP_ROOT.'/app/Core/ShellActorMap.php';
         require_once APP_ROOT.'/app/Core/ShellPostingDomain.php';
@@ -172,12 +143,7 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/WorkbenchDomain.php';
         require_once APP_ROOT.'/app/Core/WorkbenchSuiteDomain.php';
         require_once APP_ROOT.'/app/Core/ShellFormDomain.php';
-        $ready = pdo()->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('shell_actor_bindings','shell_proposal_transitions','shell_form_writes')")->fetchColumn();
-        if ((int) $ready < 3) {
-            ShellActorMap::ensureSchema(pdo());
-            ShellProposalWorkflow::ensureSchema(pdo());
-            ShellFormSupport::ensureSchema(pdo());
-        }
+        SchemaGate::assertShellReadyForKernel(pdo());
 
         Tenant::enableShellFailClosed();
         self::$booted = true;

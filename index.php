@@ -229,7 +229,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($action === 'save_settings') handle_save_settings();
         if ($action === 'save_table_preferences') handle_save_table_preferences();
         if ($action === 'reset_table_preferences') handle_reset_table_preferences();
-        if ($action === 'run_migration') { Schema::migrate(pdo()); flash('مایگریشن دیتابیس با موفقیت اجرا شد.'); redirect('index.php?page=settings'); }
+        if ($action === 'run_migration') {
+            Tenant::requirePermission('settings.manage');
+            if (!Tenant::isPlatformAdmin()) {
+                throw new RuntimeException('تنظیمات زیرساخت فقط برای مدیر کل پلتفرم مجاز است.');
+            }
+            $steps = SchemaGate::runFullMigrate(pdo());
+            if (!SchemaGate::stepsOk($steps) || !SchemaGate::shellTablesReady(pdo())) {
+                throw new RuntimeException('مایگریشن کامل schema ناموفق بود. UI را باز نکنید تا فرمان اپراتور دوباره اجرا شود.');
+            }
+            flash('مایگریشن کامل دیتابیس با موفقیت اجرا شد.');
+            redirect('index.php?page=settings');
+        }
     } catch (Throwable $e) {
         if (in_array($action,['inline_update','inline_update_batch','delete_record','save_system_credentials','delete_system_credentials','save_table_preferences','reset_table_preferences'],true)) json_out(['ok'=>false,'error'=>$e->getMessage()]);
         flash($e->getMessage(),'danger'); redirect($_SERVER['HTTP_REFERER'] ?? 'index.php');
@@ -1001,6 +1012,7 @@ function render_settings(): void
     <label class="check"><input type="checkbox" name="api_enabled" value="1" '.(setting('api_enabled','1')==='1'?'checked':'').'> API داخلی فعال باشد</label>
     <button class="btn primary">ذخیره تنظیمات</button></form></section>
     <section class="card"><h2>مایگریشن و Cron</h2><form method="post">'.csrf_field().'<input type="hidden" name="action" value="run_migration"><button class="btn">اجرای مایگریشن دیتابیس</button></form>
+    <p class="muted">مسیر روزانه اپراتور فرمان CLI است: <code class="code">php scripts/schema_operator_migrate.php</code>. درخواست HTTP schema را مهاجرت نمی‌کند. phpMyAdmin مسیر مهاجرت نیست. اگر schema آماده نباشد UI با خطا متوقف می‌شود.</p>
     <p class="muted">Cron Job پیشنهادی در cPanel:</p><code class="code">/usr/local/bin/php -q '.h(APP_ROOT).'/cron.php</code>
     <p class="muted">یا URL:</p><code class="code">'.h($base).'</code></section>';
     render_footer();

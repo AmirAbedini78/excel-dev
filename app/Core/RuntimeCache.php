@@ -174,6 +174,13 @@ final class RuntimeCache
         @file_put_contents(self::schemaPath(),json_encode($data,JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT),LOCK_EX);
     }
 
+    /** Operator migrate only. Request boot must not clear or rewrite this marker. */
+    public static function forgetSchema(): void
+    {
+        $path=self::schemaPath();
+        if(is_file($path))@unlink($path);
+    }
+
     public static function schemaPatchReady(): bool
     {
         $path=self::schemaPath();

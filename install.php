@@ -21,6 +21,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         Schema::migrate($pdo);
         Schema::createAdmin($pdo, $adminName, $adminEmail, $adminPass);
         Schema::seed($pdo);
+        require_once APP_ROOT . '/app/Core/RuntimeCache.php';
+        require_once APP_ROOT . '/app/Core/SchemaGate.php';
+        RuntimeCache::boot(APP_ROOT . '/storage/cache', $db);
+        $steps = SchemaGate::runFullMigrate($pdo);
+        if (!SchemaGate::stepsOk($steps) || !SchemaGate::shellTablesReady($pdo)) {
+            throw new RuntimeException('نصب انجام شد اما مهاجرت کامل schema ناموفق بود. فرمان php scripts/schema_operator_migrate.php را اجرا کنید.');
+        }
         $cfg = [
             'app_name' => 'Accounting Manager 1405',
             'base_url' => $base,

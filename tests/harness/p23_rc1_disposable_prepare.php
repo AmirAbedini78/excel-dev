@@ -15,6 +15,23 @@ $configPath = $root.'/tests/harness/p23_rc1_config.php';
 putenv('EXCELDEV_CONFIG_PATH='.$configPath);
 putenv('EXCELDEV_DB_DATABASE='.$dbName);
 
+require_once $root.'/app/Core/DB.php';
+require_once $root.'/app/Core/Helpers.php';
+require_once $root.'/app/Core/RuntimeCache.php';
+require_once $root.'/app/Core/SchemaGate.php';
+$cfg = require $configPath;
+if (!defined('APP_ROOT')) {
+    define('APP_ROOT', $root);
+}
+$cfg['db']['database'] = $dbName;
+\ExcelDev\DB::connect($cfg['db']);
+RuntimeCache::boot($root.'/storage/cache', $cfg['db'] ?? []);
+$migrateSteps = SchemaGate::runFullMigrate(pdo());
+if (!SchemaGate::stepsOk($migrateSteps) || !SchemaGate::shellTablesReady(pdo())) {
+    fwrite(STDERR, "FAIL: disposable schema migrate did not complete\n");
+    exit(1);
+}
+
 require_once $root.'/app/Core/InProcessKernel.php';
 InProcessKernel::boot($root);
 $pdo = pdo();
