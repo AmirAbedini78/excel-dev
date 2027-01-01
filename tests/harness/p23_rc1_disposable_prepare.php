@@ -96,7 +96,7 @@ $perms = [
     'ai.use', 'ai.actions.approve',
     'accounting.master.view', 'accounting.master.manage',
     'accounting.view', 'accounting.reports.view', 'accounting.settings.manage',
-    'accounting.sales.manage', 'accounting.purchase.manage', 'accounting.vouchers.manage',
+    'accounting.sales.manage', 'accounting.purchase.view', 'accounting.purchase.manage', 'accounting.vouchers.manage',
     'accounting.treasury.manage',
     'inventory.view', 'inventory.manage',
     'sales.view', 'purchasing.view', 'crm.view', 'procurement.view',
