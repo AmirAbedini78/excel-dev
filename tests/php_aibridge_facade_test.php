@@ -23,12 +23,29 @@ ab_assert(!in_array('propose_master_data_operation', AiBridgeFacade::ALLOWED_REA
 ab_assert(!in_array('create_voucher_draft', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'voucher draft NOT allowlisted');
 ab_assert(!in_array('create_warehouse_receipt', AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'warehouse receipt NOT allowlisted');
 
+$writeTools = AiBridgeFacade::writeTools();
+ab_assert($writeTools !== [], 'registry exposes write/proposal tools');
+foreach ($writeTools as $writeTool) {
+    ab_assert(!in_array($writeTool, AiBridgeFacade::ALLOWED_READ_TOOLS, true), $writeTool.' write tool NOT on read allowlist');
+}
+
+$excludedReads = AiBridgeFacade::excludedReadTools();
+ab_assert(count($excludedReads) === 28, 'declared cut keeps 28 remaining registry reads off the allowlist');
+foreach ($excludedReads as $excluded) {
+    ab_assert(!in_array($excluded, AiBridgeFacade::ALLOWED_READ_TOOLS, true), $excluded.' remaining read NOT allowlisted');
+}
+ab_assert(in_array('recent_purchases', $excludedReads, true), 'recent_purchases stays on declared cut');
+ab_assert(in_array('sales_margin_summary', $excludedReads, true), 'sales_margin_summary stays on declared cut');
+ab_assert(in_array('erp_report_export', $excludedReads, true), 'erp_report_export stays on declared cut');
+ab_assert(in_array('manufacturing_bom_read', $excludedReads, true), 'manufacturing_bom_read stays on declared cut');
+
 $names = [];
 foreach (AiToolRegistry::descriptors() as $d) {
     if (($d['mode'] ?? '') === 'read' && in_array($d['name'], AiBridgeFacade::ALLOWED_READ_TOOLS, true)) {
         $names[] = $d['name'];
     }
 }
+ab_assert(count($names) === count(AiBridgeFacade::ALLOWED_READ_TOOLS), 'every allowlisted name is a registry read');
 ab_assert(count($names) >= 5, 'at least 5 read descriptors resolve');
 ab_assert(in_array('master_data_search', $names, true), 'master_data_search present in registry');
 
@@ -45,12 +62,20 @@ foreach ($payload['tools'] as $t) {
     ab_assert(($t['mode'] ?? '') === 'read', 'catalog tool is read: '.($t['name'] ?? '?'));
     ab_assert(in_array($t['name'], AiBridgeFacade::ALLOWED_READ_TOOLS, true), 'catalog tool allowlisted');
 }
+ab_assert(($payload['read_cut']['declared'] ?? false) === true, 'catalog payload declares the read cut');
+ab_assert(($payload['read_cut']['write_tools_on_read_allowlist'] ?? true) === false, 'catalog payload keeps writes off the read allowlist');
+ab_assert(($payload['read_cut']['skills_grant_permission'] ?? true) === false, 'skills do not grant extra permission');
+ab_assert(($payload['read_cut']['excluded_read_tools'] ?? []) === $excludedReads, 'catalog payload names excluded reads');
+ab_assert(preg_match('/\p{Arabic}/u', (string) ($payload['read_cut']['note'] ?? '')) === 1, 'declared cut note is Persian');
 
 $snap = AiBridgeFacade::bridgeCapabilitySnapshot();
 ab_assert(($snap['ok'] ?? false) === true, 'capability snapshot ok');
 ab_assert(($snap['mutation'] ?? true) === false, 'capability snapshot read-only');
 ab_assert(in_array('master_data_search', $snap['result']['bridge_read_tools'] ?? [], true), 'snapshot lists master data');
 ab_assert(!in_array('create_voucher_draft', $snap['result']['bridge_read_tools'] ?? [], true), 'snapshot hides voucher writes');
+foreach ($writeTools as $writeTool) {
+    ab_assert(!in_array($writeTool, $snap['result']['bridge_read_tools'] ?? [], true), 'snapshot hides '.$writeTool);
+}
 
 AiHostApiEngine::setTestHooks(
     static fn(string $key, string $default = '') => $key === 'GEMINI_API_KEY' ? 'k' : '',

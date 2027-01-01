@@ -7,6 +7,7 @@
         <ICardBody>
           <h2 class="mb-3 text-lg font-semibold">کاتالوگ ابزار</h2>
           <p class="mb-3 text-sm">ابزارهای خواندنی هسته. MCP پیش‌فرض خاموش است و فقط mcp_enabled=1 آن را روشن می‌کند.</p>
+          <p v-if="!catalog.length" class="mb-3 text-sm text-neutral-500">ابزار خواندنی در کاتالوگ نیست.</p>
           <div class="flex flex-col gap-2">
             <IButton
               v-for="tool in catalog"
@@ -95,6 +96,42 @@
               text="ارسال"
             />
           </form>
+        </ICardBody>
+      </ICard>
+    </div>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-2">
+      <ICard>
+        <ICardBody>
+          <h2 class="mb-3 text-lg font-semibold">مهارت‌های دستیار</h2>
+          <p class="mb-3 text-sm text-neutral-500">
+            {{ skillsNote || 'فهرست مهارت‌های AiCapabilityRegistry با مجوز کاربر نگاشت‌شده فیلتر می‌شود. دیدن مهارت مجوز اضافه نمی‌دهد.' }}
+          </p>
+          <p v-if="catalogError" class="text-sm text-danger-600">{{ catalogError }}</p>
+          <p v-else-if="!skills.length" class="text-sm text-neutral-500">
+            {{ skillsEmpty || 'مهارتی با مجوز فعلی شما در کاتالوگ نیست.' }}
+          </p>
+          <div v-else class="grid gap-3">
+            <div v-for="skill in skills" :key="skill.id" class="rounded-md border border-neutral-200 p-3 dark:border-neutral-700">
+              <p class="font-medium">{{ skill.title }}</p>
+              <p class="text-xs text-neutral-500">{{ skill.category_title }} — {{ skill.risk_label || (skill.risk === 'proposal' ? 'پیشنهاد؛ اجرا نمی‌شود' : 'خواندنی') }}</p>
+              <p class="mt-1 text-sm">{{ skill.description }}</p>
+            </div>
+          </div>
+        </ICardBody>
+      </ICard>
+
+      <ICard>
+        <ICardBody>
+          <h2 class="mb-3 text-lg font-semibold">برش اعلام‌شده ابزار خواندنی</h2>
+          <p class="mb-3 text-sm">{{ readCut.note || 'برش اعلام‌شده ابزار خواندنی هنوز خوانده نشده است.' }}</p>
+          <p v-if="!(readCut.excluded_read_tools || []).length" class="text-sm text-neutral-500">فهرست ابزار خواندنی خارج از allowlist خالی است یا هسته وصل نیست.</p>
+          <ul v-else class="space-y-1 text-sm">
+            <li v-for="name in readCut.excluded_read_tools" :key="name">
+              <code dir="ltr">{{ name }}</code>
+            </li>
+          </ul>
+          <p class="mt-3 text-sm text-neutral-500">ابزار نوشتنی و پیشنهادی روی allowlist خواندن نیست و از این صفحه اجرا نمی‌شود.</p>
         </ICardBody>
       </ICard>
     </div>
@@ -206,6 +243,11 @@ import { useShellScope } from '@/AiBridge/composables/useShellScope'
 
 const { loadScope, scopeParams, scopeError } = useShellScope()
 const catalog = ref([])
+const skills = ref([])
+const skillsNote = ref('')
+const skillsEmpty = ref('')
+const catalogError = ref('')
+const readCut = ref({ note: '', excluded_read_tools: [] })
 const connection = ref(null)
 const messages = ref([])
 const draft = ref('')
@@ -277,14 +319,47 @@ async function loadConnection() {
     const { data } = await Innoclapps.request('/aibridge/connection')
     connection.value = data.connection
     catalog.value = data.tools || []
+    if (data.read_cut) {
+      readCut.value = data.read_cut
+    }
     if (!messages.value.length) {
       messages.value.push({ role: 'assistant', text: data.greeting || 'دستیار آماده است.' })
     }
   } catch (error) {
+    const message = shellErrorMessage(error?.response?.data?.error, 'خواندن کاتالوگ دستیار ناموفق بود.')
+    catalogError.value = message
     messages.value.push({
       role: 'assistant',
-      text: error?.response?.data?.error || 'خواندن کاتالوگ دستیار ناموفق بود.',
+      text: message,
     })
+  }
+}
+
+async function loadCatalog() {
+  catalogError.value = ''
+  try {
+    let params = {}
+    if (scoped.value) {
+      try {
+        params = scopeParams()
+      } catch {
+        params = {}
+      }
+    }
+    const { data } = await Innoclapps.request('/aibridge/catalog', { params })
+    catalog.value = data.tools || catalog.value
+    skills.value = data.skills || []
+    skillsNote.value = data.skills_note || ''
+    skillsEmpty.value = data.skills_empty_message || ''
+    if (data.read_cut) {
+      readCut.value = data.read_cut
+    }
+  } catch (error) {
+    skills.value = []
+    catalogError.value = shellErrorMessage(
+      error?.response?.data?.error,
+      error?.response?.status === 403 ? 'مجوز دیدن کاتالوگ دستیار را ندارید.' : 'خواندن کاتالوگ مهارت ناموفق بود.',
+    )
   }
 }
 
@@ -395,9 +470,12 @@ async function onScopeReady(ready) {
   scoped.value = Boolean(ready)
   if (ready) {
     await loadScope()
+    await loadCatalog()
     await loadPlane()
     return
   }
+  skills.value = []
+  skillsEmpty.value = 'برای دیدن مهارت‌ها یک شرکت نگاشت‌شده انتخاب کنید.'
   if (scopeError.value) {
     messages.value.push({ role: 'assistant', text: scopeError.value })
   }

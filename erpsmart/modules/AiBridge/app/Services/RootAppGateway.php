@@ -53,6 +53,19 @@ class RootAppGateway
     }
 
     /**
+     * Permission-filtered skill catalog. Listing skills never grants extra permission.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function skillCatalog(array $actor): array
+    {
+        return $this->call($actor, static function (array $scope): array {
+            return \InProcessKernel::skillCatalog();
+        });
+    }
+
+    /**
      * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
      * @return list<array<string, mixed>>
      */

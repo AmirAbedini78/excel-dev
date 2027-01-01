@@ -392,6 +392,16 @@ class AiBridgeChatService
             $lines[] = '- '.$tool['name'].': '.($tool['description'] ?? '');
         }
         $lines[] = '- proposals_inbox: صندوق پیشنهادها، فقط مشاهده.';
+        $cut = $this->catalog->readCut();
+        $lines[] = (string) ($cut['note'] ?? 'برش اعلام‌شده ابزار خواندنی.');
+        $excluded = $cut['excluded_read_tools'] ?? [];
+        if (is_array($excluded) && $excluded !== []) {
+            $lines[] = 'ابزارهای خواندنی خارج از allowlist پوسته: '.implode('، ', $excluded);
+        }
+        $writes = $cut['write_tools'] ?? [];
+        if (is_array($writes) && $writes !== []) {
+            $lines[] = 'ابزار نوشتنی/پیشنهادی خارج از allowlist خواندن: '.implode('، ', $writes);
+        }
 
         return implode("\n", $lines);
     }

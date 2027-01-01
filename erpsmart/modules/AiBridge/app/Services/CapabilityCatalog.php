@@ -154,6 +154,35 @@ class CapabilityCatalog
         ));
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function readCut(): array
+    {
+        $gateway = app(RootAppGateway::class);
+        if ($gateway->available()) {
+            try {
+                $gateway->kernel();
+                if (class_exists('AiBridgeFacade')) {
+                    return \AiBridgeFacade::readCutPayload();
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return [
+            'declared' => true,
+            'reason' => 'permission_grain_and_original_behavior',
+            'note' => 'برش اعلام‌شده ابزار خواندنی: پوسته فقط ابزارهای allowlist را از هسته اجرا می‌کند. ابزار نوشتنی و پیشنهادی روی allowlist خواندن نیست.',
+            'allowed_read_tools' => config('aibridge.allowed_read_tools', []),
+            'excluded_read_tools' => [],
+            'excluded_read_count' => 0,
+            'write_tools' => [],
+            'write_tools_on_read_allowlist' => false,
+            'skills_grant_permission' => false,
+        ];
+    }
+
     public function payload(): array
     {
         return [
@@ -166,6 +195,8 @@ class CapabilityCatalog
             'builder_definition_slug' => config('aibridge.builder_definition_slug'),
             'master_data_entities' => ['customer', 'supplier', 'product'],
             'tools' => $this->tools(),
+            'read_cut' => $this->readCut(),
+            'skills_grant_permission' => false,
             'docs' => [
                 'domain_mapping' => 'docs/ai/merge/13-DOMAIN-MAPPING.md',
                 'host_api' => 'docs/ai/merge/04-HOST-API-ENGINE.md',

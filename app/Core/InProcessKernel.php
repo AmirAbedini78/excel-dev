@@ -345,6 +345,43 @@ final class InProcessKernel
     }
 
     /**
+     * Permission-filtered AiCapabilityRegistry skills. Listing a skill never grants extra permission
+     * and never executes a proposal or write tool.
+     *
+     * @return array<string, mixed>
+     */
+    public static function skillCatalog(): array
+    {
+        self::assertBooted();
+        self::requireScopePermission('ai.use');
+        self::bindFromScope();
+        $skills = [];
+        foreach (AiCapabilityRegistry::catalog() as $skill) {
+            if (! is_array($skill)) {
+                continue;
+            }
+            $risk = (string) ($skill['risk'] ?? 'read');
+            $skill['grants_permission'] = false;
+            $skill['executable'] = false;
+            $skill['catalog_only'] = true;
+            $skill['risk_label'] = $risk === 'proposal' ? 'پیشنهاد؛ اجرا نمی‌شود' : 'خواندنی';
+            $skills[] = $skill;
+        }
+
+        return [
+            'ok' => true,
+            'mutation' => false,
+            'source' => 'AiCapabilityRegistry',
+            'version' => AiCapabilityRegistry::VERSION,
+            'skills' => $skills,
+            'skill_count' => count($skills),
+            'empty_message' => $skills === [] ? 'مهارتی با مجوز فعلی شما در کاتالوگ نیست.' : '',
+            'note' => 'فهرست مهارت‌های AiCapabilityRegistry با مجوز کاربر نگاشت‌شده فیلتر می‌شود. دیدن مهارت مجوز اضافه نمی‌دهد. مهارت‌های پیشنهاد فقط در کاتالوگ‌اند و اجرا نمی‌شوند.',
+            'read_cut' => AiBridgeFacade::readCutPayload(),
+        ];
+    }
+
+    /**
      * @return list<array<string, mixed>>
      */
     public static function proposals(int $limit = 30): array

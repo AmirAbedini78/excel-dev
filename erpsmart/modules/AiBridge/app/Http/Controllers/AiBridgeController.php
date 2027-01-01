@@ -16,8 +16,14 @@ use Throwable;
 
 class AiBridgeController extends Controller
 {
-    public function status(CapabilityCatalog $catalog, SorBridgeClient $sor): JsonResponse
+    public function status(Request $request, CapabilityCatalog $catalog, SorBridgeClient $sor): JsonResponse
     {
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+
         return response()->json([
             'ok' => true,
             'module' => 'AiBridge',
@@ -32,12 +38,42 @@ class AiBridgeController extends Controller
             'allowed_read_tools' => config('aibridge.allowed_read_tools', []),
             'builder_definition_slug' => config('aibridge.builder_definition_slug'),
             'tool_count' => count($catalog->tools()),
+            'read_cut' => $catalog->readCut(),
         ]);
     }
 
-    public function catalog(CapabilityCatalog $catalog): JsonResponse
+    public function catalog(Request $request, CapabilityCatalog $catalog, RootAppGateway $root): JsonResponse
     {
-        return response()->json(['ok' => true] + $catalog->payload());
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+            $payload = ['ok' => true] + $catalog->payload();
+            $payload['skills'] = [];
+            $payload['skill_count'] = 0;
+            $payload['skills_empty_message'] = 'برای دیدن مهارت‌ها یک شرکت نگاشت‌شده انتخاب کنید.';
+            $payload['skills_note'] = 'فهرست مهارت‌های AiCapabilityRegistry با مجوز کاربر نگاشت‌شده فیلتر می‌شود. دیدن مهارت مجوز اضافه نمی‌دهد.';
+            $payload['mutation'] = false;
+
+            if ($root->available()) {
+                $actor = null;
+                if ($request->filled('workspace_id') && $request->filled('company_id')) {
+                    $actor = $this->actor($request, 'ai.use');
+                } else {
+                    $actor = \Modules\AiBridge\Support\ShellCompanyScope::actor();
+                }
+                if ($actor !== null) {
+                    $skills = $root->skillCatalog($actor);
+                    $payload['skills'] = $skills['skills'] ?? [];
+                    $payload['skill_count'] = (int) ($skills['skill_count'] ?? count($payload['skills']));
+                    $payload['skills_empty_message'] = (string) ($skills['empty_message'] ?? '');
+                    $payload['skills_note'] = (string) ($skills['note'] ?? $payload['skills_note']);
+                    $payload['read_cut'] = $skills['read_cut'] ?? $payload['read_cut'];
+                }
+            }
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
     }
 
     public function assistantPlane(Request $request, RootAppGateway $root): JsonResponse
@@ -211,13 +247,20 @@ class AiBridgeController extends Controller
         }
     }
 
-    public function connection(AiBridgeChatService $chat): JsonResponse
+    public function connection(Request $request, AiBridgeChatService $chat, CapabilityCatalog $catalog): JsonResponse
     {
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+
         return response()->json([
             'ok' => true,
             'connection' => $chat->connection(),
             'tools' => $chat->tools(),
             'greeting' => $chat->greeting($chat->connection(), $chat->tools()),
+            'read_cut' => $catalog->readCut(),
             'mutation' => false,
         ]);
     }
@@ -287,6 +330,7 @@ class AiBridgeController extends Controller
             $actor = $this->actor($request, 'ai.use');
             $snapshot = $root->read('company_snapshot', [], $actor);
             $capabilities = $root->read('copilot_capabilities', [], $actor);
+            $skills = $root->skillCatalog($actor);
 
             return response()->json([
                 'ok' => true,
@@ -295,7 +339,12 @@ class AiBridgeController extends Controller
                 'context' => $root->context($actor),
                 'snapshot' => $snapshot['result'] ?? $snapshot,
                 'capabilities' => $capabilities['result'] ?? $capabilities,
+                'skills' => $skills['skills'] ?? [],
+                'skill_count' => (int) ($skills['skill_count'] ?? 0),
+                'skills_empty_message' => (string) ($skills['empty_message'] ?? ''),
+                'skills_note' => (string) ($skills['note'] ?? ''),
                 'catalog' => $catalog->tools(),
+                'read_cut' => $skills['read_cut'] ?? $catalog->readCut(),
                 'proposals' => $root->proposals(30, $actor),
             ]);
         } catch (Throwable $e) {

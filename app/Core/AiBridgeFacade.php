@@ -28,6 +28,67 @@ final class AiBridgeFacade
         'document_analytics',
     ];
 
+    /**
+     * Root read descriptors intentionally kept off the shell allowlist.
+     * Adding them would collapse permission grain to ai.use or change original behavior
+     * (costing, CRM mix, manufacturing GL, report export, sampled ops reports).
+     *
+     * @return list<string>
+     */
+    public static function excludedReadTools(): array
+    {
+        $excluded = [];
+        foreach (AiToolRegistry::descriptors() as $d) {
+            $name = (string) ($d['name'] ?? '');
+            if ($name === '' || ($d['mode'] ?? '') !== 'read') {
+                continue;
+            }
+            if (! in_array($name, self::ALLOWED_READ_TOOLS, true)) {
+                $excluded[] = $name;
+            }
+        }
+
+        return $excluded;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function writeTools(): array
+    {
+        $writes = [];
+        foreach (AiToolRegistry::descriptors() as $d) {
+            $name = (string) ($d['name'] ?? '');
+            if ($name === '' || ($d['mode'] ?? '') === 'read') {
+                continue;
+            }
+            $writes[] = $name;
+        }
+
+        return $writes;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function readCutPayload(): array
+    {
+        $excluded = self::excludedReadTools();
+        $writes = self::writeTools();
+
+        return [
+            'declared' => true,
+            'reason' => 'permission_grain_and_original_behavior',
+            'note' => 'برش اعلام‌شده ابزار خواندنی: پوسته فقط ابزارهای allowlist را از هسته اجرا می‌کند. ابزارهای خواندنی باقی‌مانده هسته عمداً از مسیر خواندن پوسته خارج شده‌اند تا دانه مجوز و رفتار اصلی حفظ شود. ابزار نوشتنی و پیشنهادی روی allowlist خواندن نیست. دیدن کاتالوگ مجوز اضافه نمی‌دهد.',
+            'allowed_read_tools' => self::ALLOWED_READ_TOOLS,
+            'excluded_read_tools' => $excluded,
+            'excluded_read_count' => count($excluded),
+            'write_tools' => $writes,
+            'write_tools_on_read_allowlist' => false,
+            'skills_grant_permission' => false,
+        ];
+    }
+
     private static function json(array $payload, int $status = 200): void
     {
         http_response_code($status);
@@ -95,6 +156,7 @@ final class AiBridgeFacade
             'engine_mode' => class_exists('AiEnginePreferences') ? AiEnginePreferences::engineMode() : 'unknown',
             'master_data_entities' => array_keys(MasterDataDomain::entities()),
             'tools' => $tools,
+            'read_cut' => self::readCutPayload(),
             'builder' => [
                 'definition_slug' => 'ai-master-data-lookup',
                 'module_alias' => 'aibridge',

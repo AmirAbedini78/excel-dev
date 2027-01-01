@@ -38,25 +38,47 @@
           <ICardHeading>مهارت‌های دستیار ({{ format(skills.length) }})</ICardHeading>
         </ICardHeader>
         <ICardBody>
-          <div class="grid gap-3 md:grid-cols-2">
+          <p class="mb-3 text-sm text-neutral-500">
+            {{ data.skills_note || 'فهرست مهارت‌های AiCapabilityRegistry با مجوز کاربر نگاشت‌شده فیلتر می‌شود. دیدن مهارت مجوز اضافه نمی‌دهد. مهارت‌های پیشنهاد فقط در کاتالوگ‌اند و اجرا نمی‌شوند.' }}
+          </p>
+          <p v-if="!skills.length" class="text-sm text-neutral-500">
+            {{ data.skills_empty_message || 'مهارتی با مجوز فعلی شما در کاتالوگ نیست.' }}
+          </p>
+          <div v-else class="grid gap-3 md:grid-cols-2">
             <div v-for="skill in skills" :key="skill.id" class="rounded-md border border-neutral-200 p-3 dark:border-neutral-700">
               <p class="font-medium">{{ skill.title }}</p>
-              <p class="text-xs text-neutral-500">{{ skill.category_title }}</p>
+              <p class="text-xs text-neutral-500">{{ skill.category_title }} — {{ skill.risk_label || (skill.risk === 'proposal' ? 'پیشنهاد؛ اجرا نمی‌شود' : 'خواندنی') }}</p>
               <p class="mt-1 text-sm">{{ skill.description }}</p>
             </div>
           </div>
         </ICardBody>
       </ICard>
-      <ICard>
+      <ICard class="mb-6">
         <ICardHeader>
           <ICardHeading>ابزارهای خواندنی</ICardHeading>
         </ICardHeader>
         <ICardBody>
-          <ul class="space-y-2 text-sm">
+          <p v-if="!(data.catalog || []).length" class="text-sm text-neutral-500">ابزار خواندنی در کاتالوگ نیست.</p>
+          <ul v-else class="space-y-2 text-sm">
             <li v-for="tool in data.catalog || []" :key="tool.name">
               <code dir="ltr">{{ tool.name }}</code> — {{ tool.description }}
             </li>
           </ul>
+        </ICardBody>
+      </ICard>
+      <ICard>
+        <ICardHeader>
+          <ICardHeading>برش اعلام‌شده ابزار خواندنی</ICardHeading>
+        </ICardHeader>
+        <ICardBody>
+          <p class="mb-3 text-sm">{{ readCut.note || 'برش اعلام‌شده ابزار خواندنی هنوز خوانده نشده است.' }}</p>
+          <p v-if="!(readCut.excluded_read_tools || []).length" class="text-sm text-neutral-500">فهرست ابزار خواندنی خارج از allowlist خالی است یا هسته وصل نیست.</p>
+          <ul v-else class="space-y-1 text-sm">
+            <li v-for="name in readCut.excluded_read_tools" :key="name">
+              <code dir="ltr">{{ name }}</code>
+            </li>
+          </ul>
+          <p class="mt-3 text-sm text-neutral-500">ابزار نوشتنی و پیشنهادی روی allowlist خواندن نیست و از این صفحه اجرا نمی‌شود.</p>
         </ICardBody>
       </ICard>
     </template>
@@ -67,6 +89,7 @@
 import { computed, ref } from 'vue'
 
 import ShellCompanyBar from '@/AiBridge/components/ShellCompanyBar.vue'
+import { shellErrorMessage } from '@/AiBridge/composables/shellPermission'
 import { useShellScope } from '@/AiBridge/composables/useShellScope'
 
 defineProps({ mode: { type: String, required: true } })
@@ -75,7 +98,8 @@ const { scopeParams } = useShellScope()
 const data = ref(null)
 const loading = ref(false)
 const error = ref('')
-const skills = computed(() => data.value?.capabilities?.skills || [])
+const skills = computed(() => data.value?.skills || data.value?.capabilities?.skills || [])
+const readCut = computed(() => data.value?.read_cut || { note: '', excluded_read_tools: [] })
 
 const labels = { parties: 'طرف‌حساب', items: 'کالا', vouchers: 'سند', purchases: 'خرید', sales: 'فروش', checks: 'چک' }
 const targets = {
@@ -100,7 +124,8 @@ async function load(ready) {
     const response = await Innoclapps.request('/aibridge/operations', { params: scopeParams() })
     data.value = response.data
   } catch (err) {
-    error.value = err?.response?.data?.message || err?.response?.data?.error || 'خواندن اطلاعات ناموفق بود.'
+    error.value = err?.response?.data?.message
+      || shellErrorMessage(err?.response?.data?.error, err?.response?.status === 403 ? 'مجوز دیدن قابلیت‌های دستیار را ندارید.' : 'خواندن اطلاعات ناموفق بود.')
   } finally {
     loading.value = false
   }
