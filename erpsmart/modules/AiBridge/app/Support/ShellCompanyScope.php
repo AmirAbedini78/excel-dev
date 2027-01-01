@@ -23,7 +23,7 @@ class ShellCompanyScope
      */
     public static function current(): ?array
     {
-        $userId = (int) (Auth::id() ?? 0);
+        $userId = (int) (request()->user()?->id ?? Auth::id() ?? 0);
         if ($userId < 1) {
             return null;
         }

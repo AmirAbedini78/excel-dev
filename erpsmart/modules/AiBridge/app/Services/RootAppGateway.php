@@ -359,14 +359,15 @@ class RootAppGateway
      * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
      * @return array<string, mixed>
      */
-    public function queueChat(string $prompt, array $actor, ?int $conversationId = null): array
+    public function queueChat(string $prompt, array $actor, ?int $conversationId = null, array $pageContext = []): array
     {
-        return $this->call($actor, static function (array $scope) use ($prompt, $conversationId): array {
+        return $this->call($actor, static function (array $scope) use ($prompt, $conversationId, $pageContext): array {
             $jobId = \AiRepository::queueChat(
                 $prompt,
                 (int) $scope['company_id'],
                 $conversationId
             );
+            \Modules\AiBridge\Support\SidecarPlane::attachToJob($jobId, $pageContext);
             $st = pdo()->prepare('SELECT conversation_id, status, error_text, result_text, result_json, required_capability FROM ai_jobs WHERE id=? LIMIT 1');
             $st->execute([$jobId]);
             $row = $st->fetch() ?: [];
@@ -555,25 +556,31 @@ class RootAppGateway
                 throw new RuntimeException('permission_denied');
             }
             $payload = $fn();
-            $workspaceId = (int) \Tenant::id();
+            $workspaceId = (int) ($scope['workspace_id'] ?? 0);
             if ($workspaceId < 1) {
                 throw new RuntimeException('workspace_required');
             }
 
-            return $payload + $this->workerAdminSnapshot($workspaceId);
+            return $payload + $this->workerAdminSnapshot($workspaceId, $scope);
         } finally {
             \InProcessKernel::clearScope();
         }
     }
 
     /**
+     * @param  array<string, mixed>  $scope
      * @return array<string, mixed>
      */
-    private function workerAdminSnapshot(int $workspaceId): array
+    private function workerAdminSnapshot(int $workspaceId, array $scope): array
     {
         $url = trim((string) config('aibridge.worker_url', env('EXCELDEV_AI_WORKER_URL', '')));
         $urlConfigured = $url !== '';
         $ready = $this->engineReadiness($workspaceId);
+        // Listing must use the mapped actor even if readiness or a nested kernel call dropped scope.
+        \InProcessKernel::useScope($scope);
+        if ((int) \Tenant::id() !== $workspaceId) {
+            throw new RuntimeException('workspace_required');
+        }
         $healthy = $urlConfigured && ! empty($ready['worker_healthy']);
         $tokens = [];
         foreach (\AiRepository::workerTokens() as $row) {

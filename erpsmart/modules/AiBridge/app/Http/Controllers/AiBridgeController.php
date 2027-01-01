@@ -361,18 +361,23 @@ class AiBridgeController extends Controller
      */
     private function workerActor(Request $request): array
     {
+        $user = $request->user();
+        if ($user === null) {
+            throw new RuntimeException('scope_unmapped');
+        }
+
         $workspaceId = (int) $request->input('workspace_id', 0);
         $companyId = (int) $request->input('company_id', 0);
         if ($workspaceId < 1 || $companyId < 1) {
             $current = \Modules\AiBridge\Support\ShellCompanyScope::actor();
-            if (is_array($current)) {
+            if (is_array($current) && (int) ($current['erpsmart_user_id'] ?? 0) === (int) $user->id) {
                 return $current;
             }
             throw new RuntimeException('scope_unmapped');
         }
 
         return [
-            'erpsmart_user_id' => (int) $request->user()->id,
+            'erpsmart_user_id' => (int) $user->id,
             'workspace_id' => $workspaceId,
             'company_id' => $companyId,
         ];
@@ -411,6 +416,12 @@ class AiBridgeController extends Controller
             'workspace_id' => 'nullable|integer|min:1',
             'company_id' => 'nullable|integer|min:1',
             'conversation_id' => 'nullable|integer|min:1',
+            'page_path' => 'nullable|string|max:180',
+            'page_context' => 'nullable|array',
+            'page_context.path' => 'nullable|string|max:180',
+            'page_context.entities' => 'nullable|array|max:8',
+            'page_context.entities.*.type' => 'nullable|string|max:40',
+            'page_context.entities.*.id' => 'nullable|integer|min:1',
         ]);
 
         try {
@@ -425,14 +436,96 @@ class AiBridgeController extends Controller
             }
 
             $conversationId = isset($validated['conversation_id']) ? (int) $validated['conversation_id'] : null;
-            $payload = $chat->reply($validated['message'], $conversationId ?: null);
+            $pageContext = $this->incomingPageContext($validated);
+            $payload = $chat->reply($validated['message'], $conversationId ?: null, $pageContext);
             $payload['llm_round'] = (bool) ($payload['llm_round'] ?? false);
+            $payload['proposal_created'] = (bool) ($payload['proposal_created'] ?? false);
             $payload = $chat->sanitizeBrowserPayload($payload);
 
             return response()->json($payload);
         } catch (Throwable $e) {
             return $this->kernelError($e);
         }
+    }
+
+    public function sidecarSearch(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => 'nullable|string|max:80',
+            'workspace_id' => 'nullable|integer|min:1',
+            'company_id' => 'nullable|integer|min:1',
+        ]);
+
+        return $this->sidecarRead($request, $root, static function () use ($validated): array {
+            return \Modules\AiBridge\Support\SidecarPlane::search((string) ($validated['q'] ?? ''));
+        });
+    }
+
+    public function sidecarConversation(Request $request, RootAppGateway $root): JsonResponse
+    {
+        $validated = $request->validate([
+            'conversation_id' => 'required|integer|min:1',
+            'workspace_id' => 'nullable|integer|min:1',
+            'company_id' => 'nullable|integer|min:1',
+        ]);
+
+        return $this->sidecarRead($request, $root, static function () use ($validated): array {
+            return \Modules\AiBridge\Support\SidecarPlane::conversation((int) $validated['conversation_id']);
+        });
+    }
+
+    /**
+     * @param  callable(): array<string, mixed>  $reader
+     */
+    private function sidecarRead(Request $request, RootAppGateway $root, callable $reader): JsonResponse
+    {
+        if (! $root->available()) {
+            return response()->json(['ok' => false, 'error' => 'root_not_mounted', 'mutation' => false], 503);
+        }
+
+        try {
+            $this->assertErpSmartPermission($request, 'ai.use');
+            $actor = $this->sidecarActor($request);
+            $payload = $root->scoped($actor, static fn (): array => $reader());
+            unset($payload['transport']);
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            return $this->kernelError($e);
+        }
+    }
+
+    /**
+     * @return array{erpsmart_user_id:int,workspace_id:int,company_id:int}
+     */
+    private function sidecarActor(Request $request): array
+    {
+        if ($request->filled('workspace_id') && $request->filled('company_id')) {
+            return $this->actor($request, 'ai.use');
+        }
+        $actor = \Modules\AiBridge\Support\ShellCompanyScope::actor();
+        if ($actor === null) {
+            throw new RuntimeException('scope_unmapped');
+        }
+
+        return $actor;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>|null
+     */
+    private function incomingPageContext(array $validated): ?array
+    {
+        $page = is_array($validated['page_context'] ?? null) ? $validated['page_context'] : [];
+        if (! empty($validated['page_path']) && empty($page['path'])) {
+            $page['path'] = (string) $validated['page_path'];
+        }
+        if ($page === [] || trim((string) ($page['path'] ?? '')) === '') {
+            return null;
+        }
+
+        return $page;
     }
 
     public function operations(Request $request, RootAppGateway $root, CapabilityCatalog $catalog): JsonResponse
@@ -758,7 +851,7 @@ class AiBridgeController extends Controller
         $status = match ($code) {
             'proposal_not_scoped', 'proposal_not_found', 'conversation_not_found', 'job_not_found', 'crm_party_not_found', 'company_not_found' => 404,
             'scope_unmapped', 'membership_revoked', 'company_forbidden', 'actor_inactive', 'workspace_inactive', 'permission_denied', 'erpsmart_permission_denied', 'workspace_required', 'دسترسی لازم برای این عملیات را ندارید.' => 403,
-            'scope_required', 'idempotency_required', 'version_required', 'worker_token_required', 'worker_token_missing', 'worker_payload_unsafe' => 422,
+            'scope_required', 'idempotency_required', 'version_required', 'worker_token_required', 'worker_token_missing', 'worker_payload_unsafe', 'page_context_invalid' => 422,
             'version_conflict', 'invalid_transition', 'shell_domain_not_in_slice', 'confirm_is_not_a_transition', 'idempotency_actor_conflict', 'record_changed', 'write_in_progress' => 409,
             'root_not_mounted' => 503,
             default => 422,

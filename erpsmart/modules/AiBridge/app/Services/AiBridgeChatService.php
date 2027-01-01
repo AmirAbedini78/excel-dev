@@ -13,6 +13,9 @@ class AiBridgeChatService
     /** @var array{erpsmart_user_id:int,workspace_id:int,company_id:int}|null */
     private ?array $actor = null;
 
+    /** @var array<string, mixed>|null */
+    private ?array $pageContext = null;
+
     public function __construct(
         private CapabilityCatalog $catalog,
         private SorBridgeClient $sor,
@@ -192,6 +195,9 @@ class AiBridgeChatService
         if (preg_match('/ثبت قطعی|ثبت سند|اجرا کن|execute|post voucher|پرداخت نقد|تغییر موجودی/u', $message)) {
             return ['kind' => 'mutation', 'tool' => null];
         }
+        if (\Modules\AiBridge\Support\SidecarPlane::mentionQuery($message) !== null) {
+            return ['kind' => 'mention', 'tool' => null];
+        }
 
         $matched = $this->matchToolName($message, $tools);
         if ($matched !== null) {
@@ -256,9 +262,10 @@ class AiBridgeChatService
     /**
      * @return array<string, mixed>
      */
-    public function reply(string $message, ?int $conversationId = null): array
+    public function reply(string $message, ?int $conversationId = null, ?array $pageContext = null): array
     {
         $message = trim($message);
+        $this->pageContext = $this->normalizeIncomingPageContext($pageContext);
         $connection = $this->connection();
         $tools = $this->tools();
         $intent = $this->matchIntent($message, $tools);
@@ -347,6 +354,28 @@ class AiBridgeChatService
         $queued = $this->enqueueIfPossible($message, $conversationId);
         $engineNote = $this->describeJob($queued, $connection);
         $llmRound = $this->jobHadLiveModelRound($queued);
+
+        if ($intent['kind'] === 'mention') {
+            [$mentionReply, $mentionResult] = $this->mentionSearch($message);
+
+            return $this->payload(
+                trim(($engineNote !== '' ? $engineNote."\n" : '').$mentionReply),
+                $tools,
+                $connection,
+                $mentionResult,
+                false,
+                [
+                    'job_id' => $queued['job_id'] ?? null,
+                    'conversation_id' => $queued['conversation_id'] ?? null,
+                    'job' => $queued['job'] ?? null,
+                    'fallback' => true,
+                    'engine_path' => $queued === null ? 'unscoped' : 'ai_jobs',
+                    'engine_note' => $engineNote,
+                    'proposal_created' => false,
+                    'mention' => true,
+                ]
+            );
+        }
 
         if ($llmRound) {
             $reply = trim((string) ($queued['result_text'] ?? ''));
@@ -468,7 +497,7 @@ class AiBridgeChatService
         }
 
         try {
-            $queued = $this->root->queueChat($message, $this->actor, $conversationId);
+            $queued = $this->root->queueChat($message, $this->actor, $conversationId, $this->pageContext ?? []);
             $status = (string) ($queued['status'] ?? '');
             if (! in_array($status, ['succeeded', 'failed'], true) && ! empty($queued['job_id'])) {
                 $queued = $this->waitForJob((int) $queued['job_id'], $queued);
@@ -1485,13 +1514,14 @@ class AiBridgeChatService
     {
         $obs = $this->observability($connection, $toolResult, $extra, $llmRound);
 
-        return $this->sanitizeBrowserPayload(array_merge([
+        $merged = array_merge([
             'ok' => true,
             'reply' => $reply,
             'tools' => $tools,
             'connection' => $connection,
             'tool_result' => $toolResult,
             'mutation' => false,
+            'proposal_created' => (bool) ($extra['proposal_created'] ?? false),
             'llm_round' => $llmRound,
             'mode' => $obs['mode'],
             'model' => $obs['model'],
@@ -1501,7 +1531,77 @@ class AiBridgeChatService
             'proposal_status' => $obs['proposal_status'],
             'latency_ms' => $obs['latency_ms'],
             'observability' => $obs,
-        ], $extra));
+        ], $extra);
+        if ($this->pageContext !== null) {
+            $merged['page_context'] = $this->pageContext;
+            $merged['page_context_accepted'] = true;
+        }
+
+        return $this->sanitizeBrowserPayload($merged);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $pageContext
+     * @return array<string, mixed>|null
+     */
+    private function normalizeIncomingPageContext(?array $pageContext): ?array
+    {
+        if ($pageContext === null || $pageContext === [] || $this->actor === null || ! $this->root->available()) {
+            return null;
+        }
+
+        $normalized = $this->root->scoped($this->actor, static function () use ($pageContext): array {
+            return \Modules\AiBridge\Support\SidecarPlane::normalizePageContext($pageContext);
+        });
+        unset($normalized['transport'], $normalized['ok'], $normalized['mutation']);
+
+        return $normalized;
+    }
+
+    /**
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function mentionSearch(string $message): array
+    {
+        $query = \Modules\AiBridge\Support\SidecarPlane::mentionQuery($message);
+        if ($query === null) {
+            $query = '';
+        }
+        if ($this->actor === null || ! $this->root->available()) {
+            return ['برای جستجوی @، workspace_id و company_id نگاشت‌شده لازم است.', [
+                'ok' => false,
+                'error' => 'scope_required',
+                'llm_round' => false,
+                'results' => [],
+                'invented' => false,
+            ]];
+        }
+        try {
+            $search = $this->root->scoped($this->actor, static function () use ($query): array {
+                return \Modules\AiBridge\Support\SidecarPlane::search($query);
+            });
+
+            return [
+                \Modules\AiBridge\Support\SidecarPlane::mentionReply($search),
+                [
+                    'ok' => true,
+                    'mention' => true,
+                    'query' => (string) ($search['query'] ?? $query),
+                    'results' => $search['results'] ?? [],
+                    'empty' => (bool) ($search['empty'] ?? false),
+                    'invented' => false,
+                    'llm_round' => false,
+                ],
+            ];
+        } catch (Throwable $e) {
+            return ['جستجوی @ ناموفق بود: '.$e->getMessage(), [
+                'ok' => false,
+                'error' => $e->getMessage(),
+                'results' => [],
+                'invented' => false,
+                'llm_round' => false,
+            ]];
+        }
     }
 
     /**

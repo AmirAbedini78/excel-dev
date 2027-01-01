@@ -36,6 +36,8 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
         ->whereNumber('id')
         ->name('aibridge.api.workers.tokens.revoke');
     Route::post('/chat', [AiBridgeController::class, 'chat'])->name('aibridge.api.chat');
+    Route::get('/sidecar/search', [AiBridgeController::class, 'sidecarSearch'])->name('aibridge.api.sidecar_search');
+    Route::get('/sidecar/conversation', [AiBridgeController::class, 'sidecarConversation'])->name('aibridge.api.sidecar_conversation');
     Route::get('/catalog', [AiBridgeController::class, 'catalog'])->name('aibridge.api.catalog');
     Route::get('/assistant/plane', [AiBridgeController::class, 'assistantPlane'])->name('aibridge.api.assistant_plane');
     Route::get('/assistant/conversations/{id}', [AiBridgeController::class, 'assistantConversation'])
