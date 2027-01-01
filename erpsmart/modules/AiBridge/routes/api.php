@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\AiBridge\Http\Controllers\AiBridgeController;
 use Modules\AiBridge\Http\Controllers\ShellMappingController;
+use Modules\AiBridge\Http\Controllers\ShellWorkspaceAccessController;
 use Modules\AiBridge\Http\Controllers\SorController;
 
 /*
@@ -18,6 +19,15 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::post('/mapping/{id}/revoke', [ShellMappingController::class, 'revoke'])
         ->whereNumber('id')
         ->name('aibridge.api.mapping.revoke');
+    Route::get('/workspace-access', [ShellWorkspaceAccessController::class, 'index'])->name('aibridge.api.workspace_access');
+    Route::post('/workspace-access/members', [ShellWorkspaceAccessController::class, 'addMember'])->name('aibridge.api.workspace_access.members.add');
+    Route::post('/workspace-access/members/{id}', [ShellWorkspaceAccessController::class, 'updateMember'])
+        ->whereNumber('id')
+        ->name('aibridge.api.workspace_access.members.update');
+    Route::post('/workspace-access/members/{id}/remove', [ShellWorkspaceAccessController::class, 'removeMember'])
+        ->whereNumber('id')
+        ->name('aibridge.api.workspace_access.members.remove');
+    Route::post('/workspace-access/roles', [ShellWorkspaceAccessController::class, 'saveRole'])->name('aibridge.api.workspace_access.roles');
     Route::get('/connection', [AiBridgeController::class, 'connection'])->name('aibridge.api.connection');
     Route::put('/connection', [AiBridgeController::class, 'updateConnection'])->name('aibridge.api.connection.update');
     Route::post('/chat', [AiBridgeController::class, 'chat'])->name('aibridge.api.chat');

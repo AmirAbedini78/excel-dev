@@ -42,6 +42,7 @@ return [
         'ai_settings' => 'اتصال دستیار',
         'modules' => 'مرکز ماژول‌ها',
         'shell_mapping' => 'نگاشت هویت',
+        'workspace_access' => 'دسترسی اعضای محیط کاری',
         'performance' => 'کارایی',
     ],
 ];

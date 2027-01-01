@@ -46,7 +46,7 @@ class SorNavigation
         'enterprise' => ['Briefcase', [['/workbench/enterprise', 'enterprise_hub', '*enterprise'], ['/operations-center', 'operations', 'operations.view']]],
         'assistant' => ['Sparkles', [['/assistant', 'assistant_home', 'ai.use'], ['/assistant/snapshot', 'snapshot', 'ai.use'], ['/assistant/capabilities', 'capabilities', 'ai.use'],
             'ai-proposals', 'ai-conversations', 'ai-jobs', 'ai-rag-sources', ['/settings/ai', 'ai_settings', 'ai.use']]],
-        'admin' => ['Cog', [['/workbench/modules', 'modules', 'settings.manage'], ['/settings/shell-mapping', 'shell_mapping', 'settings.manage'], ['/workbench/performance', 'performance', 'cache.manage']]],
+        'admin' => ['Cog', [['/workbench/modules', 'modules', 'settings.manage'], ['/settings/shell-mapping', 'shell_mapping', 'settings.manage'], ['/settings/workspace-access', 'workspace_access', 'settings.manage'], ['/workbench/performance', 'performance', 'cache.manage']]],
     ];
 
     public static function items(): array

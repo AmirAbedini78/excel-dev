@@ -42,6 +42,7 @@ return [
         'ai_settings' => 'Assistant connection',
         'modules' => 'Module center',
         'shell_mapping' => 'Identity mapping',
+        'workspace_access' => 'Workspace member access',
         'performance' => 'Performance',
     ],
 ];

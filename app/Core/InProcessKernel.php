@@ -143,6 +143,7 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/WorkbenchDomain.php';
         require_once APP_ROOT.'/app/Core/WorkbenchSuiteDomain.php';
         require_once APP_ROOT.'/app/Core/ShellFormDomain.php';
+        require_once APP_ROOT.'/app/Core/ShellWorkspaceAccess.php';
         SchemaGate::assertShellReadyForKernel(pdo());
 
         Tenant::enableShellFailClosed();

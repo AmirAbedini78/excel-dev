@@ -1,6 +1,7 @@
 import AiCopilotDrawer from './components/AiCopilotDrawer.vue'
 import DomainSurface from './components/DomainSurface.vue'
 import ShellMappingPage from './views/ShellMappingPage.vue'
+import WorkspaceAccessPage from './views/WorkspaceAccessPage.vue'
 import { routeView } from './routeView'
 
 const excelTargets = {
@@ -43,7 +44,7 @@ const excelTargets = {
   shares: '/workbench/shares',
   performance: '/workbench/performance',
   library: '/legacy-library',
-  access: '/settings/users',
+  access: '/settings/workspace-access',
   platform: '/settings/saas',
   settings: '/settings',
 }
@@ -88,6 +89,13 @@ if (window.Innoclapps) {
       name: 'shell-mapping',
       component: ShellMappingPage,
       meta: { title: 'نگاشت هویت' },
+    })
+
+    router.addRoute({
+      path: '/settings/workspace-access',
+      name: 'workspace-access',
+      component: WorkspaceAccessPage,
+      meta: { title: 'دسترسی اعضای محیط کاری' },
     })
 
     router.addRoute({

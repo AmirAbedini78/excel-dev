@@ -502,6 +502,92 @@ class RootAppGateway
         }
     }
 
+    /**
+     * Root workspace access catalog for the mapped actor. Fail-closed without mapping.
+     *
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function workspaceAccessIndex(array $actor): array
+    {
+        return $this->workspaceAccessCall($actor, static function (array $scope): array {
+            return \ShellWorkspaceAccess::catalog(pdo(), $scope);
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function workspaceAccessAddMember(array $actor, array $input): array
+    {
+        return $this->workspaceAccessCall($actor, static function (array $scope) use ($input): array {
+            return \ShellWorkspaceAccess::addMember(pdo(), $scope, $input);
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function workspaceAccessUpdateMember(array $actor, int $memberId, int $roleId): array
+    {
+        return $this->workspaceAccessCall($actor, static function (array $scope) use ($memberId, $roleId): array {
+            return \ShellWorkspaceAccess::updateMember(pdo(), $scope, $memberId, $roleId);
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @return array<string, mixed>
+     */
+    public function workspaceAccessRemoveMember(array $actor, int $memberId): array
+    {
+        return $this->workspaceAccessCall($actor, static function (array $scope) use ($memberId): array {
+            return \ShellWorkspaceAccess::removeMember(pdo(), $scope, $memberId);
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    public function workspaceAccessSaveRole(array $actor, array $input): array
+    {
+        return $this->workspaceAccessCall($actor, static function (array $scope) use ($input): array {
+            return \ShellWorkspaceAccess::saveRole(pdo(), $scope, $input);
+        });
+    }
+
+    /**
+     * @param  array{erpsmart_user_id:int,workspace_id:int,company_id:int}  $actor
+     * @param  callable(array<string, mixed>): array<string, mixed>  $fn
+     * @return array<string, mixed>
+     */
+    private function workspaceAccessCall(array $actor, callable $fn): array
+    {
+        $this->bootKernel();
+        $root = $this->rootPath();
+        if ($root !== '') {
+            require_once $root.'/app/Core/ShellWorkspaceAccess.php';
+        }
+        try {
+            $scope = \ShellActorMap::resolve(
+                pdo(),
+                (int) ($actor['erpsmart_user_id'] ?? 0),
+                (int) ($actor['workspace_id'] ?? 0),
+                (int) ($actor['company_id'] ?? 0)
+            );
+            \InProcessKernel::useScope($scope);
+
+            return $fn($scope);
+        } finally {
+            \InProcessKernel::clearScope();
+        }
+    }
+
     public function kernel(): void
     {
         $this->bootKernel();
