@@ -168,12 +168,45 @@
 
       <ICard>
         <ICardBody>
-          <h2 class="mb-3 text-lg font-semibold">پیشنهادهای هوشمند</h2>
-          <p v-if="!plane.suggestions.length" class="text-sm text-neutral-500">پیشنهاد فعالی نیست.</p>
-          <ul v-else class="space-y-2 text-sm">
-            <li v-for="row in plane.suggestions" :key="row.id">
-              <p class="font-medium">{{ row.title }}</p>
-              <p>{{ row.body }}</p>
+          <h2 class="mb-3 text-lg font-semibold">یافته‌ها و پیشنهادهای هوشمند</h2>
+          <p class="mb-3 text-sm text-neutral-500">
+            یافته‌ها قطعی و از داده همین شرکت ساخته می‌شوند. مدل یافته جدید اختراع نمی‌کند.
+            پیش‌بینی فقط روی ماه جلالی کامل آموزش می‌بیند؛ ماه جاری ناقص نقطه آموزش یا پیش‌بینی کامل نیست.
+            تولید یافته پیشنهاد اجرا نمی‌سازد. llm_round تا دور مدل واقعی نادرست می‌ماند.
+          </p>
+          <p v-if="planeError" class="mb-3 text-sm text-danger-600">{{ planeError }}</p>
+          <div class="mb-3 flex flex-wrap gap-2">
+            <IButton
+              :disabled="findingsBusy || !scoped"
+              text="تولید یافته‌های قطعی"
+              @click="generateFindings"
+            />
+          </div>
+          <p v-if="scoped && plane.forecast?.jalali_today_display" class="mb-2 break-words text-sm">
+            امروز جلالی {{ plane.forecast.jalali_today_display }}
+            — ماه {{ plane.forecast.current_jalali_month_display }}
+            {{ plane.forecast.current_month_complete ? 'از نظر تقویم به پایان رسیده' : 'ناقص است و ماه کامل حساب نمی‌شود' }}.
+            هدف پیش‌بینی ماه کامل {{ plane.forecast.forecast_target_month_display }} بر اساس ماه‌های کامل قبلی است.
+          </p>
+          <p v-if="!plane.findings.length" class="text-sm text-neutral-500">
+            {{ plane.findings_empty_message || 'یافته قطعی فعالی نیست.' }}
+          </p>
+          <ul v-else class="min-w-0 space-y-3 text-sm">
+            <li v-for="row in plane.findings" :key="row.id" class="min-w-0 break-words rounded-md border border-neutral-200 p-3 dark:border-neutral-700">
+              <p class="font-medium">شدت: {{ row.severity_label || row.severity }} — {{ row.title }}</p>
+              <p class="mt-1 whitespace-pre-wrap break-words">{{ row.body }}</p>
+            </li>
+          </ul>
+          <h3 class="mb-2 mt-4 text-base font-semibold">پیشنهادهای هوشمند</h3>
+          <p v-if="!plane.suggestions.length" class="text-sm text-neutral-500">
+            {{ plane.suggestions_empty_message || 'پیشنهاد فعالی نیست.' }}
+          </p>
+          <ul v-else class="min-w-0 space-y-2 text-sm">
+            <li v-for="row in plane.suggestions" :key="row.id" class="min-w-0 break-words">
+              <p class="font-medium">
+                <span v-if="row.severity">شدت: {{ row.severity }} — </span>{{ row.title }}
+              </p>
+              <p class="break-words">{{ row.body }}</p>
             </li>
           </ul>
         </ICardBody>
@@ -259,6 +292,10 @@ const ragQuery = ref('')
 const ragBusy = ref(false)
 const ragError = ref('')
 const ragResult = ref(null)
+const findingsBusy = ref(false)
+const planeError = ref('')
+const scopeEmptyMessage = 'برای دیدن یافته‌ها یک شرکت نگاشت‌شده انتخاب کنید.'
+let planeLoadSeq = 0
 const workerStatus = computed(() => {
   if (!connection.value) {
     return 'در حال خواندن…'
@@ -277,6 +314,10 @@ const plane = ref({
   conversations: [],
   jobs: [],
   suggestions: [],
+  suggestions_empty_message: 'پیشنهاد فعالی نیست.',
+  findings: [],
+  findings_empty_message: 'یافته قطعی فعالی نیست.',
+  forecast: {},
   feedback: [],
   rag_sources: [],
   rag_retrieve_allowed: false,
@@ -363,29 +404,107 @@ async function loadCatalog() {
   }
 }
 
+function applyPlane(data) {
+  plane.value = {
+    conversations: data.conversations || [],
+    jobs: data.jobs || [],
+    suggestions: data.suggestions || [],
+    suggestions_empty_message: data.suggestions_empty_message || 'پیشنهاد فعالی نیست.',
+    findings: data.findings || [],
+    findings_empty_message: data.findings_empty_message || 'یافته قطعی فعالی نیست.',
+    forecast: data.forecast || {},
+    feedback: data.feedback || [],
+    rag_sources: data.rag_sources || [],
+    rag_retrieve_allowed: Boolean(data.rag_retrieve_allowed),
+    rag_empty_message: data.rag_empty_message || '',
+  }
+}
+
+function clearPlaneForMissingScope() {
+  planeLoadSeq += 1
+  findingsBusy.value = false
+  planeError.value = ''
+  applyPlane({
+    findings_empty_message: scopeEmptyMessage,
+    suggestions_empty_message: scopeEmptyMessage,
+    rag_empty_message: scopeEmptyMessage,
+  })
+}
+
 async function loadPlane() {
+  if (!scoped.value) {
+    clearPlaneForMissingScope()
+    return
+  }
+  const seq = ++planeLoadSeq
+  planeError.value = ''
   try {
-    const params = scoped.value ? scopeParams() : {}
-    const { data } = await Innoclapps.request('/aibridge/assistant/plane', { params })
-    plane.value = {
-      conversations: data.conversations || [],
-      jobs: data.jobs || [],
-      suggestions: data.suggestions || [],
-      feedback: data.feedback || [],
-      rag_sources: data.rag_sources || [],
-      rag_retrieve_allowed: Boolean(data.rag_retrieve_allowed),
-      rag_empty_message: data.rag_empty_message || '',
+    const { data } = await Innoclapps.request('/aibridge/assistant/plane', { params: scopeParams() })
+    if (seq !== planeLoadSeq || !scoped.value) {
+      return
     }
-  } catch {
-    plane.value = {
-      conversations: [],
-      jobs: [],
-      suggestions: [],
-      feedback: [],
-      rag_sources: [],
-      rag_retrieve_allowed: false,
-      rag_empty_message: 'خواندن منابع بازیابی ناموفق بود.',
+    applyPlane(data)
+  } catch (error) {
+    if (seq !== planeLoadSeq || !scoped.value) {
+      return
     }
+    applyPlane({})
+    planeError.value = error?.response?.status === 403
+      ? shellErrorMessage(error?.response?.data?.error, 'مجوز دیدن یافته‌های دستیار را ندارید.')
+      : shellErrorMessage(error?.response?.data?.error, 'خواندن یافته‌های دستیار ناموفق بود.')
+    plane.value.rag_empty_message = 'خواندن منابع بازیابی ناموفق بود.'
+    plane.value.findings_empty_message = planeError.value
+  }
+}
+
+async function generateFindings() {
+  if (findingsBusy.value || !scoped.value) {
+    return
+  }
+  findingsBusy.value = true
+  planeError.value = ''
+  try {
+    const seq = planeLoadSeq
+    const { data } = await Innoclapps.request().post('/aibridge/assistant/findings/generate', scopeParams())
+    if (seq !== planeLoadSeq || !scoped.value) {
+      return
+    }
+    plane.value = {
+      ...plane.value,
+      findings: data.findings || [],
+      findings_empty_message: data.findings_empty_message || 'یافته قطعی فعالی نیست.',
+      forecast: {
+        jalali_today: data.jalali_today,
+        jalali_today_display: data.jalali_today_display,
+        current_jalali_month: data.current_jalali_month,
+        current_jalali_month_display: data.current_jalali_month_display,
+        current_month_complete: Boolean(data.current_month_complete),
+        training_excludes_current_month: true,
+        incomplete_current_month_used_as_training: false,
+        forecast_target_month: data.forecast_target_month,
+        forecast_target_month_display: data.forecast_target_month_display,
+        sales_series: data.forecast_metrics?.sales_series || [],
+        purchase_series: data.forecast_metrics?.purchase_series || [],
+        sales_forecast: data.forecast_metrics?.sales_forecast || {},
+        purchase_forecast: data.forecast_metrics?.purchase_forecast || {},
+        note: data.note || '',
+      },
+    }
+    if (data.llm_round) {
+      planeError.value = 'پاسخ تولید یافته ادعای دور مدل کرد؛ این مسیر باید قطعی بماند.'
+    }
+    if (data.proposal_created) {
+      planeError.value = 'تولید یافته نباید پیشنهاد اجرا بسازد.'
+    }
+  } catch (error) {
+    if (!scoped.value) {
+      return
+    }
+    planeError.value = error?.response?.status === 403
+      ? shellErrorMessage(error?.response?.data?.error, 'مجوز تولید یافته را ندارید.')
+      : shellErrorMessage(error?.response?.data?.error, 'تولید یافته قطعی ناموفق بود.')
+  } finally {
+    findingsBusy.value = false
   }
 }
 
@@ -476,6 +595,7 @@ async function onScopeReady(ready) {
   }
   skills.value = []
   skillsEmpty.value = 'برای دیدن مهارت‌ها یک شرکت نگاشت‌شده انتخاب کنید.'
+  clearPlaneForMissingScope()
   if (scopeError.value) {
     messages.value.push({ role: 'assistant', text: scopeError.value })
   }
@@ -483,6 +603,8 @@ async function onScopeReady(ready) {
 
 onMounted(async () => {
   await loadConnection()
-  await loadPlane()
+  if (!scoped.value) {
+    clearPlaneForMissingScope()
+  }
 })
 </script>

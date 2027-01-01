@@ -109,6 +109,7 @@ final class InProcessKernel
         require_once APP_ROOT.'/app/Core/CrmDomain.php';
         require_once APP_ROOT.'/app/Core/AiSchema.php';
         require_once APP_ROOT.'/app/Core/AiToolRegistry.php';
+        require_once APP_ROOT.'/app/Core/AiForecastRiskEngine.php';
         require_once APP_ROOT.'/app/Core/AiCapabilityRegistry.php';
         require_once APP_ROOT.'/app/Core/AiRagAcl.php';
         require_once APP_ROOT.'/app/Core/AiRagRetriever.php';

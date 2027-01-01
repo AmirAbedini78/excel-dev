@@ -17,13 +17,35 @@ class AssistantPlaneReader
     {
         self::requireAiUse();
 
+        try {
+            $generated = \AiForecastRiskEngine::generate();
+        } catch (\Throwable $e) {
+            $generated = [
+                'findings' => [],
+                'finding_count' => 0,
+                'findings_empty' => true,
+                'findings_empty_message' => 'تولید یافته قطعی ناموفق بود.',
+                'forecast_metrics' => [],
+                'jalali_today' => class_exists('Jalali') ? \Jalali::today() : '',
+                'jalali_today_display' => class_exists('Jalali') ? \Jalali::faDigits(\Jalali::today()) : '',
+                'note' => $e->getMessage(),
+            ];
+        }
+
         return [
             'ok' => true,
             'mutation' => false,
             'llm_round' => false,
+            'proposal_created' => false,
             'conversations' => self::conversations(),
             'jobs' => self::jobs(),
             'suggestions' => self::suggestions(),
+            'suggestions_empty_message' => 'پیشنهاد فعالی نیست.',
+            'findings' => $generated['findings'] ?? [],
+            'finding_count' => (int) ($generated['finding_count'] ?? 0),
+            'findings_empty' => (bool) ($generated['findings_empty'] ?? true),
+            'findings_empty_message' => (string) ($generated['findings_empty_message'] ?? 'یافته قطعی فعالی نیست.'),
+            'forecast' => self::forecastSummary($generated),
             'feedback' => self::feedback(),
             'rag_sources' => self::ragSources(),
             'rag_retrieve_allowed' => self::ragRetrieveAllowed(),
@@ -33,6 +55,18 @@ class AssistantPlaneReader
             'mcp_http_path' => '/mcp_api.php',
             'engine' => self::engine(),
         ];
+    }
+
+    /**
+     * Deterministic findings from SoR. No live model. Does not create proposals.
+     *
+     * @return array<string, mixed>
+     */
+    public static function generateFindings(): array
+    {
+        self::requireAiUse();
+
+        return \AiForecastRiskEngine::generate();
     }
 
     /**
@@ -350,29 +384,64 @@ class AssistantPlaneReader
      */
     private static function suggestions(): array
     {
+        $wid = (int) \Tenant::id();
+        $cid = (int) (\InProcessKernel::context()['company_id'] ?? 0);
         $st = pdo()->prepare(
-            "SELECT s.id, s.title, s.body, s.suggestion_type, s.score, s.status, c.name company_name
+            "SELECT s.id, s.title, s.body, s.suggestion_type, s.score, s.status, s.company_id, s.evidence_json, c.name company_name
              FROM ai_suggestions s
-             LEFT JOIN companies c ON c.id=s.company_id
+             LEFT JOIN companies c ON c.id=s.company_id AND c.workspace_id=s.workspace_id
              WHERE s.workspace_id=? AND (s.user_id IS NULL OR s.user_id=?) AND s.status='new'
+               AND (s.company_id IS NULL OR s.company_id=?)
              ORDER BY COALESCE(s.due_at,'2999-12-31'), s.id DESC
              LIMIT 20"
         );
-        $st->execute([(int) \Tenant::id(), self::actorId()]);
+        $st->execute([$wid, self::actorId(), $cid]);
         $rows = [];
         foreach ($st->fetchAll() ?: [] as $row) {
+            $evidence = json_decode((string) ($row['evidence_json'] ?? ''), true);
+            $severity = is_array($evidence) ? (string) ($evidence['severity'] ?? '') : '';
             $rows[] = [
                 'id' => (int) $row['id'],
                 'title' => (string) ($row['title'] ?? ''),
                 'body' => (string) ($row['body'] ?? ''),
                 'suggestion_type' => (string) ($row['suggestion_type'] ?? ''),
                 'score' => $row['score'],
+                'severity' => $severity,
+                'company_id' => $row['company_id'] !== null ? (int) $row['company_id'] : null,
                 'company_name' => (string) ($row['company_name'] ?? ''),
                 'status' => (string) ($row['status'] ?? ''),
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $generated
+     * @return array<string, mixed>
+     */
+    private static function forecastSummary(array $generated): array
+    {
+        $metrics = (array) ($generated['forecast_metrics'] ?? []);
+        $sales = (array) ($metrics['sales_forecast'] ?? []);
+        $purchase = (array) ($metrics['purchase_forecast'] ?? []);
+
+        return [
+            'jalali_today' => (string) ($generated['jalali_today'] ?? ''),
+            'jalali_today_display' => (string) ($generated['jalali_today_display'] ?? ''),
+            'current_jalali_month' => (string) ($generated['current_jalali_month'] ?? ''),
+            'current_jalali_month_display' => (string) ($generated['current_jalali_month_display'] ?? ''),
+            'current_month_complete' => (bool) ($generated['current_month_complete'] ?? false),
+            'training_excludes_current_month' => true,
+            'incomplete_current_month_used_as_training' => false,
+            'forecast_target_month' => (string) ($generated['forecast_target_month'] ?? ''),
+            'forecast_target_month_display' => (string) ($generated['forecast_target_month_display'] ?? ''),
+            'sales_series' => (array) ($metrics['sales_series'] ?? []),
+            'purchase_series' => (array) ($metrics['purchase_series'] ?? []),
+            'sales_forecast' => $sales,
+            'purchase_forecast' => $purchase,
+            'note' => (string) ($generated['note'] ?? ''),
+        ];
     }
 
     /**

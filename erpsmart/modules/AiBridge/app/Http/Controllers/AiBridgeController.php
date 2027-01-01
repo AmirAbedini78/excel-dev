@@ -81,6 +81,11 @@ class AiBridgeController extends Controller
         return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::overview());
     }
 
+    public function assistantFindingsGenerate(Request $request, RootAppGateway $root): JsonResponse
+    {
+        return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::generateFindings());
+    }
+
     public function assistantConversation(Request $request, RootAppGateway $root, int $id): JsonResponse
     {
         return $this->assistantRead($request, $root, static fn (): array => AssistantPlaneReader::conversation($id));

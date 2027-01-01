@@ -40,6 +40,8 @@ Route::middleware(['auth:sanctum'])->prefix('aibridge')->group(function () {
     Route::get('/sidecar/conversation', [AiBridgeController::class, 'sidecarConversation'])->name('aibridge.api.sidecar_conversation');
     Route::get('/catalog', [AiBridgeController::class, 'catalog'])->name('aibridge.api.catalog');
     Route::get('/assistant/plane', [AiBridgeController::class, 'assistantPlane'])->name('aibridge.api.assistant_plane');
+    Route::post('/assistant/findings/generate', [AiBridgeController::class, 'assistantFindingsGenerate'])
+        ->name('aibridge.api.assistant_findings_generate');
     Route::get('/assistant/conversations/{id}', [AiBridgeController::class, 'assistantConversation'])
         ->whereNumber('id')
         ->name('aibridge.api.assistant_conversation');
