@@ -435,5 +435,15 @@
 - fixtureهای C-100/S-200، SKU-1، WH-1، INV-1، BNK-1، CHK-100، 1101/4101 ماندند. مسیر موقت R14LEAD پاک شد. پیشنهاد ۱ همچنان `proposed` / `create_voucher_draft` ماند. نگاشت admin `88` فعال ماند.
 - commit: `47691ed`. HEAD پس از commit قابلیت `47691ed` است.
 
+## R15 — نقش‌های copilot بدون خانه هوشمند — پذیرفته
+
+- فرض نوبت: مالک به ۰۴ پاسخ نداده. دور مدل زنده ادعا نشد. MCP خاموش ماند. خانه هوشمند ساخته نشد. خودمختاری Supervisor فعال نشد. پذیرش معنایی MVP-B بسته اعلام نشد.
+- نیازمندی‌ها: ED-AI-022 (بسته)
+- آزمون لید: `php -l` روی `CopilotRolePlane.php`، `AiBridgeChatService.php`، کنترلر و آزمون بدون خطا. داخل `erpsmart_e_php`: `php_shell_copilot_role_test.php` → `SHELL COPILOT ROLE TEST: PASS` و `ROLES LISTED DEFAULT ASSISTANT: PASS` و `ROLE DOES NOT GRANT PERMISSION: PASS` و `SUPERVISOR ACTIVATION REJECTED: PASS` و `OPERATOR STILL PROPOSAL-REQUIRED: PASS` و `INTELLIGENT HOME NOT INTRODUCED: PASS` و `LLM_ROUND FALSE: PASS` و `PERMISSIONS FAIL CLOSED: PASS` و `SEEDS INTACT: PASS` و `CLEANUP: PASS`. رگرسیون `php_shell_chat_contract_test.php` → `NO LIVE MODEL ROUND` و `SHELL CHAT CONTRACT TEST: PASS` و `KEYWORD REGRESSION`. `php_shell_chat_draft_proposal_test.php` → `SHELL CHAT DRAFT PROPOSAL TEST: PASS`. `php_shell_aibridge_catalog_test.php` → `SHELL AIBRIDGE CATALOG TEST: PASS`.
+- مرورگر لید روی `http://127.0.0.1:8088/assistant` با باندل `app-Bvg6h_2o.js`: `dir=rtl`، `lang=fa-IR`. قبل از انتخاب شرکت پیام «برای انتخاب نقش copilot یک شرکت نگاشت‌شده انتخاب کنید.» آمد. پس از شرکت «محیط کاری اصلی / موسسه شهر کتاب مرکزی» نقش‌های دستیار، تحلیل‌گر، اپراتور محافظت‌شده و «ناظر خودمختار — NEXT» دیده شد؛ ناظر غیرفعال بود. پیش‌فرض «نقش فعلی: دستیار». انتخاب تحلیل‌گر ماند. ارسال «یافته‌های ریسک R15LEAD» یافته قطعی و ماه هدف ۱۴۰۵/۱۰ را با `llm_round: خیر` نشان داد و عدد تازه نساخت. انتخاب اپراتور ماند. «ثبت سند را اجرا کن R15LEAD» وضعیت `proposal_required` داد و گفت نقش اپراتور مجوز اجرا نمی‌دهد. پیش‌نویس فروش C-100/SKU-1 پیشنهاد `#1894` با وضعیت `proposed` ساخت؛ INV-1 ماند و سند فروش جدید ثبت نشد. `POST` نقش supervisor مقدار ۴۲۲ `copilot_role_supervisor_blocked` داد. نقش نامعتبر ۴۲۲. شرکت غلط ۴۰۳ بدون نشت C-100. بدون شرکت ۴۲۲. خالی کردن شرکت نقش‌ها را برداشت. انتخاب دوباره شرکت نقش اپراتور ذخیره‌شده را برگرداند. عرض ۳۹۰ `scrollWidth=390`. `/dashboard` خانه ماند.
+- باقیمانده غیرمسدودکننده: دور مدل زنده اجرا نشد. کارگر «تنظیم نشده؛ آماده نیست». پذیرش معنایی MVP-B باز ماند. دکمه ناظر در UI غیرفعال است و رد ۴۲۲ از API دیده شد.
+- fixtureهای C-100/S-200، SKU-1، WH-1، INV-1 با `document_date=2026-12-28`، BNK-1، CHK-100، 1101/4101 ماندند. پیشنهاد موقت `#1894` و گفتگو/کار R15LEAD پاک شدند. پیشنهاد ۱ همچنان `proposed` ماند. نگاشت admin `88` فعال ماند. نقش زنده به پیش‌فرض دستیار برگشت.
+- commit: `e73e5cf`. HEAD پس از commit قابلیت `e73e5cf` است.
+
 
 
